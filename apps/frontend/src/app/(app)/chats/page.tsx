@@ -58,11 +58,14 @@ import { getChatSystemTarget } from '@/shared/lib/safe-local-target';
 import { PendingMediaList } from '@/shared/ui/media-entry/pending-media-list';
 import { ChatIcon } from './chat-icon';
 import { ChatExplorer } from './chat-explorer';
+import { ChatInfoFrame } from './chat-info-frame';
+import { chatDayKey, chatDayLabel, chatTime, chatListDate, chatExcerpt, chatSystemText } from './chat-display';
 import { ChatMembershipManagement } from './chat-membership-management';
 import { Dialog, useConfirm, useReasonPrompt } from '@/shared/ui/overlays';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { ChatMessageMenu } from './chat-message-menu';
 import styles from './chat-ui.module.css';
+import pilotStyles from './chat-telegram-pilot.module.css';
 import { Alert, Button, ButtonLink, IconButton, Surface } from '@/shared/ui/foundation';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
 
@@ -279,7 +282,7 @@ function ParticipantPicker({
   };
 
   return (
-    <div className={styles.participantPicker}>
+    <div className={styles.participantPicker} data-chat-part="participant-picker">
       <div className={styles.participantPickerChips}>
         {selectedUsers.length === 0
           ? null
@@ -313,7 +316,7 @@ function ParticipantPicker({
       </div>
 
       {filteredCandidates.length > 0 ? (
-        <div className={styles.participantPickerOptions}>
+        <div className={styles.participantPickerOptions} data-chat-part="participant-options" aria-label="Доступные участники">
           {filteredCandidates.map((candidate) => (
             <Button
               key={candidate.id}
@@ -341,13 +344,15 @@ function ParticipantPicker({
             </Button>
           ))}
         </div>
-      ) : null}
+      ) : <p className={styles.hint} role="status">Никого не найдено. Попробуйте другое имя или логин.</p>}
+      {filteredCandidates.length === 50 ? <small className={styles.hint} data-chat-part="picker-count">Показаны первые 50. Найдите нужного человека по имени или логину.</small> : null}
     </div>
   );
 }
 
 export default function ChatsPage(): React.JSX.Element {
   const searchParams = useSearchParams();
+  const isTelegramPilot = process.env.NODE_ENV === 'development' && searchParams.get('appearance') === 'telegram';
   const requestedRoomId = searchParams.get('roomId');
   const requestedRoomCode = searchParams.get('room');
   const handledRoomLink = useRef<string | null>(null);
@@ -2010,32 +2015,7 @@ export default function ChatsPage(): React.JSX.Element {
     composerFormRef.current?.requestSubmit();
   };
 
-  return (
-    <>
-      <h1 className={styles.chatPageTitle}>Чаты</h1>
-      {canManageAllRoomMembers ? <div><Button onClick={() => setIsMembershipManagementOpen(true)}>Состав чатов</Button></div> : null}
-      {isMembershipManagementOpen && canManageAllRoomMembers ? <ChatMembershipManagement onClose={() => setIsMembershipManagementOpen(false)} /> : null}
-      {roomsRevision !== accessRevision ? (
-        error ? <Alert tone="danger" role="alert">{error}</Alert> : <p role="status">Загрузка чатов…</p>
-      ) : null}
-      <AccessSnapshotBoundary blocked={roomsRevision !== accessRevision}>
-      {confirmDialog}
-      {reasonDialog}
-
-      <div className={`ui-stack ui-stack--lg chat-page-stack ${styles.workspace}`}>
-        {error ? (
-          <Alert tone="danger" role="alert">
-            {error}
-          </Alert>
-        ) : null}
-
-        <div className={layoutClassName}>
-          <Surface as="aside" padding="md" className="chat-room-panel">
-            <div className={`ui-section-header ${styles.roomListHeader}`}>
-              <div>
-                <div className="ui-section-title">Чаты</div>
-              </div>
-              {canCreateDirectChat || canCreateGroupChat ? (
+  const createChatButton = canCreateDirectChat || canCreateGroupChat ? (
                 <button
                   type="button"
                   className={styles.chatIconButton}
@@ -2049,10 +2029,173 @@ export default function ChatsPage(): React.JSX.Element {
                 >
                   <ChatIcon name="compose" />
                 </button>
-              ) : null}
-            </div>
+              ) : null;
 
-            <div className={styles.chatSearchBox}>
+  const visibleRoomParticipants = roomParticipants.filter(person =>
+    `${person.user.fullName} ${person.user.login}`.toLocaleLowerCase('ru').includes(participantsQuery.toLocaleLowerCase('ru')),
+  );
+
+  const participantsPanel = activeRoom && isParticipantsPanelOpen ? (
+          <ChatInfoFrame
+            glass={isTelegramPilot}
+            onOpenChange={setIsParticipantsPanelOpen}
+            busy={memberActionPending}
+            title="Информация о чате"
+          >
+            <div className={styles.roomSummary} data-chat-part="info-summary">
+              <UserAvatar
+                fullName={getRoomDisplayTitle(activeRoom)}
+                size="large"
+              />
+              <strong>{getRoomDisplayTitle(activeRoom)}</strong>
+              <span>Участники: {activeRoom.participantCount}</span>
+            </div>
+            <div className={styles.infoActions} data-chat-part="info-actions">
+              <Button
+                disabled={!activeRoom.capabilities.canSearch}
+                onClick={() => {
+                  setIsParticipantsPanelOpen(false);
+                  setExplorer('search');
+                }}
+              >
+                <ChatIcon name="search" />
+                Поиск
+              </Button>
+              <Button
+                onClick={() => {
+                  setIsParticipantsPanelOpen(false);
+                  setExplorer('media');
+                }}
+              >
+                <ChatIcon name="gallery" />
+                Медиа
+              </Button>
+              <Button
+                onClick={() => {
+                  setIsParticipantsPanelOpen(false);
+                  setExplorer('files');
+                }}
+              >
+                <ChatIcon name="file" />
+                Файлы
+              </Button>
+            </div>
+            <div className={styles.listHeading}>Участники</div>
+            {activeRoom.roomType === 'system_default' ? <p className={styles.hint}>Автоматический состав дополняется вручную. Исключённый участник не вернётся при смене роли или назначения, пока не отменено исключение.</p> : null}
+            {participantsError ? <Alert tone="danger">{participantsError}<Button disabled={isLoadingParticipants || memberActionPending} onClick={() => void loadRoomParticipants(activeRoom.id)}>Обновить участников</Button></Alert> : null}
+            {(!isTelegramPilot || activeRoom.participantCount > 8 || participantsQuery) ? <div className={styles.searchField}>
+              <ChatIcon name="search" />
+              <input
+                aria-label="Найти участника чата"
+                placeholder="Найти участника"
+                value={participantsQuery}
+                onChange={(event) => setParticipantsQuery(event.target.value)}
+              />
+            </div> : null}
+            {isLoadingParticipants ? (
+              <p className={styles.hint}>Загрузка участников…</p>
+            ) : (
+              <div className={styles.peopleList} data-chat-part="info-people">
+                {visibleRoomParticipants.length === 0 ? <p className={styles.hint} role="status">Участники не найдены. Попробуйте другое имя или логин.</p> : null}
+                {visibleRoomParticipants.map((participant) => (
+                    <div className={styles.personRow} data-chat-part="info-person" key={participant.id}>
+                      <UserAvatar
+                        fullName={getUserDisplayName(participant.user)}
+                      />
+                      <span>
+                        <strong>{getUserDisplayName(participant.user)}</strong>
+                        <small>{getUserSecondaryLabel(participant.user) ?? (isTelegramPilot ? `@${participant.user.login}` : null)}</small>
+                      </span>
+                      <small className={styles.personRole} data-chat-part="membership-source">
+                        {participant.membershipSource === 'excluded' ? 'Исключён вручную' : participant.membershipSource === 'automatic' ? 'По правилу комнаты' : 'Добавлен вручную'}
+                        {participant.roleInRoom === 'admin' ? ' · Администратор' : ''}
+                      </small>
+                      {participant.canRestoreAutomatic ? <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRestoreAutomaticParticipant(participant)}>Вернуть автоматическое</Button> : null}
+                      {activeRoom.capabilities.canManageMembers && participant.canRemove && participant.user.id !== user?.id ? (
+                        <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRemoveParticipant(participant)}>Удалить</Button>
+                      ) : null}
+                    </div>
+                  ))}
+              </div>
+            )}
+            {activeRoom.capabilities.canManageMembers ? (
+              <form
+                className={styles.dialogForm}
+                onSubmit={handleAddParticipants}
+                data-chat-part="info-add"
+              >
+                <div className={styles.listHeading}>Добавить участников</div>
+                <SearchableSelect label="Добавить пользователя" value="" disabled={memberActionPending}
+                  options={addableParticipants.filter(person => !addParticipantIds.includes(person.id)).map(person => ({ value: person.id, label: getUserDisplayName(person), description: person.login }))}
+                  onChange={id => { if (id) setAddParticipantIds(previous => [...new Set([...previous, id])]); }}
+                  placeholder="Найти пользователя" searchPlaceholder="Имя или логин" emptyText="Пользователи не найдены" />
+                {addParticipantIds.map(id => { const person = participants.find(candidate => candidate.id === id); return <span className={styles.identityChip} key={id}>
+                  <span>{person ? getUserDisplayName(person) : 'Выбранный пользователь'}</span>
+                  <IconButton aria-label={`Убрать ${person ? getUserDisplayName(person) : 'пользователя'}`} disabled={memberActionPending} onClick={() => setAddParticipantIds(previous => previous.filter(value => value !== id))}><ChatIcon name="close" /></IconButton>
+                </span>; })}
+                <Button variant="primary"
+                  type="submit"
+                  disabled={memberActionPending || !addParticipantIds.length}
+                >
+                  Добавить выбранных
+                </Button>
+                <p className={styles.hint}>
+                  Новые участники увидят сообщения с момента добавления.
+                </p>
+              </form>
+            ) : null}
+            {error ? (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            ) : null}
+          </ChatInfoFrame>
+        ) : null;
+
+  const appearanceParams = new URLSearchParams(searchParams.toString());
+  appearanceParams.delete('appearance');
+  const standardAppearanceHref = `/chats${appearanceParams.size ? `?${appearanceParams}` : ''}`;
+  appearanceParams.set('appearance', 'telegram');
+  const telegramAppearanceHref = `/chats?${appearanceParams}`;
+
+  return (
+    <>
+      <h1 className={styles.chatPageTitle}>Чаты</h1>
+      {process.env.NODE_ENV === 'development' ? (
+        <div className={pilotStyles.toolbar} aria-label="Оформление чатов">
+          <span>Оформление чатов</span>
+          {isTelegramPilot && canManageAllRoomMembers ? <Button size="sm" variant="ghost" onClick={() => setIsMembershipManagementOpen(true)}>Состав чатов</Button> : null}
+          <div role="group" aria-label="Вариант оформления">
+            <ButtonLink size="sm" variant="ghost" href={standardAppearanceHref} aria-current={!isTelegramPilot ? 'page' : undefined}>Обычный вид</ButtonLink>
+            <ButtonLink size="sm" variant="ghost" href={telegramAppearanceHref} aria-current={isTelegramPilot ? 'page' : undefined}>Telegram Glass</ButtonLink>
+          </div>
+        </div>
+      ) : null}
+      {canManageAllRoomMembers && !isTelegramPilot ? <div><Button onClick={() => setIsMembershipManagementOpen(true)}>Состав чатов</Button></div> : null}
+      {isMembershipManagementOpen && canManageAllRoomMembers ? <ChatMembershipManagement glass={isTelegramPilot} onClose={() => setIsMembershipManagementOpen(false)} /> : null}
+      {roomsRevision !== accessRevision ? (
+        error ? <Alert tone="danger" role="alert">{error}</Alert> : <p role="status">Загрузка чатов…</p>
+      ) : null}
+      <AccessSnapshotBoundary blocked={roomsRevision !== accessRevision}>
+      {confirmDialog}
+      {reasonDialog}
+
+      <div className={`ui-stack ui-stack--lg chat-page-stack ${styles.workspace}${isTelegramPilot ? ` ${pilotStyles.pilot}` : ''}`}>
+        {error ? (
+          <Alert tone="danger" role="alert">
+            {error}
+          </Alert>
+        ) : null}
+
+        <div className={layoutClassName} data-chat-part="layout" data-info-open={isTelegramPilot && Boolean(participantsPanel) || undefined}>
+          <Surface as="aside" padding="md" className="chat-room-panel" data-chat-part="rooms">
+            {!isTelegramPilot ? <div className={`ui-section-header ${styles.roomListHeader}`} data-chat-part="rooms-heading">
+              <div className="ui-section-title">Чаты</div>
+              {createChatButton}
+            </div> : null}
+
+            <div className={styles.chatSearchBox} data-chat-part="search">
+              {isTelegramPilot ? createChatButton : null}
               <div className={styles.searchField}>
                 <ChatIcon name="search" />
                 <input
@@ -2060,7 +2203,7 @@ export default function ChatsPage(): React.JSX.Element {
                   disabled={!canSearchChats}
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Поиск в чатах и сообщениях"
+                  placeholder={isTelegramPilot ? "Поиск" : "Поиск в чатах и сообщениях"}
                   aria-label="Поиск в чатах и сообщениях"
                   aria-busy={isSearching}
                   onKeyDown={(event) => {
@@ -2088,7 +2231,7 @@ export default function ChatsPage(): React.JSX.Element {
             </div>
             {searchQuery.trim().length >= 2 ? (
               <div
-                className={styles.chatSearchResults}
+                className={styles.chatSearchResults} data-chat-part="search-results"
                 aria-label="Результаты поиска в чатах"
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
@@ -2133,7 +2276,9 @@ export default function ChatsPage(): React.JSX.Element {
                               selectRoom(room.id);
                               setSearchQuery('');
                             }}
+                            data-chat-part="search-room"
                           >
+                            {isTelegramPilot ? <UserAvatar fullName={room.displayTitle || room.title} /> : null}
                             <span>
                               {highlightSearch(
                                 room.displayTitle || room.title,
@@ -2158,6 +2303,7 @@ export default function ChatsPage(): React.JSX.Element {
                             onClick={() =>
                               openSearchMessage(message.roomId, message.id)
                             }
+                            data-chat-part="search-message"
                           >
                             <span>
                               {message.room.displayTitle || message.room.title}
@@ -2166,10 +2312,10 @@ export default function ChatsPage(): React.JSX.Element {
                               {message.author
                                 ? getUserDisplayName(message.author)
                                 : 'Система'}{' '}
-                              · {formatDateTime(message.createdAt)}
+                              · {isTelegramPilot ? chatListDate(message.createdAt) : formatDateTime(message.createdAt)}
                             </small>
                             <small>
-                              {highlightSearch(message.text ?? '', searchQuery)}
+                              {highlightSearch(isTelegramPilot ? chatExcerpt(message.text ?? '', searchQuery) : message.text ?? '', searchQuery)}
                             </small>
                           </Button>
                         ))}
@@ -2181,6 +2327,7 @@ export default function ChatsPage(): React.JSX.Element {
             ) : null}
             <div
               className={styles.chatRoomList}
+              data-chat-part="room-list"
               hidden={searchQuery.trim().length >= 2}
             >
               {isLoadingRooms ? (
@@ -2191,6 +2338,8 @@ export default function ChatsPage(): React.JSX.Element {
                 rooms.map((room) => (
                   <button
                     key={room.id}
+                    data-chat-part="room"
+                    aria-pressed={room.id === activeRoomId}
                     className={`${styles.chatRoomItem}${
                       room.id === activeRoomId ? ` ${styles.chatRoomItemActive}` : ''
                     }`}
@@ -2198,16 +2347,16 @@ export default function ChatsPage(): React.JSX.Element {
                     onClick={() => selectRoom(room.id)}
                   >
                     <UserAvatar fullName={getRoomDisplayTitle(room)} size="medium" decorative />
-                    <span className={styles.chatRoomItemMain}>
-                      <strong>{getRoomDisplayTitle(room)}</strong>
+                    <span className={styles.chatRoomItemMain} data-chat-part="room-summary">
+                      <strong data-chat-part="room-title">{getRoomDisplayTitle(room)}</strong>
                       <span>
                         {room.lastMessagePreview ?? 'Сообщений пока нет'}
                       </span>
                     </span>
-                    <span className={styles.chatRoomItemMeta}>
-                      <span>{formatDateTime(room.lastMessageAt)}</span>
+                    <span className={styles.chatRoomItemMeta} data-chat-part="room-meta">
+                      <span>{isTelegramPilot ? chatListDate(room.lastMessageAt) : formatDateTime(room.lastMessageAt)}</span>
                       {room.unreadCount > 0 ? (
-                        <span className={styles.chatUnread}>{room.unreadCount}</span>
+                        <span className={styles.chatUnread} data-chat-part="unread">{room.unreadCount}</span>
                       ) : null}
                     </span>
                   </button>
@@ -2215,7 +2364,7 @@ export default function ChatsPage(): React.JSX.Element {
               )}
             </div>
 
-            <div className={styles.chatArchiveBlock}>
+            <div className={styles.chatArchiveBlock} data-chat-part="archive">
               <button
                 type="button"
                 className={styles.chatArchiveToggle}
@@ -2244,14 +2393,14 @@ export default function ChatsPage(): React.JSX.Element {
                           disabled={archivedRoomsRevision !== accessRevision || room.capabilities.canUnhide !== true}
                           onClick={() => void handleOpenArchivedRoom(room.id)}
                         >
-                          <span className={styles.chatRoomItemMain}>
-                            <strong>{getRoomDisplayTitle(room)}</strong>
+                          <span className={styles.chatRoomItemMain} data-chat-part="room-summary">
+                            <strong data-chat-part="room-title">{getRoomDisplayTitle(room)}</strong>
                             <span>
                               {room.lastMessagePreview ?? 'Сообщений пока нет'}
                             </span>
                           </span>
-                          <span className={styles.chatRoomItemMeta}>
-                            <span>{formatDateTime(room.lastMessageAt)}</span>
+                          <span className={styles.chatRoomItemMeta} data-chat-part="room-meta">
+                            <span>{isTelegramPilot ? chatListDate(room.lastMessageAt) : formatDateTime(room.lastMessageAt)}</span>
                           </span>
                         </button>
                         <Button variant="ghost" size="sm"
@@ -2273,6 +2422,7 @@ export default function ChatsPage(): React.JSX.Element {
 
           <Surface as="section" padding="md"
             className={styles.chatMain}
+            data-chat-part="conversation"
             onDragEnter={(event) => {
               if (
                 !event.dataTransfer.types.includes('Files') ||
@@ -2331,7 +2481,7 @@ export default function ChatsPage(): React.JSX.Element {
             ) : null}
             {activeRoom ? (
               <>
-                <header className={styles.chatHeader}>
+                <header className={styles.chatHeader} data-chat-part="header">
                   <div className={styles.chatHeaderMain}>
                     <button
                       type="button"
@@ -2344,9 +2494,11 @@ export default function ChatsPage(): React.JSX.Element {
                     <button
                       type="button"
                       className={styles.roomIdentity}
+                      data-chat-part="identity"
                       aria-label={`Участники: ${activeRoom.participantCount}`}
                       onClick={openParticipantsPanel}
                     >
+                      {isTelegramPilot ? <UserAvatar fullName={getRoomDisplayTitle(activeRoom)} size="medium" decorative /> : null}
                       <span className="ui-section-title">
                         {getRoomDisplayTitle(activeRoom)}
                       </span>
@@ -2468,10 +2620,11 @@ export default function ChatsPage(): React.JSX.Element {
                   </div>
                 </header>
 
-                <div className={styles.chatMessageStage}>
+                <div className={styles.chatMessageStage} data-chat-part="stage">
                   <div
                     ref={messageListRef}
                     className={styles.chatMessageList}
+                    data-chat-part="messages"
                     onScroll={(event) => {
                       const container = event.currentTarget;
 
@@ -2496,12 +2649,15 @@ export default function ChatsPage(): React.JSX.Element {
                         Пока нет сообщений. Напишите текст или прикрепите файл.
                       </div>
                     ) : (
-                      messages.map((message) => {
+                      messages.map((message, messageIndex) => {
                         const isOwn = message.author?.id === user?.id;
                         const isEditing = editingMessageId === message.id;
 
                         return (
                           <React.Fragment key={message.id}>
+                            {isTelegramPilot && (messageIndex === 0 || chatDayKey(messages[messageIndex - 1]?.createdAt ?? message.createdAt) !== chatDayKey(message.createdAt)) ? (
+                              <div className={pilotStyles.dayDivider}><time dateTime={message.createdAt}>{chatDayLabel(message.createdAt)}</time></div>
+                            ) : null}
                             {initialUnreadMessageId === message.id ? (
                               <div className={styles.chatUnreadDivider}>
                                 <span>Новые сообщения</span>
@@ -2509,6 +2665,8 @@ export default function ChatsPage(): React.JSX.Element {
                             ) : null}
                             <article
                               data-message-id={message.id}
+                              data-chat-highlighted={highlightedMessageId === message.id || undefined}
+                              data-chat-tone={message.messageType === 'system' ? 'system' : isOwn ? 'own' : 'incoming'}
                               className={`chat-message ${
                                 message.messageType === 'system'
                                   ? styles.chatMessageSystem
@@ -2521,6 +2679,7 @@ export default function ChatsPage(): React.JSX.Element {
                                   : ''
                               }`}
                               onContextMenu={(event) => {
+                                if (isTelegramPilot && window.getSelection()?.toString()) return;
                                 if (!message.isDeleted) {
                                   event.preventDefault();
                                   setOpenMessageActionsId(message.id);
@@ -2538,6 +2697,7 @@ export default function ChatsPage(): React.JSX.Element {
                                 if (!message.isDeleted) {
                                   messageLongPressTimerRef.current =
                                     window.setTimeout(() => {
+                                      if (isTelegramPilot && window.getSelection()?.toString()) return;
                                       setOpenMessageActionsId(message.id);
                                       setOpenReactionUsersId(null);
                                     }, 480);
@@ -2556,7 +2716,9 @@ export default function ChatsPage(): React.JSX.Element {
                                 }
                               }}
                             >
-                              <div className={styles.chatMessageMeta}>
+                              {isTelegramPilot ? (
+                                !isOwn && activeRoom.roomType !== 'direct' ? <div className={pilotStyles.messageAuthor}>{message.messageType === 'system' ? 'Система' : getUserDisplayName(message.author)}</div> : null
+                              ) : <div className={styles.chatMessageMeta} data-chat-part="message-meta">
                                 <strong>
                                   {message.messageType === 'system'
                                     ? 'Система'
@@ -2572,7 +2734,7 @@ export default function ChatsPage(): React.JSX.Element {
                                 {message.editedAt ? (
                                   <span>изменено</span>
                                 ) : null}
-                              </div>
+                              </div>}
                               {!message.isDeleted &&
                               (message.capabilities.canEdit ||
                                 message.capabilities.canDelete ||
@@ -2665,7 +2827,11 @@ export default function ChatsPage(): React.JSX.Element {
                                   ) : null}
                                   {message.text ? (
                                     <p className={styles.chatMessageText}>
-                                      {message.text}
+                                      {isTelegramPilot && message.messageType === 'system' ? chatSystemText(message.text, getChatSystemTarget(message.metadata)?.href ?? null) : message.text}
+                                      {isTelegramPilot && !message.attachments.length ? <span className={pilotStyles.inlineStamp}>
+                                        {message.editedAt ? 'изменено ' : ''}
+                                        <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString('ru-RU')}>{chatTime(message.createdAt)}</time>
+                                      </span> : null}
                                     </p>
                                   ) : null}
                                   {message.messageType === 'system' ? (() => {
@@ -2750,8 +2916,13 @@ export default function ChatsPage(): React.JSX.Element {
                                   ) : null}
                                 </>
                               )}
+                              {isTelegramPilot && (!message.text || message.attachments.length > 0 || isEditing) ? <div className={pilotStyles.messageStamp}>
+                                {message.editedAt ? <span>изменено</span> : null}
+                                <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString('ru-RU')}>{chatTime(message.createdAt)}</time>
+                              </div> : null}
                               {openMessageActionsId === message.id ? (
                                 <ChatMessageMenu
+                                  glass={isTelegramPilot}
                                   messageId={message.id}
                                   onClose={() => setOpenMessageActionsId(null)}
                                 >
@@ -2864,6 +3035,7 @@ export default function ChatsPage(): React.JSX.Element {
                   <form
                     ref={composerFormRef}
                     className={styles.chatComposer}
+                    data-chat-part="composer"
                     onSubmit={handleSend}
                   >
                     {replyingTo ? (
@@ -2895,7 +3067,7 @@ export default function ChatsPage(): React.JSX.Element {
                         />
                       </div>
                     ) : null}
-                    <div className={styles.chatComposerInputRow}>
+                    <div className={styles.chatComposerInputRow} data-chat-part="composer-input">
                       <AttachmentTrigger
                         title="Прикрепить файл (⌘/Ctrl+Shift+U)"
                         onClick={() => attachmentInputRef.current?.click()}
@@ -2961,13 +3133,15 @@ export default function ChatsPage(): React.JSX.Element {
               <div className={styles.chatEmpty}>Выберите чат слева.</div>
             )}
           </Surface>
+          {isTelegramPilot ? participantsPanel : null}
         </div>
 
         {(canCreateDirectChat || canCreateGroupChat) && isCreateRoomOpen ? (
           <Dialog
             open
             onOpenChange={(open) => setIsCreateRoomOpen(open)}
-            className={styles.dialog}
+            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
+            data-chat-dialog="create"
             title={
               newRoomMode === 'group' && groupDetailsStep
                 ? 'Новая группа'
@@ -2975,6 +3149,7 @@ export default function ChatsPage(): React.JSX.Element {
             }
             footer={
               <div className={styles.dialogActions}>
+                {isTelegramPilot ? <span className={pilotStyles.selectionSummary} aria-live="polite">Выбрано: {newRoomMode === 'direct' ? Number(Boolean(directTargetUserId)) : newRoomParticipantIds.length}</span> : null}
                 {newRoomMode === 'group' && groupDetailsStep ? (
                   <Button
                     onClick={() => setGroupDetailsStep(false)}
@@ -3057,7 +3232,7 @@ export default function ChatsPage(): React.JSX.Element {
                   <div className={styles.listHeading}>
                     Участники · {newRoomParticipantIds.length}
                   </div>
-                  <div className={styles.peopleList}>
+                  <div className={styles.peopleList} data-chat-part="create-selected">
                     {directParticipants
                       .filter((person) =>
                         newRoomParticipantIds.includes(person.id),
@@ -3095,7 +3270,7 @@ export default function ChatsPage(): React.JSX.Element {
             open
             onOpenChange={setIsRoomSettingsOpen}
             title="Редактировать чат"
-            className={styles.dialog}
+            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
             footer={
               <div className={styles.dialogActions}>
                 <Button
@@ -3137,127 +3312,7 @@ export default function ChatsPage(): React.JSX.Element {
           </Dialog>
         ) : null}
 
-        {activeRoom && isParticipantsPanelOpen ? (
-          <Dialog
-            open
-            onOpenChange={setIsParticipantsPanelOpen}
-            busy={memberActionPending}
-            title="Информация о чате"
-            className={styles.dialog}
-          >
-            <div className={styles.roomSummary}>
-              <UserAvatar
-                fullName={getRoomDisplayTitle(activeRoom)}
-                size="large"
-              />
-              <strong>{getRoomDisplayTitle(activeRoom)}</strong>
-              <span>Участники: {activeRoom.participantCount}</span>
-            </div>
-            <div className={styles.infoActions}>
-              <Button
-                disabled={!activeRoom.capabilities.canSearch}
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('search');
-                }}
-              >
-                <ChatIcon name="search" />
-                Поиск
-              </Button>
-              <Button
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('media');
-                }}
-              >
-                <ChatIcon name="gallery" />
-                Медиа
-              </Button>
-              <Button
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('files');
-                }}
-              >
-                <ChatIcon name="file" />
-                Файлы
-              </Button>
-            </div>
-            <div className={styles.listHeading}>Участники</div>
-            {activeRoom.roomType === 'system_default' ? <p className={styles.hint}>Автоматический состав дополняется вручную. Исключённый участник не вернётся при смене роли или назначения, пока не отменено исключение.</p> : null}
-            {participantsError ? <Alert tone="danger">{participantsError}<Button disabled={isLoadingParticipants || memberActionPending} onClick={() => void loadRoomParticipants(activeRoom.id)}>Обновить участников</Button></Alert> : null}
-            <div className={styles.searchField}>
-              <ChatIcon name="search" />
-              <input
-                aria-label="Найти участника чата"
-                placeholder="Найти участника"
-                value={participantsQuery}
-                onChange={(event) => setParticipantsQuery(event.target.value)}
-              />
-            </div>
-            {isLoadingParticipants ? (
-              <p className={styles.hint}>Загрузка участников…</p>
-            ) : (
-              <div className={styles.peopleList}>
-                {roomParticipants
-                  .filter((person) =>
-                    `${person.user.fullName} ${person.user.login}`
-                      .toLocaleLowerCase('ru')
-                      .includes(participantsQuery.toLocaleLowerCase('ru')),
-                  )
-                  .map((participant) => (
-                    <div className={styles.personRow} key={participant.id}>
-                      <UserAvatar
-                        fullName={getUserDisplayName(participant.user)}
-                      />
-                      <span>
-                        <strong>{getUserDisplayName(participant.user)}</strong>
-                        <small>{getUserSecondaryLabel(participant.user)}</small>
-                      </span>
-                      <small className={styles.personRole}>
-                        {participant.membershipSource === 'excluded' ? 'Исключён вручную' : participant.membershipSource === 'automatic' ? 'По правилу комнаты' : 'Добавлен вручную'}
-                        {participant.roleInRoom === 'admin' ? ' · Администратор' : ''}
-                      </small>
-                      {participant.canRestoreAutomatic ? <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRestoreAutomaticParticipant(participant)}>Вернуть автоматическое</Button> : null}
-                      {activeRoom.capabilities.canManageMembers && participant.canRemove && participant.user.id !== user?.id ? (
-                        <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRemoveParticipant(participant)}>Удалить</Button>
-                      ) : null}
-                    </div>
-                  ))}
-              </div>
-            )}
-            {activeRoom.capabilities.canManageMembers ? (
-              <form
-                className={styles.dialogForm}
-                onSubmit={handleAddParticipants}
-              >
-                <div className={styles.listHeading}>Добавить участников</div>
-                <SearchableSelect label="Добавить пользователя" value="" disabled={memberActionPending}
-                  options={addableParticipants.filter(person => !addParticipantIds.includes(person.id)).map(person => ({ value: person.id, label: getUserDisplayName(person), description: person.login }))}
-                  onChange={id => { if (id) setAddParticipantIds(previous => [...new Set([...previous, id])]); }}
-                  placeholder="Найти пользователя" searchPlaceholder="Имя или логин" emptyText="Пользователи не найдены" />
-                {addParticipantIds.map(id => { const person = participants.find(candidate => candidate.id === id); return <span className={styles.identityChip} key={id}>
-                  <span>{person ? getUserDisplayName(person) : 'Выбранный пользователь'}</span>
-                  <IconButton aria-label={`Убрать ${person ? getUserDisplayName(person) : 'пользователя'}`} disabled={memberActionPending} onClick={() => setAddParticipantIds(previous => previous.filter(value => value !== id))}><ChatIcon name="close" /></IconButton>
-                </span>; })}
-                <Button variant="primary"
-                  type="submit"
-                  disabled={memberActionPending || !addParticipantIds.length}
-                >
-                  Добавить выбранных
-                </Button>
-                <p className={styles.hint}>
-                  Новые участники увидят сообщения с момента добавления.
-                </p>
-              </form>
-            ) : null}
-            {error ? (
-              <p role="alert" className={styles.error}>
-                {error}
-              </p>
-            ) : null}
-          </Dialog>
-        ) : null}
+        {!isTelegramPilot ? participantsPanel : null}
 
         {forwardingMessage ? (
           <Dialog
@@ -3269,7 +3324,7 @@ export default function ChatsPage(): React.JSX.Element {
               }
             }}
             title="Переслать сообщение"
-            className={styles.dialog}
+            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
             footer={
               <div className={styles.dialogActions}>
                 <Button
@@ -3323,7 +3378,7 @@ export default function ChatsPage(): React.JSX.Element {
                       onClick={() => setForwardTargetRoomId(room.id)}
                     >
                       <UserAvatar fullName={getRoomDisplayTitle(room)} />
-                      <strong>{getRoomDisplayTitle(room)}</strong>
+                      <strong data-chat-part="room-title">{getRoomDisplayTitle(room)}</strong>
                       <span
                         className={styles.selectionCheck}
                         aria-hidden="true"

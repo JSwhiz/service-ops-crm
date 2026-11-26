@@ -9,6 +9,7 @@ import type {
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
 import { ChatIcon } from './chat-icon';
+import { chatListDate, chatTime } from './chat-display';
 import styles from './chat-ui.module.css';
 import { Button } from '@/shared/ui/foundation';
 
@@ -122,6 +123,7 @@ function RoomSearch({
         ) : null}
       </div>
       <div className={styles.resultList} aria-busy={busy}>
+        {!busy && result.messages.length > 0 ? <p className={styles.hint}>Найдено: {result.messages.length}{result.nextCursor ? '+' : ''}. Выберите сообщение, чтобы перейти к нему.</p> : null}
         {query.trim().length < 2 ? (
           <p className={styles.hint}>Введите хотя бы два символа.</p>
         ) : null}
@@ -138,8 +140,8 @@ function RoomSearch({
                   ? getUserDisplayName(message.author)
                   : 'Система'}
               </strong>
-              <time>
-                {new Date(message.createdAt).toLocaleDateString('ru-RU')}
+              <time dateTime={message.createdAt} title={`${chatListDate(message.createdAt)} ${chatTime(message.createdAt)}`}>
+                {chatListDate(message.createdAt)}
               </time>
             </span>
             <span>{snippet(message.text, query.trim())}</span>
@@ -273,7 +275,7 @@ function RoomAttachments({
               onClick={() => onMessage(message.id)}
             >
               К сообщению ·{' '}
-              {new Date(message.createdAt).toLocaleDateString('ru-RU')}
+              {chatListDate(message.createdAt)}
             </Button>
           </div>
         ))}
@@ -281,7 +283,7 @@ function RoomAttachments({
           <p className={styles.hint}>
             {hasMore
               ? 'В просмотренной части истории вложений нет.'
-              : 'Вложений не найдено.'}
+              : query.trim() ? 'Нет вложений с таким именем.' : media ? 'В этом чате пока нет фото и видео.' : 'В этом чате пока нет файлов.'}
           </p>
         ) : null}
         {busy ? (
@@ -332,6 +334,7 @@ export function ChatExplorer({
     <aside
       ref={panelRef}
       className={styles.explorerPanel}
+      data-chat-part="explorer"
       aria-label={`Поиск и вложения: ${roomTitle}`}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
