@@ -33,6 +33,8 @@ docker compose version
 
 ## 3. Клонирование
 
+Ниже сценарий после разрешённой публикации двух веток. На момент подготовки handoff публикация заблокирована до отдельного подтверждения пользователя; актуальное состояние см. README этого каталога. Если публикации ещё нет, использовать закрытый bundle: git clone /путь/repository-private.bundle service-ops-crm, затем git switch codex/object-create-customer-fixes-20261120. Для дальнейшей обычной работы переименовать bundle-origin (git remote rename origin transfer) и добавить настоящий origin из раздела1; fetch после этого не публикует локальные ветки.
+
 ```sh
 mkdir -p "$HOME/Documents/Codex"
 cd "$HOME/Documents/Codex"
