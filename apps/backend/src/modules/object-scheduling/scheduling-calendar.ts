@@ -69,7 +69,7 @@ export function validatePlan(input: PositionFieldsDto): void {
     }
   }
 }
-function working(template: TemplateDto, date: string, offset: number): boolean {
+export function isWorkingScheduleDay(template: TemplateDto, date: string, offset: number): boolean {
   const exception = template.exceptions?.find(x => x.date === date);
   if (exception) return exception.working;
   if (template.kind === 'weekly') return (template.weekdays ?? []).includes(dateOnly(date).getUTCDay() || 7);
@@ -91,7 +91,7 @@ export function calendarPreview(positions: PositionView[], from: string, to: str
     const dayShifts: PreviewResponse['shifts'] = [];
     const plannedRanges = new Map<string, {startsAt: string; endsAt: string}>();
     for (const group of revision.groups) {
-      if (!working(revision.template, date, group.offsetDays)) continue;
+      if (!isWorkingScheduleDay(revision.template, date, group.offsetDays)) continue;
       const assignments = group.assignments.filter(a => a.from <= date && (!a.to || a.to >= date));
       if (!assignments.length) warning('UNFILLED_GROUP', `В группе «${group.name}» нет назначенных сотрудников`);
       for (const range of group.timeRanges) for (const assignment of assignments) {

@@ -329,6 +329,14 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     for (const fact of facts) assert.deepEqual((await prisma.objectShiftAttendance.findUniqueOrThrow({where: {id: fact.id}})).ratePolicySnapshot, fact.ratePolicySnapshot);
   });
 
+  const registrySignal = async (objectId: string) => {
+    const [signal] = await request<Array<{
+      objectId: string; attendanceRequired: boolean; attendanceSubmitted: boolean;
+    }>>(`/objects/registry-signals?ids=${objectId}`);
+    assert.equal(signal.objectId, objectId);
+    return {required: signal.attendanceRequired, submitted: signal.attendanceSubmitted};
+  };
+
   await t.test('a 2/2 day has one attendance source regardless of write ordering or concurrency', async () => {
     const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
     const [year, month] = today.split('-').map(Number);
@@ -338,6 +346,7 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
       input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
       input.groups.push({...input.groups[0], key: 'B', name: 'Другая фаза', offsetDays: 2, assignments: [{employeeId: alternateId, from: today}]});
       const positionView = await position(objectId, input);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: false});
       const legacy = () => request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {
         operationDate: today, employeeIds: [alternateId],
       }, 409);
@@ -359,6 +368,11 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
       const timesheet = await request<{rows: Array<{employeeId: string; entries: Array<{dayOfMonth: number; finalValue: number}>}>}>(`/timesheets?year=${year}&month=${month}&objectId=${objectId}`);
       const totals = timesheet.rows.map(row => row.entries.find(entry => entry.dayOfMonth === Number(today.slice(8)))?.finalValue ?? 0);
       assert.equal(totals.reduce((sum, amount) => sum + amount, 0), saved.dailyRateSnapshot);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: true});
+      await request(`${path(objectId)}/attendance/${saved.id}/cancel`, 'POST', {
+        expectedVersion: 1, reason: 'Проверка сигнала после отмены выхода',
+      }, 201);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: false});
     }
   });
 
@@ -410,6 +424,7 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     await position(objectId, input);
     const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
     assert.equal(preview.shifts.length, 0);
+    assert.deepEqual(await registrySignal(objectId), {required: false, submitted: false});
     const blocked = await request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [employeeId]}, 409);
     assert.equal(blocked.code, 'SCHEDULED_ATTENDANCE_REQUIRED');
     assert.equal(await prisma.objectAttendanceFact.count({where: {objectId}}), 0);

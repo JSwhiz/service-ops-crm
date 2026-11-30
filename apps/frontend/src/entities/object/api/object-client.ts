@@ -48,6 +48,7 @@ export interface ObjectListPage {
 export interface ObjectRegistrySignal {
   objectId: string;
   attendanceSubmitted: boolean;
+  attendanceRequired: boolean;
   dailyReportSubmitted: boolean;
 }
 

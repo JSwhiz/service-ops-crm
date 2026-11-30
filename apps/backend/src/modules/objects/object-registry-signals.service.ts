@@ -1,10 +1,17 @@
 import { Injectable } from '@nestjs/common';
 
+import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
+import { todayMoscow } from '../object-scheduling/scheduling-calendar';
 import { PrismaService } from '../prisma/prisma.service';
 
+import type { AccessSubject } from '../users-access/types/access-policy.type';
+import { decideAccess } from '../users-access/utils/access-policy.util';
+import { objectPolicyContext } from '../users-access/utils/object-policy-context.util';
+
+import { canViewObjectByScope } from './utils/object-access.util';
 import { buildObjectCapabilities } from './utils/object-capabilities.util';
 
-interface CurrentAuthUser {
+interface CurrentAuthUser extends AccessSubject {
   id: string;
   login: string;
   fullName: string;
@@ -17,6 +24,7 @@ interface CurrentAuthUser {
 export interface ObjectRegistrySignal {
   objectId: string;
   attendanceSubmitted: boolean;
+  attendanceRequired: boolean;
   dailyReportSubmitted: boolean;
 }
 
@@ -57,7 +65,7 @@ export class ObjectRegistrySignalsService {
 
     const roleCodes = currentUser.roleCodes?.length ? currentUser.roleCodes : [currentUser.roleCode];
     const permissionCodes = currentUser.permissionCodes ?? [];
-    const visibleIds = objects
+    const visibleObjects = objects
       .filter((object) => buildObjectCapabilities({ subject: currentUser,
         objectId: object.id,
         currentUserId: currentUser.id,
@@ -69,34 +77,36 @@ export class ObjectRegistrySignalsService {
           userId: assignment.userId,
           roleCode: assignment.assignmentRoleCode,
         })),
-      }).canViewOperationalSections)
-      .map((object) => object.id);
+      }).canViewOperationalSections);
+    const visibleIds = visibleObjects.map((object) => object.id);
 
     if (!visibleIds.length) return [];
 
+    const attendanceIds = visibleObjects.filter((object) => {
+      const context = objectPolicyContext(object);
+      const legacyAllowed = canViewObjectByScope({
+        currentUserId: currentUser.id, roleCodes, ownScopeOnly: true, object,
+      });
+      return decideAccess(currentUser, 'objects.attendance.read', legacyAllowed, {
+        ...context, parents: [{ actionCode: 'objects.read', context }],
+      });
+    }).map((object) => object.id);
+
     const { start, end } = moscowDayRange();
-    const [reports, attendanceSubmissions] = await Promise.all([
+    const [reports, attendance] = await Promise.all([
       this.prisma.objectDailyReport.findMany({
         where: { objectId: { in: visibleIds }, reportDate: { gte: start, lt: end } },
         select: { objectId: true },
       }),
-      this.prisma.objectAuditLog.findMany({
-        where: {
-          objectId: { in: visibleIds },
-          actionCode: 'attendance.submitted',
-          createdAt: { gte: start, lt: end },
-        },
-        select: { objectId: true },
-        distinct: ['objectId'],
-      }),
+      loadAttendanceDaySignals(this.prisma, attendanceIds, todayMoscow()),
     ]);
 
     const reportIds = new Set(reports.map((item) => item.objectId));
-    const attendanceIds = new Set(attendanceSubmissions.map((item) => item.objectId));
 
     return visibleIds.map((objectId) => ({
       objectId,
-      attendanceSubmitted: attendanceIds.has(objectId),
+      attendanceSubmitted: attendance.get(objectId)?.submitted === true,
+      attendanceRequired: attendance.get(objectId)?.required === true,
       dailyReportSubmitted: reportIds.has(objectId),
     }));
   }

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
+import { loadAttendanceDaySignals } from "../object-operations/object-attendance-signals";
 import { ObjectResponseDto } from "../objects/dto/object-response.dto";
 import { ObjectsService } from "../objects/objects.service";
 import { OneTimeOrdersService } from "../one-time-orders/one-time-orders.service";
@@ -410,20 +411,10 @@ export class ManagerDashboardService {
     ]);
     const attendanceRequired = now.minutes >= 8 * 60 + 30;
     const reportRequired = now.minutes >= 17 * 60;
-    const nextDayStartUtc = new Date(now.dayStartUtc.getTime() + 86_400_000);
-    const [submissions, reports] = await Promise.all([
+    const [attendance, reports] = await Promise.all([
       attendanceRequired
-        ? this.prisma.objectAuditLog.findMany({
-            where: {
-              objectId: { in: ids },
-              object: dashboardObjectWhere(user, "objects.attendance.read"),
-              actionCode: "attendance.submitted",
-              createdAt: { gte: now.dayStartUtc, lt: nextDayStartUtc },
-            },
-            select: { objectId: true },
-            distinct: ["objectId"],
-          })
-        : Promise.resolve([]),
+        ? loadAttendanceDaySignals(this.prisma, [...attendanceAllowed], now.date)
+        : Promise.resolve(null),
       reportRequired
         ? this.prisma.objectDailyReport.findMany({
             where: {
@@ -435,14 +426,11 @@ export class ManagerDashboardService {
           })
         : Promise.resolve([]),
     ]);
-    const submitted = new Set(submissions.map((item) => item.objectId));
     const reported = new Set(reports.map((item) => item.objectId));
     for (const object of objects) {
+      const day = attendance?.get(object.id);
       result.set(object.id, {
-        attendanceMissing:
-          attendanceAllowed.has(object.id) &&
-          attendanceRequired &&
-          !submitted.has(object.id),
+        attendanceMissing: day?.required === true && !day.submitted,
         dailyReportMissing:
           reportsAllowed.has(object.id) &&
           reportRequired &&

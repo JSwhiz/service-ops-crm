@@ -122,7 +122,7 @@ async function filterByOperationalIssue(items: ServiceObject[], issue: ObjectIss
     const signal = signals.get(item.id);
     const noResponsible = !item.responsible;
     const noEmployees = item.employees.length === 0;
-    const attendanceMissing = attendanceRequired && Boolean(signal) && !signal?.attendanceSubmitted;
+    const attendanceMissing = attendanceRequired && Boolean(signal) && signal?.attendanceRequired !== false && !signal?.attendanceSubmitted;
     const reportMissing = reportRequired && Boolean(signal) && !signal?.dailyReportSubmitted;
 
     switch (issue) {
