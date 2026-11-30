@@ -113,9 +113,15 @@ export class ObjectCompensationService {
       await this.rateAccess(user, objectId, tx);
       const scopeId = input.scope === 'defaults' ? objectId : input.scopeId;
       if (!scopeId || !input.terms) throw new BadRequestException('Укажите линию условий и параметры оплаты');
-      const error = getScheduleConfigurationError({scheduleCode: input.terms.scheduleCode, scheduleWeekdays: input.terms.scheduleWeekdays, scheduleCycleStartDate: input.terms.scheduleCycleStartDate});
-      if (error) throw new BadRequestException(error);
-      if (input.terms.scheduleCycleStartDate) dateOnly(input.terms.scheduleCycleStartDate);
+      for (const profile of [input.terms, input.terms.summerProfile, input.terms.winterProfile]) {
+        if (!profile) continue;
+        const error = getScheduleConfigurationError({
+          scheduleCode: profile.scheduleCode, scheduleWeekdays: profile.scheduleWeekdays,
+          scheduleCycleStartDate: profile.scheduleCycleStartDate,
+        });
+        if (error) throw new BadRequestException(error);
+        if (profile.scheduleCycleStartDate) dateOnly(profile.scheduleCycleStartDate);
+      }
       if (input.scope === 'contour' && !await tx.objectPayContour.findFirst({where: {id: scopeId, objectId}})) throw new NotFoundException('Контур объекта не найден');
       if (input.scope === 'rate' && !await tx.objectCompensationRate.findFirst({where: {id: scopeId, objectId}})) throw new NotFoundException('Условие объекта не найдено');
       const replay = await tx.objectCompensationVersion.findUnique({where: {objectId_requestKey: {objectId, requestKey: input.requestKey}}});
@@ -201,7 +207,7 @@ export class ObjectCompensationService {
   async effectiveVersion(tx: Prisma.TransactionClient, objectId: string, scope: string, scopeId: string, date: string) {
     return tx.objectCompensationVersion.findFirst({where: {objectId, scope, scopeId, cancelledAt: null, effectiveFrom: {lte: dateOnly(date)}}, orderBy: [{effectiveFrom: 'desc'}, {version: 'desc'}]});
   }
-  async resolvePolicy(tx: Prisma.TransactionClient, objectId: string, date: string, employeeId: string, contourId: string | null, revision?: ScheduleRevisionView, positionId?: string): Promise<TimesheetRatePolicySnapshot | null> {
+  async resolvePolicy(tx: Prisma.TransactionClient, objectId: string, date: string, employeeId: string, contourId: string | null, revision?: ScheduleRevisionView, positionId?: string, groupKey?: string): Promise<TimesheetRatePolicySnapshot | null> {
     const assignment = await tx.objectEmployeeAssignment.findUnique({where: {objectId_employeeId: {objectId, employeeId}}});
     const scope = contourId ? 'contour' : assignment?.rateOptionId ? 'rate' : 'defaults';
     const scopeId = contourId ?? assignment?.rateOptionId ?? objectId;
@@ -214,11 +220,19 @@ export class ObjectCompensationService {
     const summer = terms.summerStartsOn ?? settings?.summerStartsOn;
     const winter = terms.winterStartsOn ?? settings?.winterStartsOn;
     const season = automatic && summer && winter ? annualSeason(summer, winter, new Date(`${date}T12:00:00+03:00`)) : terms.seasonMode ?? object.seasonMode;
-    let amount = (season === 'summer' ? terms.summerAmount : season === 'winter' ? terms.winterAmount : null) ?? terms.baseAmount;
+    const seasonalProfile = season === 'summer' ? terms.summerProfile : season === 'winter' ? terms.winterProfile : null;
+    const profile = seasonalProfile ?? terms;
+    let amount = seasonalProfile?.baseAmount ?? (season === 'summer' ? terms.summerAmount : season === 'winter' ? terms.winterAmount : null) ?? terms.baseAmount;
+    let cycleStartDate = profile.scheduleCycleStartDate;
+    const rotation = revision?.template.sequence;
+    if (!contourId && profile.scheduleCode === '2/2' && cycleStartDate && rotation?.length === 4 && rotation[0] && rotation[1] && !rotation[2] && !rotation[3]) {
+      const offsetDays = revision?.groups.find(group => group.key === groupKey)?.offsetDays ?? 0;
+      cycleStartDate = new Date(dateOnly(cycleStartDate).getTime() + offsetDays * 86400000).toISOString().slice(0, 10);
+    }
     const [year, month] = date.split('-').map(Number);
     let poolKey: string | undefined;
     let norm: ReturnType<typeof salaryNormDays> | undefined;
-    if (terms.ratePolicyType === 'monthly_fixed' && contourId) {
+    if (profile.ratePolicyType === 'monthly_fixed' && contourId) {
       if (!revision || !positionId) conflict('SALARY_UNAVAILABLE', 'Месячный фонд требует явной позиции и её графика');
       const fund = await tx.objectTeamFundVersion.findFirst({where: {objectId, effectiveFrom: {lte: dateOnly(date)}}, orderBy: [{effectiveFrom: 'desc'}, {version: 'desc'}]});
       const allocation = (fund?.allocations as unknown as CreateTeamFundDto['allocations'] | undefined)?.find(a => a.positionId === positionId && a.contourId === contourId);
@@ -227,10 +241,10 @@ export class ObjectCompensationService {
       norm = positionNormDays(revision, contourId, year, month);
       poolKey = `${positionId}:${contourId}`;
     }
-    const policy: TimesheetRatePolicySnapshot = {...normalizeRatePolicy({ratePolicyType: terms.ratePolicyType, ratePolicyBaseAmount: amount, ratePolicyScheduleCode: terms.scheduleCode, ratePolicyWeekdays: terms.scheduleWeekdays, ratePolicyScheduleCycleStartDate: terms.scheduleCycleStartDate, ratePolicyNotes: terms.notes}, amount), calculationVersion: COMPENSATION_CALCULATION_VERSION, compensationVersionId: version.id, paidHolidays: terms.paidHolidays !== false, poolKey, positionId, contourId: contourId ?? undefined, salaryOwnerEmployeeId: employeeId};
+    const policy: TimesheetRatePolicySnapshot = {...normalizeRatePolicy({ratePolicyType: profile.ratePolicyType, ratePolicyBaseAmount: amount, ratePolicyScheduleCode: profile.scheduleCode, ratePolicyWeekdays: profile.scheduleWeekdays, ratePolicyScheduleCycleStartDate: cycleStartDate, ratePolicyNotes: terms.notes}, amount), calculationVersion: COMPENSATION_CALCULATION_VERSION, compensationVersionId: version.id, paidHolidays: terms.paidHolidays !== false, poolKey, positionId, contourId: contourId ?? undefined, salaryOwnerEmployeeId: employeeId};
     let pinned = policy;
     try { pinned = pinRatePolicyProductionCalendar(policy, year); } catch (error) { conflict('SALARY_UNAVAILABLE', error instanceof Error ? error.message : 'Календарь недоступен'); }
-    if (terms.ratePolicyType === 'monthly_fixed') {
+    if (profile.ratePolicyType === 'monthly_fixed') {
       norm ??= salaryNormDays(pinned, year, month);
       if (norm.reason) conflict('SALARY_UNAVAILABLE', norm.reason);
       pinned.normDaysFirstHalf = norm.days.filter(d => d <= 15).length;
@@ -351,7 +365,7 @@ export class ObjectCompensationService {
           if (await tx.objectPayrollCredit.findUnique({where: {objectId_sourceKey: {objectId, sourceKey: key}}})) continue;
           // Missing terms/norm leave calculation explicitly unavailable; never save a false zero.
           let policy: TimesheetRatePolicySnapshot | null;
-          try { policy = await this.resolvePolicy(tx, objectId, date, shift.employeeId, shift.contourId, revision, position.id); } catch (error) { if (error instanceof ConflictException) continue; throw error; }
+          try { policy = await this.resolvePolicy(tx, objectId, date, shift.employeeId, shift.contourId, revision, position.id, shift.groupKey); } catch (error) { if (error instanceof ConflictException) continue; throw error; }
           if (!policy || policy.ratePolicyType !== 'monthly_fixed' || policy.paidHolidays === false || policy.dailySlotCapacity === 0) continue;
           const occupied = policy.poolKey ? await tx.objectPayrollCredit.count({where: {objectId, operationDate: dateOnly(date), policySnapshot: {path: ['poolKey'], equals: policy.poolKey}, amount: {gt: 0}}}) : 0;
           if (occupied >= (policy.dailySlotCapacity ?? 1)) continue;
@@ -459,7 +473,7 @@ export class ObjectCompensationService {
         const start = new Date(shift.startsAt); const end = new Date(shift.endsAt);
         if (await tx.employeeAvailabilityWindow.findFirst({where: {employeeId, availabilityStatus: 'unavailable', startDate: {lt: end}, OR: [{endDate: null}, {endDate: {gte: start}}]}})) continue;
         if (await tx.employeeSubstitution.findFirst({where: {employeeId, OR: [{objectId}, {objectId: null}], status: {in: ['planned', 'active']}, startDate: {lt: end}, AND: [{OR: [{endDate: null}, {endDate: {gte: start}}]}]}})) continue;
-        const policy = await this.resolvePolicy(tx, objectId, date, employeeId, shift.contourId, revision, position.id);
+        const policy = await this.resolvePolicy(tx, objectId, date, employeeId, shift.contourId, revision, position.id, shift.groupKey);
         if (!policy || policy.ratePolicyType !== 'monthly_fixed') continue;
         const sourceKey = `holiday:${employeeId}:${date}:${shift.contourId ?? 'default'}`;
         if (!sources.some(s => s.sourceKey === sourceKey)) sources.push({amount: 0, employeeId, sourceKey, policySnapshot: json(policy)});

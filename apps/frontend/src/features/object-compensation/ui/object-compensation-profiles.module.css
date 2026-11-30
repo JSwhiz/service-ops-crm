@@ -262,3 +262,53 @@
     min-height: 44px;
   }
 }
+
+.profileGrid[data-single='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 520px;
+}
+
+.amountFields {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+.profileGrid[data-compact] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+}
+.profileGrid[data-compact] .profile,
+.seasonProfile {
+  background: var(--ui-surface);
+}
+.profileGrid[data-compact] .amountFields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.profileGrid[data-compact] .scheduleField {
+  max-width: 35rem;
+  border: 0;
+  padding-inline: 0;
+}
+.profileGrid[data-compact] .scheduleField > legend { padding: 0; }
+.seasonProfile {
+  min-width: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+}
+.seasonProfile > summary,
+.scheduleDetails > summary {
+  padding: var(--ui-space-3);
+  cursor: pointer;
+}
+.seasonProfile > summary > span { vertical-align: middle; }
+.profileTitle { font-weight: 650; margin-inline-start: var(--ui-space-1); }
+.profileAmount { margin-inline-start: var(--ui-space-3); color: var(--ui-text-secondary); }
+.seasonBody {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border-top: 1px solid var(--ui-border);
+}
+.scheduleDetails > summary { padding-inline: 0; color: var(--ui-text-secondary); }
+@media (max-width: 640px) {
+  .profileGrid[data-compact] .amountFields { grid-template-columns: minmax(0, 1fr); }
+}

@@ -55,7 +55,7 @@ const RATE_POLICY_OPTIONS = [
   ['side_job', 'Подработка'],
 ] as const;
 
-const SCHEDULE_OPTIONS = ['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'];
+const SCHEDULE_OPTIONS = ['2/2', '1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'];
 const WEEKDAY_OPTIONS = [
   ['mon', 'Пн'], ['tue', 'Вт'], ['wed', 'Ср'], ['thu', 'Чт'],
   ['fri', 'Пт'], ['sat', 'Сб'], ['sun', 'Вс'],

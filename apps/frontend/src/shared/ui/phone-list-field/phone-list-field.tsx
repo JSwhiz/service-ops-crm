@@ -65,21 +65,23 @@ export function PhoneListField({
       <div className={styles.rows}>
         {rows.map((phone, index) => (
           <div key={phone.key} className={styles.row}>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete={index === 0 ? 'tel' : 'off'}
-              maxLength={50}
-              required={required}
-              placeholder="+7 900 000-00-00"
-              aria-label={index === 0 ? 'Основной телефон' : `Телефон ${index + 1}`}
-              aria-invalid={Boolean(phone.value.trim()) && phone.value.replace(/\D/g, '').length < 3}
-              value={phone.value}
-              onChange={(event) => update(phone.key, event.target.value)}
-            />
-            {index === 0 && rows.length > 1 ? (
-              <span className={styles.mainTag}>Основной</span>
-            ) : null}
+            <div className={styles.number}>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete={index === 0 ? 'tel' : 'off'}
+                maxLength={50}
+                required={required}
+                placeholder="+7 900 000-00-00"
+                aria-label={index === 0 ? 'Основной телефон' : `Телефон ${index + 1}`}
+                aria-invalid={Boolean(phone.value.trim()) && phone.value.replace(/\D/g, '').length < 3}
+                value={phone.value}
+                onChange={(event) => update(phone.key, event.target.value)}
+              />
+              {index === 0 && rows.length > 1 ? (
+                <span className={styles.mainTag} aria-hidden="true">Основной</span>
+              ) : null}
+            </div>
             {rows.length > 1 ? (
               <IconButton
                 aria-label={`Удалить телефон ${phone.value || index + 1}`}

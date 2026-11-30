@@ -1,3 +1,4 @@
+import { TIMESHEET_RATE_SCHEDULE_CODES } from '../../timesheets/types/timesheet-rate-policy.type';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf } from 'class-validator';
 import { WINDOW_CLEANING_MODES, WINDOW_CLEANING_SEASONS, type WindowCleaningMode } from '../utils/object-window-cleaning.util';
@@ -67,7 +68,7 @@ export class UpdateObjectDto {
   @Min(0)
   monthlySalary?: number;
 
-  @IsOptional() @IsIn(['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'])
+  @IsOptional() @IsIn(TIMESHEET_RATE_SCHEDULE_CODES)
   paymentScheduleCode?: string | null;
   @Transform(({ value }) => (value === '' ? null : value)) @IsOptional() @IsDateString()
   paymentScheduleCycleStartDate?: string | null;
@@ -80,7 +81,7 @@ export class UpdateObjectDto {
   summerDailyRate?: number;
   @IsOptional() @IsInt() @Min(0)
   summerMonthlySalary?: number;
-  @IsOptional() @IsIn(['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'])
+  @IsOptional() @IsIn(TIMESHEET_RATE_SCHEDULE_CODES)
   summerScheduleCode?: string | null;
   @Transform(({ value }) => (value === '' ? null : value)) @IsOptional() @IsDateString()
   summerScheduleCycleStartDate?: string | null;
@@ -92,7 +93,7 @@ export class UpdateObjectDto {
   winterDailyRate?: number;
   @IsOptional() @IsInt() @Min(0)
   winterMonthlySalary?: number;
-  @IsOptional() @IsIn(['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'])
+  @IsOptional() @IsIn(TIMESHEET_RATE_SCHEDULE_CODES)
   winterScheduleCode?: string | null;
   @Transform(({ value }) => (value === '' ? null : value)) @IsOptional() @IsDateString()
   winterScheduleCycleStartDate?: string | null;

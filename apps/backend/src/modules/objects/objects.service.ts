@@ -36,6 +36,7 @@ import { CreateObjectDto } from './dto/create-object.dto';
 import { ObjectCreateCapabilitiesDto } from './dto/object-create-capabilities.dto';
 import { canManageEmployeeAssignments, canViewEmployeesHr } from '../employees/utils/employee-hr-access.util';
 import { ObjectSetupService } from './object-setup.service';
+import { COMPENSATION_CALCULATION_VERSION } from '../object-scheduling/compensation-calculation';
 import { ObjectSchedulingService } from '../object-scheduling/object-scheduling.service';
 import { ListObjectsQueryDto } from './dto/list-objects-query.dto';
 import { ObjectAuditLogResponseDto } from './dto/object-audit-log-response.dto';
@@ -57,7 +58,7 @@ import {
 } from './utils/object-access.util';
 import { buildObjectCapabilities } from './utils/object-capabilities.util';
 import { redactObjectFinancialPayload } from './utils/object-financial-redaction.util';
-import { annualSeason, baseCompensation, moscowDateKey, validAnnualDate } from './utils/object-season.util';
+import { annualSeason, baseCompensation, moscowDateKey, seasonalCompensation, validAnnualDate } from './utils/object-season.util';
 import { objectRegistryArchiveState, objectRegistryArchiveWhere } from './utils/object-registry-query.util';
 import { resolveWindowCleaningChange, type WindowCleaningMode } from './utils/object-window-cleaning.util';
 
@@ -718,6 +719,48 @@ export class ObjectsService {
           winterStartsOn: planning.winterStartsOn ?? null,
         } });
       }
+      // New 2/2 norms start with dated terms, so future changes keep previous calculations intact.
+      if ([defaultScheduleProfile, summerScheduleProfile, winterScheduleProfile].some(profile => profile.paymentScheduleCode === '2/2')) {
+        if (!decideAccess(currentUser, 'objects.rates.manage', canEditObjectDailyRate(roleCodes), initialAssignmentContext)) {
+          throw new ForbiddenException('Изменение условий оплаты недоступно');
+        }
+        const profileTerms = (profile: ReturnType<typeof baseCompensation>) => ({
+          ratePolicyType: profile.paymentType === 'monthly' ? 'monthly_fixed' : 'daily_rate',
+          baseAmount: profile.paymentType === 'monthly' ? profile.monthlySalary : profile.dailyRate,
+          scheduleCode: profile.paymentScheduleCode,
+          scheduleWeekdays: profile.paymentScheduleWeekdays,
+          scheduleCycleStartDate: formatDateOnly(profile.paymentScheduleCycleStartDate),
+        });
+        const summerProfile = profileTerms(seasonalCompensation(object, 'summer'));
+        const winterProfile = profileTerms(seasonalCompensation(object, 'winter'));
+        const effectiveFrom = parseDateOnly(moscowDateKey())!;
+        const version = await tx.objectCompensationVersion.create({
+          data: {
+            objectId: object.id, scope: 'defaults', scopeId: object.id, version: 1,
+            requestKey: 'initial-object-2-2', effectiveFrom, createdByUserId: currentUser.id,
+            terms: {
+              ...profileTerms(baseCompensation(object)),
+              ...(planning?.automaticSeasons || initialSeason ? {
+                summerProfile,
+                winterProfile,
+                summerAmount: summerProfile.baseAmount,
+                winterAmount: winterProfile.baseAmount,
+              } : {}),
+              automaticSeasons: planning?.automaticSeasons ?? false,
+              summerStartsOn: planning?.summerStartsOn ?? null,
+              winterStartsOn: planning?.winterStartsOn ?? null,
+              seasonMode: initialSeason ?? 'default',
+              paidHolidays: true,
+              calculationVersion: COMPENSATION_CALCULATION_VERSION,
+            },
+          },
+        });
+        await tx.objectAuditLog.create({ data: {
+          objectId: object.id, actorUserId: currentUser.id,
+          actionCode: 'compensation.version.created',
+          payload: { id: version.id, scope: version.scope, version: version.version, effectiveFrom: formatDateOnly(effectiveFrom) },
+        } });
+      }
       await this.objectSetup.createInTransaction(tx, currentUser, object.id, payload.setup);
       const initialContours = payload.payContours?.length
         ? await this.scheduling.createContoursInTransaction(tx, currentUser, object.id, payload.payContours)
@@ -766,7 +809,7 @@ export class ObjectsService {
         ].filter((userId) => userId !== currentUser.id),
         type: 'object.created',
         title: 'Создан новый объект',
-        body: object.name,
+        body: object.internalName?.trim() || object.name,
         entityType: 'object',
         entityId: object.id,
         targetUrl: `/objects/${encodeURIComponent(object.id)}`,
@@ -826,7 +869,7 @@ export class ObjectsService {
     // A chat publication fault must not invite the caller to create it again.
     for (const roomCode of ['objects', 'leadership'] as const) {
       try {
-        await this.chatsService.createSystemMessage(roomCode, `Создан объект: ${created.name}`,
+        await this.chatsService.createSystemMessage(roomCode, `Создан объект: ${created.internalName?.trim() || created.name}`,
           { objectId: created.id, status: created.status }, currentUser.id,
           `object-created:${created.id}:${roomCode}`);
       } catch (error) {

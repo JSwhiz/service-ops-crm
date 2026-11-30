@@ -971,7 +971,8 @@ tbody tr:hover {
 
 .searchable-select {
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
@@ -1038,9 +1039,11 @@ tbody tr:hover {
   padding: 8px;
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-popover);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  height: max-content;
   max-height: var(--anchored-popover-max-height, 340px);
+  box-sizing: border-box;
   overflow: hidden;
 }
 
@@ -1050,15 +1053,18 @@ tbody tr:hover {
 }
 
 .searchable-select__popover input {
+  flex: 0 0 auto;
   width: 100%;
   margin-bottom: 6px;
 }
 
 .searchable-select__options {
   display: grid;
+  align-content: start;
   min-height: 0;
-  max-height: min(240px, calc(var(--anchored-popover-max-height, 340px) - 58px));
+  max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .searchable-select__options button {
@@ -1086,7 +1092,7 @@ tbody tr:hover {
 
 .searchable-select__options button:hover,
 .searchable-select__options button.is-active,
-.searchable-select__options button[aria-selected="true"] {
+.searchable-select__options button:focus-visible {
   background: var(--ui-surface-muted);
 }
 

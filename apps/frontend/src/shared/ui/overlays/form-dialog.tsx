@@ -41,6 +41,7 @@ export interface FormDialogProps {
   dirty: boolean;
   closeContext: FormDialogCloseContext;
   clearDraft: () => void;
+  discardConsequence?: string;
   sections?: FormSectionNavigation;
   footer: React.ReactNode | ((actions: FormDialogActions) => React.ReactNode);
   children: React.ReactNode;
@@ -54,6 +55,7 @@ export function FormDialog({
   dirty,
   closeContext,
   clearDraft,
+  discardConsequence = 'Введённые данные будут удалены.',
   sections,
   footer,
   children,
@@ -74,7 +76,7 @@ export function FormDialog({
     if (dirty) {
       const confirmed = await confirmDiscard({
         title: 'Закрыть форму без сохранения?',
-        consequence: 'Введённые данные будут удалены.',
+        consequence: discardConsequence,
         confirmLabel: 'Закрыть форму',
         tone: 'danger',
       });

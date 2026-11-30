@@ -1,11 +1,7 @@
-import type { FormDialogSection } from '@/shared/ui/overlays';
-
-export const OBJECT_CREATE_SECTIONS: FormDialogSection[] = [
-  { id: 'basic', label: 'Основное' },
-  { id: 'contract', label: 'Договор' },
-  { id: 'people', label: 'Ответственные и контакты' },
-  { id: 'payment', label: 'Оплата и сезоны' },
-  { id: 'staffing', label: 'Штат и графики' },
-  { id: 'articles', label: 'Плановые статьи' },
+export const OBJECT_CREATE_SECTIONS = [
+  { id: 'basic', label: 'Объект' },
+  { id: 'contract', label: 'Договор и контакты' },
+  { id: 'staffing', label: 'Команда и графики' },
+  { id: 'payment', label: 'Оплата и бюджет' },
   { id: 'instructions', label: 'Инструкции' },
 ];

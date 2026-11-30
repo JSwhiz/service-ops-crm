@@ -12,12 +12,27 @@ export interface BudgetDraft {
   monthlyAllocation: string[] | null; plannedOccurrences: string; notes: string;
   targetMonth: string; label: string;
 }
+export const budgetMonthPattern = '(?:19|[2-9][0-9])[0-9]{2}-(?:0[1-9]|1[0-2])';
+const budgetMonthRegex = new RegExp(`^(?:${budgetMonthPattern})$`);
+
+export function budgetMonthError(row: BudgetDraft): string | null {
+  if (row.period !== 'once' || budgetMonthRegex.test(row.targetMonth)) return null;
+  const label = row.label.trim() || budgetCategories[row.category];
+  return row.targetMonth.trim()
+    ? `Проверьте месяц разовой статьи «${label}»: укажите год и месяц в формате ГГГГ-ММ.`
+    : `Укажите месяц для разовой статьи «${label}».`;
+}
+
 export interface SetupDraft {
+  interiorCleaning: boolean | null; exteriorCleaning: boolean | null;
+  interiorAreaSqM: string; exteriorAreaSqM: string;
   legalName: string; areaSqM: string; plannedLaunchDate: string; contractStartsOn: string; contractEndsOn: string;
   contractMonthlyAmount: string; salesResponsibleUserId: string; coefficient: string; budgets: BudgetDraft[];
 }
 export function setupDraft(data?: ObjectSetupData): SetupDraft {
   return {
+    interiorCleaning: data?.interiorCleaning ?? null, exteriorCleaning: data?.exteriorCleaning ?? null,
+    interiorAreaSqM: data?.interiorAreaSqM?.toString() ?? '', exteriorAreaSqM: data?.exteriorAreaSqM?.toString() ?? '',
     legalName: data?.legalName ?? '', areaSqM: data?.areaSqM?.toString() ?? '', plannedLaunchDate: data?.plannedLaunchDate ?? '',
     contractStartsOn: data?.contractStartsOn ?? '', contractEndsOn: data?.contractEndsOn ?? '', contractMonthlyAmount: data?.contractMonthlyAmount?.toString() ?? '',
     salesResponsibleUserId: data?.salesResponsibleUserId ?? '', coefficient: data?.coefficient?.toString() ?? '',
@@ -33,6 +48,9 @@ export function nullableNumber(value: string, label: string): number | null {
 export function setupPayload(value: SetupDraft, caps: SetupCapabilities): Partial<ObjectSetupData> {
   const result: Partial<ObjectSetupData> = {};
   if (caps.canEditCore) Object.assign(result, {
+    interiorCleaning: value.interiorCleaning ?? null, exteriorCleaning: value.exteriorCleaning ?? null,
+    interiorAreaSqM: value.interiorCleaning ? nullableNumber(value.interiorAreaSqM, 'Площадь внутренних помещений') : null,
+    exteriorAreaSqM: value.exteriorCleaning ? nullableNumber(value.exteriorAreaSqM, 'Площадь придомовой территории') : null,
     legalName: value.legalName.trim() || null, areaSqM: nullableNumber(value.areaSqM, 'Площадь'),
     plannedLaunchDate: value.plannedLaunchDate || null, contractStartsOn: value.contractStartsOn || null,
     contractEndsOn: value.contractEndsOn || null, salesResponsibleUserId: value.salesResponsibleUserId || null,

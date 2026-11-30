@@ -9,6 +9,7 @@ import { Alert, Button, LoadingState, Surface } from '@/shared/ui/foundation';
 import { useConfirm } from '@/shared/ui/overlays';
 import type { SearchableSelectOption } from '@/shared/ui/searchable-select/searchable-select';
 import { getUserDisplayName } from '@/shared/lib/display-name';
+import { formatUiDate } from '@/shared/lib/format-date';
 import { getErrorMessage } from '@/shared/lib/error-message';
 import { budgetCategories, setupDraft, setupPayload, type SetupDraft } from '../model/setup-draft';
 import { ObjectSetupEditor } from './object-setup-editor';
@@ -132,8 +133,11 @@ export function ObjectSetupPanel({ objectId }: { objectId: string }): React.JSX.
         {draft ? <h4 className="ui-section-title">Сохранённые сведения для сравнения</h4> : null}
         <div className="ui-detail-grid">
           {[
-            ['Юридическое название', data.data.legalName ?? 'не задано'], ['Площадь, м²', data.data.areaSqM?.toLocaleString('ru-RU') ?? 'не задана'],
-            ['Плановый запуск', data.data.plannedLaunchDate ?? 'не задан'], ['Начало договора', data.data.contractStartsOn ?? 'не задано'], ['Окончание договора', data.data.contractEndsOn ?? 'не задано'],
+            ['Юридическое наименование заказчика', data.data.legalName ?? 'не задано'],
+            ...(data.data.interiorCleaning ? [['Внутренние помещения', data.data.interiorAreaSqM === null ? 'площадь не задана' : `${data.data.interiorAreaSqM.toLocaleString('ru-RU')} м²`]] : []),
+            ...(data.data.exteriorCleaning ? [['Придомовая территория', data.data.exteriorAreaSqM === null ? 'площадь не задана' : `${data.data.exteriorAreaSqM.toLocaleString('ru-RU')} м²`]] : []),
+            ...(data.data.areaSqM !== null ? [['Ранее указанная площадь без разбивки', `${data.data.areaSqM.toLocaleString('ru-RU')} м²`]] : []),
+            ['Плановый запуск', formatUiDate(data.data.plannedLaunchDate, { full: true })], ['Начало договора', formatUiDate(data.data.contractStartsOn, { full: true })], ['Окончание договора', formatUiDate(data.data.contractEndsOn, { full: true })],
             ['Ответственный за продажи', data.data.salesResponsibleUserId ? salesUser?.label ?? 'Назначен пользователь' : 'не назначен'],
             ...(caps?.canViewContractAmount ? [['Сумма договора в месяц', money(data.data.contractMonthlyAmount)]] : []),
             ...(caps?.canViewCoefficient ? [['Коэффициент (не применяется)', data.data.coefficient?.toLocaleString('ru-RU') ?? 'не задан']] : []),

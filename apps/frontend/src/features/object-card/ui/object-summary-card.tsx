@@ -47,7 +47,7 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
           </div>
           {item.internalName ? (
             <div className="object-summary__internal-name">
-              <span>Внутреннее имя</span>
+              <span>Краткое обозначение</span>
               <strong>{item.internalName}</strong>
             </div>
           ) : null}

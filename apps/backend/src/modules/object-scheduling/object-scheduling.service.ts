@@ -327,7 +327,7 @@ export class ObjectSchedulingService {
       let policy = parseRatePolicySnapshot(sameContour?.ratePolicySnapshot) ?? parseRatePolicySnapshot(saved?.ratePolicySnapshot) ?? (input.replacementEmployeeId ? null : parseRatePolicySnapshot(substitution?.ratePolicySnapshot)) ?? (assignment?.ratePolicyUpdatedAt ? normalizeRatePolicy(assignment, profile.dailyRate) : buildObjectDefaultRatePolicy({paymentType: profile.paymentType as 'monthly' | 'daily', monthlySalary: profile.monthlySalary, dailyRate: profile.dailyRate, scheduleCode: profile.paymentScheduleCode, scheduleWeekdays: profile.paymentScheduleWeekdays, scheduleCycleStartDate: profile.paymentScheduleCycleStartDate}));
       let amount = sameContour?.dailyRateSnapshot ?? saved?.dailyRateSnapshot ?? policy.baseAmount;
       if (!sameContour && !saved) {
-        const datedPolicy = await this.compensation.resolvePolicy(tx, objectId, input.operationDate, input.replacementEmployeeId ? input.employeeId : employee.id, shift.contourId, position.revisions.find(r => r.id === input.revisionId), input.positionId);
+        const datedPolicy = await this.compensation.resolvePolicy(tx, objectId, input.operationDate, input.replacementEmployeeId ? input.employeeId : employee.id, shift.contourId, position.revisions.find(r => r.id === input.revisionId), input.positionId, shift.groupKey);
         if (datedPolicy) {
           policy = datedPolicy;
           const occupied = policy.poolKey ? await tx.objectShiftAttendance.findMany({where: {objectId, operationDate: dateOnly(input.operationDate), contourId: shift.contourId, employeeId: {not: employee.id}, status: 'confirmed', revision: {positionId: input.positionId}}, select: {employeeId: true}, distinct: ['employeeId']}) : [];

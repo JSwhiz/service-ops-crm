@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 
 import { useFloatingPosition } from '../overlays/use-floating-position';
+import { CheckIcon } from '../icons/icons';
 import { handleSelectEscape } from './select-escape';
 import styles from './searchable-select.module.css';
 
@@ -65,10 +66,12 @@ export function SearchableSelect({
   triggerProps,
 }: SearchableSelectProps): React.JSX.Element {
   const labelId = useId();
+  const optionsId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const asyncSearchRef = useRef(asyncSearch);
   const optionsRef = useRef(options);
   const requestSequenceRef = useRef(0);
@@ -133,8 +136,13 @@ export function SearchableSelect({
     setActiveIndex(0);
     setAsyncOptions(optionsRef.current);
     setAsyncError(false);
-    window.requestAnimationFrame(() => searchRef.current?.focus());
-  }, [isOpen]);
+    const frame = window.requestAnimationFrame(() => {
+      if (searchable) searchRef.current?.focus({ preventScroll: true });
+      else (listRef.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')
+        ?? listRef.current?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isOpen, searchable]);
 
   useEffect(() => {
     if (!isOpen || !asyncSearchRef.current) {
@@ -186,6 +194,15 @@ export function SearchableSelect({
     };
   }, [isOpen, minimumSearchLength, query]);
 
+  const scrollOptionIntoView = (option: HTMLElement | undefined): void => {
+    const list = listRef.current;
+    if (!list || !option) return;
+    const optionRect = option.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    if (optionRect.top < listRect.top) list.scrollTop += optionRect.top - listRect.top;
+    if (optionRect.bottom > listRect.bottom) list.scrollTop += optionRect.bottom - listRect.bottom;
+  };
+
   const choose = (nextValue: string): void => {
     onChange(nextValue);
     setIsOpen(false);
@@ -205,6 +222,7 @@ export function SearchableSelect({
         aria-labelledby={triggerProps?.['aria-labelledby'] ?? (!hideLabel ? labelId : undefined)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? optionsId : undefined}
         aria-required={required || undefined}
         disabled={disabled || loading}
         onClick={() => setIsOpen((current) => !current)}
@@ -243,14 +261,11 @@ export function SearchableSelect({
                 setActiveIndex(0);
               }}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowDown') {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                   event.preventDefault();
-                  setActiveIndex((current) =>
-                    Math.min(current + 1, Math.max(0, visibleOptions.length - 1)),
-                  );
-                } else if (event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  setActiveIndex((current) => Math.max(0, current - 1));
+                  const next = Math.max(0, Math.min(visibleOptions.length - 1, activeIndex + (event.key === 'ArrowDown' ? 1 : -1)));
+                  setActiveIndex(next);
+                  scrollOptionIntoView(listRef.current?.querySelectorAll<HTMLElement>('[role=option]')[next]);
                 } else if (event.key === 'Enter' && visibleOptions[activeIndex]) {
                   event.preventDefault();
                   choose(visibleOptions[activeIndex].value);
@@ -258,7 +273,17 @@ export function SearchableSelect({
               }}
             />
           ) : null}
-          <div className={`searchable-select__options ${styles.wrappingOptions}`} role="listbox" aria-label={label}>
+          <div ref={listRef} id={optionsId} className={`searchable-select__options ${styles.wrappingOptions}`} role="listbox" aria-label={label}
+            onKeyDown={(event) => {
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+              const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+              const current = buttons.indexOf(event.target as HTMLButtonElement);
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+                : Math.max(0, Math.min(buttons.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)));
+              event.preventDefault();
+              buttons[next]?.focus({ preventScroll: true });
+              scrollOptionIntoView(buttons[next]);
+            }}>
             {clearable && value ? (
               <button type="button" onClick={() => choose('')}>
                 Очистить выбор
@@ -282,17 +307,15 @@ export function SearchableSelect({
                   role="option"
                   aria-selected={option.value === value}
                   className={index === activeIndex ? 'is-active' : undefined}
+                  onFocus={() => setActiveIndex(index)}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => choose(option.value)}
                 >
-                  <span className="searchable-select__option-label">
-                    {option.label}
+                  <span>
+                    <span className="searchable-select__option-label">{option.label}</span>
+                    {option.description ? <span className="searchable-select__option-description">{option.description}</span> : null}
                   </span>
-                  {option.description ? (
-                    <span className="searchable-select__option-description">
-                      {option.description}
-                    </span>
-                  ) : null}
+                  {option.value === value ? <CheckIcon className={styles.selectedIcon} aria-hidden="true" /> : null}
                 </button>
               ))
             )}

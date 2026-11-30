@@ -32,21 +32,25 @@
   min-width: 0;
 }
 
-.row > input {
+.number {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.number > input {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
 }
 
-.row:has(> input:only-child) {
+.row:has(> .number:only-child) {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .mainTag {
-  position: absolute;
-  top: 50%;
-  right: calc(var(--ui-control-md) + var(--ui-space-2) + 10px);
-  transform: translateY(-50%);
+  flex: 0 0 auto;
   color: var(--ui-text-tertiary);
   font-size: var(--ui-text-xs, 12px);
   pointer-events: none;

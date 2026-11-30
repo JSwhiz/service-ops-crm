@@ -1,3 +1,4 @@
+import { TIMESHEET_RATE_SCHEDULE_CODES } from '../../timesheets/types/timesheet-rate-policy.type';
 import { IsArray, ArrayUnique, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -15,7 +16,7 @@ export class CreateObjectCompensationRateDto {
   @IsInt() @Min(0) @Max(2147483647)
   baseAmount!: number;
 
-  @IsOptional() @IsIn(['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'])
+  @IsOptional() @IsIn(TIMESHEET_RATE_SCHEDULE_CODES)
   scheduleCode?: string | null;
 
   @IsOptional() @IsDateString()

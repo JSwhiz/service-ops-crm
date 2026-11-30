@@ -7,6 +7,13 @@
 }
 
 .wrappingOptions button { min-width: 0; }
+.wrappingOptions button[aria-selected] {
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+}
+.wrappingOptions button[aria-selected] > span { display: grid; gap: 2px; }
+.selectedIcon { width: 16px; height: 16px; color: var(--ui-accent); }
+.floatingPopover[popover]:not(:popover-open) { display: none; }
 
 .floatingPopover {
   position: fixed;

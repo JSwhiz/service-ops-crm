@@ -430,7 +430,7 @@ export function ObjectEditForm({
               placeholder={counterpartyIntent.kind !== 'untouched' && !currentCounterpartyIntent ? 'Проверьте выбор после изменения доступа'
                 : counterpartyIntent.kind === 'unlink' ? 'Связь будет удалена при сохранении'
                   : item.counterpartyAccessRestricted ? 'Связанный контрагент недоступен' : 'Без привязки'}
-              searchPlaceholder="Название или юридическое название"
+              searchPlaceholder="Поиск по названию"
               emptyText="Контрагенты не найдены"
               viewportAware
               asyncSearch={async (query) => {

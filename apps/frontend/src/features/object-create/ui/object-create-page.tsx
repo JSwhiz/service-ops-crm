@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
+import type { CounterpartyReference } from '@/entities/counterparty/model/counterparty.types';
 import { listCounterpartyReferences } from '@/entities/counterparty/api/counterparty-client';
 import { createObject } from '@/entities/object/api/object-client';
 import { WindowCleaningFields } from '@/entities/object/ui/window-cleaning-fields';
@@ -13,23 +14,25 @@ import { previewNewObjectSchedule } from '@/entities/object/api/object-schedulin
 import { PayContourEditor } from '@/features/object-scheduling/ui/pay-contour-editor';
 import { contourPayload, newContourDraft, type ContourDraft } from '@/features/object-scheduling/model/contour-draft';
 import { positionPayload, type PositionDraft } from '@/features/object-scheduling/model/schedule-draft';
-import { ObjectSetupEditor } from '@/features/object-setup/ui/object-setup-editor';
+import { ObjectServiceAreas, ObjectSetupEditor } from '@/features/object-setup/ui/object-setup-editor';
 import { OBJECT_CREATE_SECTIONS } from '@/features/object-create/model/object-create-sections';
 import { createPayloadForAccess, projectCreatePositions } from '@/features/object-create/model/object-create-access';
-import { findSectionValidationIssue, revealSectionValidationIssue } from '@/features/object-create/model/section-validation';
-import { isNativeValidationIssueResolved, type NativeValidationIssue } from '@/features/object-create/model/stale-native-validation';
-import { setupDraft, setupPayload } from '@/features/object-setup/model/setup-draft';
-import type { SetupCapabilities } from '@/entities/object/model/object-setup.types';
+import { revealSectionValidationIssue, type SectionValidationIssue } from '@/features/object-create/model/section-validation';
+import { isNativeValidationIssueResolved } from '@/features/object-create/model/stale-native-validation';
+import { budgetMonthError, setupDraft, setupPayload } from '@/features/object-setup/model/setup-draft';
+import type { SetupBudgetCategory, SetupCapabilities } from '@/entities/object/model/object-setup.types';
 import { ContactEditor, contactPayload, newContactDraft, type ContactDraft } from '@/features/object-contacts/ui/contact-editor';
 import { SeasonFields } from '@/features/object-planning/ui/season-fields';
 import { seasonPlanningPayload } from '@/features/object-planning/model/season-planning';
-import { FormDialog, useConfirm } from '@/shared/ui/overlays';
-import { fetcher } from '@/shared/api/fetcher';
+import { useConfirm } from '@/shared/ui/overlays';
+import { ApiError, fetcher } from '@/shared/api/fetcher';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { useCreateDraft } from '@/shared/drafts';
-import { useCreateNavigation } from '@/shared/create-navigation';
-import { Alert, BackLink } from '@/shared/ui/foundation';
+import { readSavedObjectDraft, removeSavedObjectDraft, saveObjectDraft } from '../model/saved-object-draft';
+import { useCreateNavigation, useCreateReturnFocus } from '@/shared/create-navigation/create-navigation';
+import { Alert, BackLink, PageHeader, Surface } from '@/shared/ui/foundation';
+import { usePageExitGuard } from '@/shared/lib/use-page-exit-guard';
 import { isSavedWithoutAccess } from '@/shared/api/saved-without-access';
 import {
   listSystemUsers,
@@ -46,12 +49,13 @@ import {
   getUserSecondaryLabel,
 } from '@/shared/lib/display-name';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
-import { usePopoverPlacement } from '@/shared/ui/searchable-select/use-popover-placement';
+import { useFloatingPosition } from '@/shared/ui/overlays/use-floating-position';
+import { DateInputDraftContext } from '@/shared/ui/date-picker/date-picker';
 
 import { SelectField } from '@/shared/ui/searchable-select/select-field';
 import styles from './new-object.module.css';
-import { Button } from '@/shared/ui/foundation';
-import { CheckIcon, ChevronDownIcon } from '@/shared/ui/icons/icons';
+import { Button, IconButton } from '@/shared/ui/foundation';
+import { CheckIcon, ChevronDownIcon, PlusIcon, TrashIcon } from '@/shared/ui/icons/icons';
 
 interface ManagerMultiSelectProps {
   options: SystemUserOption[];
@@ -72,7 +76,7 @@ function ManagerMultiSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const { placement, availableHeight } = usePopoverPlacement(open, triggerRef, popoverRef);
+  const popoverPosition = useFloatingPosition(open, triggerRef, popoverRef, true);
   const normalizedQuery = query.trim().toLocaleLowerCase('ru');
 
   const visibleOptions = options
@@ -96,12 +100,16 @@ function ManagerMultiSelect({
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape' && rootRef.current?.contains(event.target as Node)) {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }
     };
 
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
-    window.requestAnimationFrame(() => searchRef.current?.focus());
+    window.requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
 
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
@@ -148,8 +156,8 @@ function ManagerMultiSelect({
         <div
           ref={popoverRef}
           className={`${styles.selectPopover} ${styles.managerPopover}`}
-          data-placement={placement}
-          style={{ '--anchored-popover-max-height': `${availableHeight}px` } as React.CSSProperties}
+          popover="manual"
+          style={{ left: popoverPosition?.left, top: popoverPosition?.top, maxHeight: Math.min(340, popoverPosition?.maxHeight ?? 340), visibility: popoverPosition ? 'visible' : 'hidden' }}
         >
           <div className={styles.managerSearchWrap}>
             <input
@@ -224,24 +232,63 @@ interface ObjectCreateDraft {
   automaticSeasons?: boolean;
   summerStartsOn?: string;
   winterStartsOn?: string;
+  dateInputDrafts?: Record<string, string>;
   responsibleUserId?: string;
   managerUserIds?: string[];
   counterpartyId?: string;
 }
 
-export function ObjectCreateDialog(): React.JSX.Element {
+export function ObjectCreatePage(): React.JSX.Element | null {
+  const { user } = useAuth();
+  return user ? <ObjectCreateDraftLoader key={user.id} userId={user.id} /> : null;
+}
+
+function createSeasonBoundaryError(automatic: boolean, summer: string, winter: string): string | undefined {
+  if (automatic && summer && winter && summer.slice(5) === winter.slice(5)) {
+    return 'Выберите дату, отличную от начала лета.';
+  }
+}
+
+function ObjectCreateDraftLoader({ userId }: { userId: string }): React.JSX.Element | null {
+  const [saved, setSaved] = useState<{ value: ObjectCreateDraft | null } | null>(null);
+  useEffect(() => {
+    try {
+      setSaved({ value: readSavedObjectDraft<ObjectCreateDraft>(window.sessionStorage, userId) });
+    } catch {
+      setSaved({ value: null });
+    }
+  }, [userId]);
+
+  return saved ? <ObjectCreateFormPage userId={userId} savedDraft={saved.value} /> : null;
+}
+
+function ObjectCreateFormPage({ userId, savedDraft }: {
+  userId: string;
+  savedDraft: ObjectCreateDraft | null;
+}): React.JSX.Element {
   const router = useRouter();
   const navigation = useCreateNavigation();
   const { user } = useAuth();
   const accessRevision = useAccessRevision();
   const [confirmOmissions, omissionDialog] = useConfirm();
+  const [confirmExit, exitDialog] = useConfirm();
+  const returnFocus = useCreateReturnFocus();
   const draft = useCreateDraft<ObjectCreateDraft>('object-create', {});
+  const [initialDraft] = useState(() => draft.dirty ? draft.value : (savedDraft ?? draft.value));
+  const [hasSavedDraft, setHasSavedDraft] = useState(!!savedDraft);
+  const [draftNotice, setDraftNotice] = useState<string | null>(savedDraft ? 'Черновик восстановлен из этой вкладки.' : null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [budgetValidationRequested, setBudgetValidationRequested] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [activeSection, setActiveSection] = useState('basic');
   const [createdWithoutAccess, setCreatedWithoutAccess] = useState(false);
   const fallbackSearch = navigation.getTargetSearchParams().toString();
-  const closeContext = navigation.closeContext(`/objects${fallbackSearch ? `?${fallbackSearch}` : ''}`);
+  const fallback = `/objects${fallbackSearch ? `?${fallbackSearch}` : ''}`;
+  const closeContext = navigation.closeContext(fallback);
+  const returnTo = closeContext.kind === 'intercepted' && /^\/objects(?:[?#]|$)/.test(closeContext.returnTo)
+    ? closeContext.returnTo : fallback;
 
-  const [form, setForm] = useState<ObjectCreateForm>(draft.value.form ? { ...draft.value.form, ...windowCleaningDraft(draft.value.form) } : {
+  const [form, setForm] = useState<ObjectCreateForm>(initialDraft.form ? { ...initialDraft.form, ...windowCleaningDraft(initialDraft.form) } : {
     name: '',
     internalName: '',
     address: '',
@@ -276,23 +323,35 @@ export function ObjectCreateDialog(): React.JSX.Element {
   const [responsibles, setResponsibles] = useState<{ revision: string; options: SystemUserOption[]; error: string | null } | null>(null);
   const [managers, setManagers] = useState<{ revision: string; options: SystemUserOption[]; error: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [nativeValidationIssue, setNativeValidationIssue] = useState<NativeValidationIssue | null>(null);
-  useEffect(() => {
-    if (nativeValidationIssue && isNativeValidationIssueResolved(nativeValidationIssue.control)) setNativeValidationIssue(null);
-  });
+  const [nativeIssues, setNativeIssues] = useState<(SectionValidationIssue & {
+    control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  })[]>([]);
+  const visibleNativeIssues = nativeIssues.filter(issue => !isNativeValidationIssueResolved(issue.control));
   const [localSubmitting, setIsSubmitting] = useState(false);
   const submitLock = useRef(false);
   const isSubmitting = localSubmitting || draft.submitting;
-  const [setup, setSetup] = useState(draft.value.setup ?? setupDraft());
-  const [positions, setPositions] = useState<PositionDraft[]>(draft.value.positions ?? []);
-  const [payContours, setPayContours] = useState<ContourDraft[]>(draft.value.payContours ?? []);
-  const [contacts, setContacts] = useState<ContactDraft[]>(draft.value.contacts ?? []);
-  const [automaticSeasons, setAutomaticSeasons] = useState(draft.value.automaticSeasons ?? false);
-  const [summerStartsOn, setSummerStartsOn] = useState(draft.value.summerStartsOn ?? '');
-  const [winterStartsOn, setWinterStartsOn] = useState(draft.value.winterStartsOn ?? '');
-  const [responsibleUserId, setResponsibleUserId] = useState(draft.value.responsibleUserId ?? '');
-  const [managerUserIds, setManagerUserIds] = useState<string[]>(draft.value.managerUserIds ?? []);
-  const [counterpartyId, setCounterpartyId] = useState(draft.value.counterpartyId ?? '');
+  const [setup, setSetup] = useState(() => ({ ...setupDraft(), ...initialDraft.setup }));
+  const [positions, setPositions] = useState<PositionDraft[]>(initialDraft.positions ?? []);
+  const [payContours, setPayContours] = useState<ContourDraft[]>(initialDraft.payContours ?? []);
+  const [contacts, setContacts] = useState<ContactDraft[]>(initialDraft.contacts ?? []);
+  const [automaticSeasons, setAutomaticSeasons] = useState(initialDraft.automaticSeasons ?? false);
+  const [summerStartsOn, setSummerStartsOn] = useState(initialDraft.summerStartsOn ?? '');
+  const [winterStartsOn, setWinterStartsOn] = useState(initialDraft.winterStartsOn ?? '');
+  const [seasonValidationRequested, setSeasonValidationRequested] = useState(false);
+  const matchingSeasons = createSeasonBoundaryError(automaticSeasons, summerStartsOn, winterStartsOn);
+  const [dateInputDrafts, setDateInputDrafts] = useState(initialDraft.dateInputDrafts ?? {});
+  const changeDateInputDraft = (key: string, text: string | null): void => {
+    setDateInputDrafts(current => {
+      if (text !== null) return current[key] === text ? current : { ...current, [key]: text };
+      if (!Object.hasOwn(current, key)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+  const [responsibleUserId, setResponsibleUserId] = useState(initialDraft.responsibleUserId ?? '');
+  const [managerUserIds, setManagerUserIds] = useState<string[]>(initialDraft.managerUserIds ?? []);
+  const [counterpartyId, setCounterpartyId] = useState(initialDraft.counterpartyId ?? '');
   const employeeIds = [...new Set(positions.flatMap(position => position.groups.flatMap(group => group.assignments.map(assignment => assignment.employeeId))))].sort();
   const creationContext = JSON.stringify({ status: form.status, responsibleUserId: responsibleUserId || undefined, managerUserIds: [...managerUserIds].sort(), employeeIds });
   const [projectionRetry, setProjectionRetry] = useState(0);
@@ -310,19 +369,82 @@ export function ObjectCreateDialog(): React.JSX.Element {
     return () => { active = false; };
   }, [scope, creationContext, projectionRetry]);
   const createCaps = projection?.scope === scope && !projectionError ? projection.value : null;
-  const currentDraft = { form, setup, positions, payContours, contacts, automaticSeasons, summerStartsOn, winterStartsOn, responsibleUserId, managerUserIds, counterpartyId };
-  const pristineSnapshot = useRef(JSON.stringify(currentDraft));
-  const wasDirtyOnMount = useRef(draft.dirty);
-  const dirty = draft.dirty;
+  const currentDraft = { form, setup, positions, payContours, contacts, automaticSeasons, summerStartsOn, winterStartsOn, dateInputDrafts, responsibleUserId, managerUserIds, counterpartyId };
+  const serializedDraft = JSON.stringify(currentDraft);
+  const savedSnapshot = useRef<string | null>(draft.dirty ? null : serializedDraft);
+  const dirty = serializedDraft !== savedSnapshot.current;
+  usePageExitGuard(dirty && !isSubmitting && !createdWithoutAccess, confirmExit);
+
+  const goToRegistry = (): void => {
+    draft.clear();
+    returnFocus(returnTo);
+    router.replace(returnTo, { scroll: false });
+  };
+
+  const requestClose = async (): Promise<void> => {
+    if (isSubmitting) return;
+    if (dirty && !await confirmExit({
+      title: 'Вернуться к объектам?',
+      consequence: hasSavedDraft
+        ? 'Правки после последнего сохранения будут потеряны. Сохранённый черновик останется.'
+        : 'Несохранённые данные будут потеряны.',
+      confirmLabel: 'Вернуться без сохранения',
+      tone: 'danger',
+    })) return;
+    goToRegistry();
+  };
+
+  const changeSection = (id: string): void => {
+    setActiveSection(id);
+    window.requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: 'start' }));
+  };
   useEffect(() => {
-    const nextDirty = wasDirtyOnMount.current || JSON.stringify(currentDraft) !== pristineSnapshot.current;
     draft.setValue(currentDraft);
-    if (!nextDirty) draft.setDirty(false);
-  }, [form, setup, positions, payContours, contacts, automaticSeasons, summerStartsOn, winterStartsOn, responsibleUserId, managerUserIds, counterpartyId]);
+    if (!dirty) draft.setDirty(false);
+  }, [serializedDraft, dirty]);
+
+  const persistDraft = (): void => {
+    try {
+      saveObjectDraft(window.sessionStorage, userId, currentDraft);
+      savedSnapshot.current = serializedDraft;
+      draft.setDirty(false);
+      setHasSavedDraft(true);
+      setDraftError(null);
+      setDraftNotice('Черновик сохранён. Его можно открыть снова в этой вкладке.');
+    } catch {
+      setDraftError('Не удалось сохранить черновик в браузере. Введённые данные остаются в открытой форме.');
+    }
+  };
+
+  const deleteSavedDraft = (): void => {
+    try {
+      removeSavedObjectDraft(window.sessionStorage, userId);
+      savedSnapshot.current = null;
+      draft.setDirty(true);
+      setHasSavedDraft(false);
+      setDraftError(null);
+      setDraftNotice('Сохранённая копия удалена. Введённые данные остались в форме.');
+    } catch {
+      setDraftError('Не удалось удалить сохранённый черновик.');
+    }
+  };
 
   const allowCreateObject = user?.capabilities?.canCreateObject ?? false;
   const allowLinkCounterparty =
     (user?.capabilities?.canLinkCounterpartyObjects ?? false) && (createCaps?.counterparty ?? false);
+  const [resolvedCounterparty, setResolvedCounterparty] = useState<{ revision: string; value: CounterpartyReference } | null>(null);
+  useEffect(() => {
+    if (!allowLinkCounterparty || !counterpartyId) return;
+    let active = true;
+    void listCounterpartyReferences({ selectedId: counterpartyId, limit: 1 }).then(options => {
+      const value = options.find(candidate => candidate.id === counterpartyId);
+      if (active) setResolvedCounterparty(value ? { revision: accessRevision, value } : null);
+    }).catch(() => { if (active) setResolvedCounterparty(null); });
+    return () => { active = false; };
+  }, [allowLinkCounterparty, counterpartyId, accessRevision]);
+  const selectedCounterparty = allowLinkCounterparty && resolvedCounterparty?.revision === accessRevision &&
+    resolvedCounterparty.value.id === counterpartyId ? resolvedCounterparty.value : null;
+
   const allowEmployees = !!user?.capabilities?.canAccessEmployeesHr && !!createCaps?.schedule;
   const canEditInitialBudget = createCaps?.setup.budgets ?? false;
   const setupCapabilities: SetupCapabilities = {
@@ -352,7 +474,7 @@ export function ObjectCreateDialog(): React.JSX.Element {
     winterScheduleWeekdays: form.winterScheduleWeekdays,
     winterScheduleCycleStartDate: form.winterScheduleCycleStartDate,
   };
-  const invalidScheduleProfiles = getInvalidObjectScheduleProfiles(compensationProfiles);
+  const invalidScheduleProfiles = getInvalidObjectScheduleProfiles(compensationProfiles, automaticSeasons);
 
   useEffect(() => {
     let active = true;
@@ -384,6 +506,19 @@ export function ObjectCreateDialog(): React.JSX.Element {
     searchText: `${candidate.fullName} ${candidate.login}`,
   }));
 
+  const findBudgetIssues = () => canEditInitialBudget ? setup.budgets.filter(row => budgetMonthError(row)) : [];
+  const invalidBudgetMonths = budgetValidationRequested ? findBudgetIssues() : [];
+  const revealBudgetMonth = (category: SetupBudgetCategory) => {
+    setActiveSection('payment');
+    window.requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLInputElement>(`[data-budget-month="${category}"]`)?.focus();
+    });
+  };
+
+  const revealField = (issue: SectionValidationIssue) => {
+    revealSectionValidationIssue(issue, id => setActiveSection(id === 'articles' ? 'payment' : id === 'setup' ? 'contract' : id), (callback) => window.requestAnimationFrame(callback));
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (isSubmitting || submitLock.current) return;
@@ -392,21 +527,40 @@ export function ObjectCreateDialog(): React.JSX.Element {
     const windowError = windowCleaningValidation(form);
     if (windowError) { setError(windowError); setActiveSection('payment'); return; }
 
-    setNativeValidationIssue(null);
+    setNativeIssues([]);
+    setSeasonValidationRequested(true);
 
     if (!allowCreateObject || !createCaps?.base) {
       setError('Создание объекта сейчас недоступно. Проверьте выданные права или обновите доступ.');
       return;
     }
     if (!referencesReady) {
-      setError('Не удалось подтвердить выбранную команду. Черновик сохранён; повторите после восстановления доступа.');
+      setError('Не удалось подтвердить выбранную команду. Введённые данные остались в форме.');
       return;
     }
 
-    const invalid = findSectionValidationIssue(event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea'));
-    if (invalid) {
-      if (invalid.control instanceof HTMLElement) setNativeValidationIssue({ control: invalid.control, message: invalid.message });
-      revealSectionValidationIssue(invalid, setActiveSection, (callback) => window.requestAnimationFrame(callback));
+    const invalidMonths = findBudgetIssues();
+    setBudgetValidationRequested(true);
+    const fields = event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea');
+    const invalidFields = Array.from(fields)
+      .filter(control => !control.hasAttribute('data-budget-month') && !control.closest('[data-schedule-preview]') && control.willValidate && !control.validity.valid)
+      .map(control => ({
+        control,
+        sectionId: control.closest('[data-create-section]')?.getAttribute('data-create-section') ?? null,
+        message: control.validationMessage || 'Проверьте значение поля.',
+      }));
+    setNativeIssues(invalidFields);
+    const firstInvalidField = invalidFields[0];
+    const firstInvalidMonth = invalidMonths[0];
+    if (firstInvalidField || firstInvalidMonth) {
+      if (firstInvalidField) revealField(firstInvalidField);
+      else if (firstInvalidMonth) revealBudgetMonth(firstInvalidMonth.category);
+      return;
+    }
+
+    if (createCaps.rates && matchingSeasons) {
+      const winterDate = formRef.current?.querySelector<HTMLInputElement>('#object-season-winter-start');
+      if (winterDate) revealField({ sectionId: 'payment', control: winterDate, message: matchingSeasons });
       return;
     }
 
@@ -424,8 +578,15 @@ export function ObjectCreateDialog(): React.JSX.Element {
       [form.paymentScheduleWeekdays, form.summerScheduleWeekdays, form.winterScheduleWeekdays].some(value => value.length > 0) ||
       [form.paymentScheduleCycleStartDate, form.summerScheduleCycleStartDate, form.winterScheduleCycleStartDate].some(Boolean) ||
       [form.dailyRate, form.monthlySalary, form.summerDailyRate, form.summerMonthlySalary, form.winterDailyRate, form.winterMonthlySalary].some(value => Number(value) !== 0))) omitted.push('условия оплаты и сезоны');
+    if (createCaps.rates && !automaticSeasons && (
+      [form.summerPaymentType, form.winterPaymentType].some(value => value !== 'monthly') ||
+      [form.summerScheduleCode, form.winterScheduleCode].some(value => value !== '5/2') ||
+      [form.summerScheduleWeekdays, form.winterScheduleWeekdays].some(value => value.length > 0) ||
+      [summerStartsOn, winterStartsOn, form.summerScheduleCycleStartDate, form.winterScheduleCycleStartDate].some(Boolean) ||
+      [form.summerDailyRate, form.summerMonthlySalary, form.winterDailyRate, form.winterMonthlySalary].some(value => Number(value) !== 0)
+    )) omitted.push('введённые летние и зимние тарифы при выключенной сезонности');
     if (!createCaps.materials && form.instructionStepsText.trim()) omitted.push('инструкции');
-    if ((!createCaps.setup.core && (setup.legalName || setup.areaSqM || setup.plannedLaunchDate || setup.contractStartsOn || setup.contractEndsOn || setup.salesResponsibleUserId)) || (!createCaps.setup.contract && setup.contractMonthlyAmount) || (!createCaps.setup.budgets && setup.budgets.length) || (!createCaps.setup.coefficient && setup.coefficient)) omitted.push('настройки и бюджет');
+    if ((!createCaps.setup.core && (setup.legalName || setup.areaSqM || setup.interiorCleaning !== null || setup.exteriorCleaning !== null || setup.interiorAreaSqM || setup.exteriorAreaSqM || setup.plannedLaunchDate || setup.contractStartsOn || setup.contractEndsOn || setup.salesResponsibleUserId)) || (!createCaps.setup.contract && setup.contractMonthlyAmount) || (!createCaps.setup.budgets && setup.budgets.length) || (!createCaps.setup.coefficient && setup.coefficient)) omitted.push('настройки и бюджет');
     if (!createCaps.contours && payContours.length) omitted.push('отдельные условия оплаты');
     if (projectedPositions.omittedPositions) omitted.push('недоступные позиции');
     if (projectedPositions.omittedAssignments) omitted.push('недоступные назначения сотрудников');
@@ -466,6 +627,7 @@ export function ObjectCreateDialog(): React.JSX.Element {
         paymentScheduleCode: form.paymentScheduleWeekdays.length ? null : form.paymentScheduleCode || '5/2',
         paymentScheduleWeekdays: form.paymentScheduleWeekdays,
         paymentScheduleCycleStartDate: form.paymentScheduleWeekdays.length || form.paymentScheduleCode === '5/2' ? null : form.paymentScheduleCycleStartDate,
+        ...(automaticSeasons ? {
         summerPaymentType: form.summerPaymentType,
         summerMonthlySalary: Number(form.summerMonthlySalary) || 0,
         summerDailyRate: Number(form.summerDailyRate) || 0,
@@ -478,6 +640,7 @@ export function ObjectCreateDialog(): React.JSX.Element {
         winterScheduleCode: form.winterScheduleWeekdays.length ? null : form.winterScheduleCode || '5/2',
         winterScheduleWeekdays: form.winterScheduleWeekdays,
         winterScheduleCycleStartDate: form.winterScheduleWeekdays.length || form.winterScheduleCode === '5/2' ? null : form.winterScheduleCycleStartDate,
+        } : {}),
         }),
         materials: () => ({ instructionSteps: form.instructionStepsText.split('\n').map((step) => step.trim()).filter(Boolean) }),
         setup: () => ({ setup: setupPayload(setup, setupCapabilities) }),
@@ -486,9 +649,20 @@ export function ObjectCreateDialog(): React.JSX.Element {
         counterparty: () => ({ counterpartyId }),
       })));
       draft.clear();
+      if (hasSavedDraft) {
+        try { removeSavedObjectDraft(window.sessionStorage, userId); } catch {
+          // Creation is already confirmed. Browser storage must not turn it into a failed submission.
+        }
+      }
       if (isSavedWithoutAccess(result)) { setCreatedWithoutAccess(true); return; }
-      router.push('/objects');
+      goToRegistry();
     } catch (caughtError) {
+      if (caughtError instanceof ApiError && caughtError.statusCode === 400 &&
+        caughtError.message === 'Некорректное поле setup: budgets.targetMonth') {
+        if (scopeRef.current === scope && canEditInitialBudget) setActiveSection('payment');
+        setError('Не удалось сохранить плановые статьи. Проверьте месяц у статей с периодичностью «Разово».');
+        return;
+      }
       setError(
         caughtError instanceof Error && caughtError.message
           ? caughtError.message
@@ -501,23 +675,50 @@ export function ObjectCreateDialog(): React.JSX.Element {
   };
 
   if (createdWithoutAccess) return <div className="ui-page"><BackLink href="/objects">Объекты</BackLink>
-    <Alert tone="success" role="status">Объект создан. Доступ изменился, поэтому окно закрыто без его данных. Повторять создание не нужно.</Alert>
+    <Alert tone="success" role="status">Объект создан. Доступ изменился, поэтому данные объекта скрыты. Повторять создание не нужно.</Alert>
   </div>;
 
-  return (<>
-    {omissionDialog}
-    <FormDialog open title="Новый объект" size="wide" busy={isSubmitting} dirty={dirty}
-      closeContext={closeContext} clearDraft={draft.clear}
-      sections={{ sections: OBJECT_CREATE_SECTIONS, activeSectionId: activeSection, onSectionChange: setActiveSection }}
-      footer={({ requestClose }) => <div className={styles.actions}>
-        <Button variant="ghost" onClick={() => void requestClose()} disabled={isSubmitting}>Отмена</Button>
-        <Button variant="primary" type="submit" form="object-create-form" disabled={isSubmitting || !allowCreateObject || !createCaps?.base || !referencesReady}>
-          {isSubmitting ? 'Создаём…' : 'Создать объект'}
-        </Button>
-      </div>}>
-      <div className={`ui-page object-create-page ${styles.page}`}>
+  return (
+    <div className={`ui-page object-create-page ${styles.page}`}>
+      {omissionDialog}
+      {exitDialog}
+      <div className={styles.pageHead}>
+        <button className={styles.returnLink} type="button" onClick={() => void requestClose()} disabled={isSubmitting}>
+          ← К объектам
+        </button>
+        <PageHeader title="Новый объект" description="Начните с названия и адреса. Остальные сведения можно заполнить сейчас или добавить позже." />
+      </div>
+      <div className={styles.workspace}>
+        <nav className={styles.sectionMenu} aria-label="Разделы создания объекта">
+          {OBJECT_CREATE_SECTIONS.map(section => (
+            <button
+              key={section.id}
+              type="button"
+              aria-current={activeSection === section.id ? 'step' : undefined}
+              aria-invalid={section.id === 'payment' && invalidBudgetMonths.length > 0 ? true : undefined}
+              onClick={() => changeSection(section.id)}
+            >
+              {section.label}{section.id === 'payment' && invalidBudgetMonths.length > 0 ? ' · ошибка' : ''}
+            </button>
+          ))}
+        </nav>
+        <div className={styles.mobileSections}>
+          <SelectField label="Раздел формы" value={activeSection} clearable={false} searchable={false}
+            options={OBJECT_CREATE_SECTIONS.map(section => ({ value: section.id, label: section.label }))}
+            onChange={changeSection} />
+        </div>
+        <Surface className={styles.editorPanel} padding="md">
       {projectionError ? <Alert tone="danger" action={<Button onClick={() => setProjectionRetry(value => value + 1)}>Повторить</Button>}>{projectionError}</Alert> : !createCaps ? <Alert tone="info">Проверяем права создания…</Alert> : null}
-      <form id="object-create-form" className={styles.form} data-active-section={activeSection} noValidate onSubmit={handleSubmit}>
+      {draftError ? <Alert tone="warning" role="alert">{draftError}</Alert> : null}
+      {draftNotice ? (
+        <Alert tone="info" role="status" action={hasSavedDraft
+          ? <Button variant="ghost" onClick={deleteSavedDraft} disabled={isSubmitting}>Удалить сохранённую копию</Button>
+          : undefined}>
+          {hasSavedDraft && dirty ? 'После сохранения появились новые изменения.' : draftNotice}
+        </Alert>
+      ) : null}
+      <DateInputDraftContext.Provider value={{ entries: dateInputDrafts, change: changeDateInputDraft }}>
+      <form ref={formRef} id="object-create-form" className={styles.form} data-active-section={activeSection} noValidate onSubmit={handleSubmit}>
         <section data-create-section="basic" className={styles.section}>
           <div className={styles.sectionHeader}>
             <h2>Основные данные</h2>
@@ -525,7 +726,7 @@ export function ObjectCreateDialog(): React.JSX.Element {
 
           <div className={styles.fieldGrid}>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>Название</span>
+              <span className={styles.fieldLabel}>Название объекта <span aria-hidden="true">*</span></span>
               <input
                 value={form.name}
                 onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
@@ -536,17 +737,17 @@ export function ObjectCreateDialog(): React.JSX.Element {
             </label>
 
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>Внутреннее имя</span>
+              <span className={styles.fieldLabel}>Краткое обозначение</span>
               <input
                 value={form.internalName}
                 onChange={(event) => setForm((prev) => ({ ...prev, internalName: event.target.value }))}
-                placeholder="Короткое рабочее название"
+                placeholder="Для уведомлений"
                 disabled={isSubmitting}
               />
             </label>
 
             <label className={`${styles.field} ${styles.fullWidth}`}>
-              <span className={styles.fieldLabel}>Адрес</span>
+              <span className={styles.fieldLabel}>Адрес <span aria-hidden="true">*</span></span>
               <input
                 value={form.address}
                 onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))}
@@ -556,14 +757,24 @@ export function ObjectCreateDialog(): React.JSX.Element {
               />
             </label>
 
+            <div className={styles.fullWidth}>
+              <SelectField label="Статус" clearable={false} searchable={false} value={form.status}
+                options={STATUS_OPTIONS} onChange={(value) => setForm((prev) => ({ ...prev, status: value }))} disabled={isSubmitting} />
+            </div>
+          </div>
+          {setupCapabilities.canEditCore ? <ObjectServiceAreas value={setup} onChange={setSetup} disabled={isSubmitting} /> : null}
+        </section>
+
+        <section data-create-section="contract" className={styles.section}>
             {allowLinkCounterparty ? (
               <div className={`${styles.field} ${styles.fullWidth}`}>
                 <SearchableSelect
                   label="Контрагент"
                   value={counterpartyId}
                   options={[]}
+                  selectedOption={selectedCounterparty ? { value: selectedCounterparty.id, label: selectedCounterparty.name, description: selectedCounterparty.legalName ?? undefined } : null}
                   placeholder="Без привязки"
-                  searchPlaceholder="Название или юридическое название"
+                  searchPlaceholder="Поиск по названию"
                   emptyText="Контрагенты не найдены"
                   viewportAware
                   asyncSearch={async (query) =>
@@ -586,43 +797,45 @@ export function ObjectCreateDialog(): React.JSX.Element {
                 />
               </div>
             ) : null}
-            <div className={styles.fullWidth}>
-              <SelectField label="Статус" clearable={false} searchable={false} value={form.status}
-                options={STATUS_OPTIONS} onChange={(value) => setForm((prev) => ({ ...prev, status: value }))} disabled={isSubmitting} />
-            </div>
-          </div>
+          {!allowLinkCounterparty && <p className={styles.helperText}>Привязка контрагента недоступна с текущими правами.</p>}
         </section>
 
         <section data-create-section="setup" className={styles.section}>
           <AccessSnapshotBoundary blocked={!createCaps || !(createCaps.setup.core || createCaps.setup.contract || createCaps.setup.budgets || createCaps.setup.coefficient)}>
           <ObjectSetupEditor value={{ ...setup, ...(createCaps?.setup.core ? {} : { legalName: '', areaSqM: '', plannedLaunchDate: '', contractStartsOn: '', contractEndsOn: '', salesResponsibleUserId: '' }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: '' }), ...(canEditInitialBudget ? {} : { budgets: [] }), ...(createCaps?.setup.coefficient ? {} : { coefficient: '' }) }} onChange={(next) => setSetup((current) => ({ ...next, ...(createCaps?.setup.core ? {} : { legalName: current.legalName, areaSqM: current.areaSqM, plannedLaunchDate: current.plannedLaunchDate, contractStartsOn: current.contractStartsOn, contractEndsOn: current.contractEndsOn, salesResponsibleUserId: current.salesResponsibleUserId }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: current.contractMonthlyAmount }), ...(canEditInitialBudget ? {} : { budgets: current.budgets }), ...(createCaps?.setup.coefficient ? {} : { coefficient: current.coefficient }) }))} capabilities={setupCapabilities} disabled={isSubmitting}
-            activeSection={activeSection === 'articles' ? 'articles' : 'contract'}
+            activeSection={activeSection === 'payment' ? 'articles' : 'contract'}
+            invalidBudgetMonths={invalidBudgetMonths.map(row => row.category)}
+            counterpartyLegalName={selectedCounterparty?.legalName}
             selectedSalesUser={responsibleOptions.find((option) => option.value === setup.salesResponsibleUserId)}
             searchUsers={async (q) => (await listSystemUsers({ purpose: 'object_responsible', q, limit: 20 })).map((candidate) => ({ value: candidate.id, label: getUserDisplayName(candidate), description: getUserSecondaryLabel(candidate) ?? undefined }))} />
           </AccessSnapshotBoundary>
-          <p className={styles.helperText}>Коэффициент и дополнительные персональные права доступны после создания в настройках объекта.</p>
+
         </section>
 
         <section data-create-section="payment" className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h2>Условия и оплата</h2>
+            <h2>Оплата и сезонность</h2>
           </div>
 
           <AccessSnapshotBoundary blocked={!createCaps?.rates}><div className={styles.conditionsGrid}>
-            <div className={styles.fullWidth}><SeasonFields automatic={automaticSeasons} summer={summerStartsOn} winter={winterStartsOn} onAutomaticChange={setAutomaticSeasons} onSummerChange={setSummerStartsOn} onWinterChange={setWinterStartsOn} disabled={isSubmitting || !createCaps?.rates} /></div>
+            <div className={styles.fullWidth}><SeasonFields automatic={automaticSeasons} summer={summerStartsOn} winter={winterStartsOn} onAutomaticChange={setAutomaticSeasons} onSummerChange={setSummerStartsOn} onWinterChange={setWinterStartsOn} boundaryError={seasonValidationRequested ? matchingSeasons : undefined} disabled={isSubmitting || !createCaps?.rates} /></div>
 
             <div className={`${styles.fullWidth}`}>
               <ObjectCompensationProfiles
                 value={compensationProfiles}
                 showSeasonalProfiles={automaticSeasons}
+                validateHiddenProfiles={false}
+                compact
+                activeAmountOnly
                 disabled={isSubmitting || !createCaps?.rates}
                 onChange={(nextValue) => setForm((previous) => ({ ...previous, ...nextValue }))}
               />
             </div>
+            <p className={`${styles.helperText} ${styles.fullWidth}`}>Если у команды общий месячный фонд, задайте его после создания в карточке объекта, в разделе «Бюджет и сезоны».</p>
           </div></AccessSnapshotBoundary>
         </section>
 
-        <section data-create-section="people" className={styles.section}>
+        <section data-create-section="staffing" className={styles.section}>
           <div className={styles.sectionHeader}>
             <div className={styles.sectionTitleRow}>
               <h2>Команда объекта</h2>
@@ -655,14 +868,27 @@ export function ObjectCreateDialog(): React.JSX.Element {
             </div>
         </section>
 
-        <section data-create-section="people" className={styles.section}>
-          <h2 className="ui-section-title">Контакты объекта</h2>
-          <p className={styles.helperText}>Необязательно. Контактные лица не являются сотрудниками или системными пользователями.</p>
-          {contacts.map((contact) => <div key={contact.key} className={styles.section}>
-            <ContactEditor value={contact} disabled={isSubmitting} onChange={(next) => setContacts((previous) => previous.map((item) => item.key === contact.key ? next : item))} />
-            <div><Button disabled={isSubmitting} onClick={() => setContacts((previous) => previous.filter((item) => item.key !== contact.key))}>Убрать контакт из черновика</Button></div>
-          </div>)}
-          <div><Button disabled={isSubmitting} onClick={() => setContacts((previous) => [...previous, newContactDraft()])}>Добавить контакт</Button></div>
+        <section data-create-section="contract" className={styles.section}>
+          <div className={styles.sectionHeader}>
+            <h2>Контакты объекта</h2>
+            <Button icon={<PlusIcon />} size="sm" disabled={isSubmitting} onClick={() => {
+              setContacts(previous => [...previous, newContactDraft()]);
+              window.requestAnimationFrame(() => {
+                const cards = formRef.current?.querySelectorAll('[data-draft-contact]');
+                cards?.[cards.length - 1]?.querySelector<HTMLInputElement>('input')?.focus();
+              });
+            }}>Добавить контакт</Button>
+          </div>
+          <div className={styles.contactList}>
+            {contacts.map((contact, index) => <section key={contact.key} className={styles.contactCard} data-draft-contact>
+              <div className={styles.sectionHeader}>
+                <h3>{contact.name.trim() || `Контакт ${index + 1}`}</h3>
+                <IconButton aria-label={`Удалить контакт ${index + 1}`} title="Удалить контакт" disabled={isSubmitting}
+                  onClick={() => setContacts(previous => previous.filter(item => item.key !== contact.key))}><TrashIcon /></IconButton>
+              </div>
+              <ContactEditor value={contact} disabled={isSubmitting} onChange={(next) => setContacts(previous => previous.map(item => item.key === contact.key ? next : item))} />
+            </section>)}
+          </div>
         </section>
 
         <section data-create-section="payment" className={styles.section}>
@@ -690,13 +916,12 @@ export function ObjectCreateDialog(): React.JSX.Element {
               const response = await listEmployees({ search, page: 1, limit: 20, archiveState: 'active' });
               return response.items.map((employee) => ({ value: employee.id, label: employee.fullName, description: employee.position ?? undefined }));
             }} />
-          {positions.length ? <Alert tone="info">Сведения, контуры и позиции сохраняются вместе. Предпросмотр не создаёт объект, присутствие или начисление.</Alert> : null}
           </AccessSnapshotBoundary>
         </section>
 
         <section data-create-section="payment" className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h2>Сезонные профили</h2>
+            <h2>Сезонные работы</h2>
           </div>
 
           <div className={styles.fieldGrid}>
@@ -763,12 +988,38 @@ export function ObjectCreateDialog(): React.JSX.Element {
           />
         </section>
 
-        {nativeValidationIssue || error ? <Alert tone="danger" className={styles.formError}>{nativeValidationIssue?.message ?? error}</Alert> : null}
-
       </form>
+      </DateInputDraftContext.Provider>
+        </Surface>
       </div>
-    </FormDialog>
-  </>
+      <div className={styles.actionBar}>
+        {error || visibleNativeIssues.length > 0 || invalidBudgetMonths.length > 0 ? (
+          <Alert tone="danger" role="alert" className={styles.formError}>
+            {error ? <p>{error}</p> : null}
+            {visibleNativeIssues.length || invalidBudgetMonths.length ? (
+              <ul className={styles.validationLinks}>
+                {visibleNativeIssues.map((issue, index) => <li key={index}>
+                  <button type="button" onClick={() => revealField(issue)}>
+                    {issue.control.labels?.[0]?.textContent?.trim() || 'Проверить поле'} · {issue.control.validationMessage || issue.message}
+                  </button>
+                </li>)}
+                {invalidBudgetMonths.map(row => <li key={row.category}>
+                  <button type="button" onClick={() => revealBudgetMonth(row.category)}>{budgetMonthError(row)}</button>
+                </li>)}
+              </ul>
+            ) : null}
+          </Alert>
+        ) : null}
+        <div className={styles.actions}>
+          <span className={styles.saveState} role="status">
+            {dirty ? 'Есть несохранённые изменения' : hasSavedDraft ? 'Черновик сохранён в этой вкладке' : ''}
+          </span>
+          <Button type="button" onClick={persistDraft} disabled={isSubmitting || !allowCreateObject || !createCaps?.base || !dirty}>Сохранить черновик</Button>
+          <Button variant="primary" type="submit" form="object-create-form" disabled={isSubmitting || !allowCreateObject || !createCaps?.base || !referencesReady}>
+            {isSubmitting ? 'Создаём…' : 'Создать объект'}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
-

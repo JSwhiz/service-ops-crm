@@ -1,18 +1,24 @@
+import { TIMESHEET_RATE_SCHEDULE_CODES } from '../timesheets/types/timesheet-rate-policy.type';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
-export class CompensationTermsDto {
+export class CompensationRateProfileDto {
+  @IsIn(['daily_rate', 'monthly_fixed']) ratePolicyType!: 'daily_rate' | 'monthly_fixed';
+  @IsInt() @Min(0) @Max(2147483647) baseAmount!: number;
+  @IsOptional() @IsIn(TIMESHEET_RATE_SCHEDULE_CODES) scheduleCode?: string | null;
+  @IsOptional() @IsArray() @ArrayUnique() @IsIn(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], {each: true}) scheduleWeekdays?: string[];
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) scheduleCycleStartDate?: string | null;
+}
+
+export class CompensationTermsDto extends CompensationRateProfileDto {
   @IsOptional() @IsIn(['default', 'summer', 'winter']) seasonMode?: 'default' | 'summer' | 'winter';
   @IsOptional() @IsBoolean() automaticSeasons?: boolean;
   @IsOptional() @Matches(/^\d{2}-\d{2}$/) summerStartsOn?: string;
   @IsOptional() @Matches(/^\d{2}-\d{2}$/) winterStartsOn?: string;
-  @IsIn(['daily_rate', 'monthly_fixed']) ratePolicyType!: 'daily_rate' | 'monthly_fixed';
-  @IsInt() @Min(0) @Max(2147483647) baseAmount!: number;
   @IsOptional() @IsInt() @Min(0) @Max(2147483647) summerAmount?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(2147483647) winterAmount?: number | null;
-  @IsOptional() @IsIn(['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0']) scheduleCode?: string | null;
-  @IsOptional() @IsArray() @ArrayUnique() @IsIn(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], {each: true}) scheduleWeekdays?: string[];
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) scheduleCycleStartDate?: string | null;
+  @IsOptional() @ValidateNested() @Type(() => CompensationRateProfileDto) summerProfile?: CompensationRateProfileDto | null;
+  @IsOptional() @ValidateNested() @Type(() => CompensationRateProfileDto) winterProfile?: CompensationRateProfileDto | null;
   @IsOptional() @IsBoolean() paidHolidays?: boolean;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
 }

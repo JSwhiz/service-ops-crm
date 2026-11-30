@@ -23,7 +23,6 @@ const pilots = [
   ['inventory', 'InventoryPage', 'InventoryItemForm'],
   ['rubber-mats', 'RubberMatsPage', 'RubberMatSizeCreateDialog'],
   ['user-absences', 'UserAbsencesPage', 'UserAbsenceCreateDialog'],
-  ['objects', 'ObjectsRegistryPage', 'ObjectCreateDialog'],
   ['one-time-orders', 'OneTimeOrdersRegistryPage', 'OneTimeOrderCreateDialog'],
 ];
 
@@ -70,7 +69,7 @@ test('native Next reducer patches a modal slot while retaining registry children
   assert.throws(() => applyRouterStatePatchToTree(['', 'children', '(app)', 'create'], staleTree, patch, '/counterparties/new'), /not iterable/);
 });
 
-test('all six direct entries compose one fallback and one shared dialog without a regular slot entry', () => {
+test('the remaining modal entries compose one fallback and one shared dialog without a regular slot entry', () => {
   const ts = require('typescript');
   for (const [module, fallback, dialog] of pilots) {
     const base = path.join(frontendDir, 'src/app/(app)');
@@ -89,7 +88,7 @@ test('all six direct entries compose one fallback and one shared dialog without 
   }
 });
 
-test('real intercepted loader trees preserve the registry subtree for all six entries', async () => {
+test('real intercepted loader trees preserve the registry subtree for modal entries', async () => {
   for (const [module] of pilots) {
     const initial = await routeTree(`/(app)/${module}/page`);
     const background = initial[1].children[1].children;
@@ -104,7 +103,6 @@ test('extracted create pages export only default and both entry points import th
   const ts = require('typescript');
   const base = path.join(frontendDir, 'src/app/(app)');
   for (const [module, feature] of [
-    ['objects', '@/features/object-create/ui/object-create-dialog'],
     ['one-time-orders', '@/features/one-time-order-form/ui/one-time-order-create-dialog'],
   ]) {
     for (const relative of [`${module}/new/page.tsx`, `@create/(.)${module}/new/page.tsx`]) {
@@ -120,4 +118,12 @@ test('extracted create pages export only default and both entry points import th
     const featureSource = fs.readFileSync(path.join(frontendDir, 'src', feature.slice(2) + '.tsx'), 'utf8');
     assert.doesNotMatch(featureSource, /@\/app\//);
   }
+});
+
+test('the new object opens as a standalone page for direct and registry navigation', () => {
+  const base = path.join(frontendDir, 'src/app/(app)');
+  assert.equal(fs.existsSync(path.join(base, '@create/(.)objects/new/page.tsx')), false);
+  const source = fs.readFileSync(path.join(base, 'objects/new/page.tsx'), 'utf8');
+  assert.match(source, /<ObjectCreatePage ?\/>/);
+  assert.doesNotMatch(source, /ObjectsRegistryPage|ObjectCreateDialog/);
 });
