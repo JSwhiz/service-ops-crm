@@ -138,9 +138,16 @@ test('independent team compensation acceptance (isolated runner only)', async t 
     return position;
   }
   async function storedTerms(objectId: string, terms: CompensationTermsDto, effectiveFrom = '2026-03-01', version = 1) {
+    const { summerProfile, winterProfile, ...baseTerms } = terms;
     return prisma.objectCompensationVersion.create({ data: { objectId, scope: 'defaults', scopeId: objectId,
       version, requestKey: randomUUID(), effectiveFrom: new Date(`${effectiveFrom}T00:00:00Z`),
-      terms: { ...terms, calculationVersion: 'half_salary_v2' }, createdByUserId: founder.id,
+      terms: {
+        ...baseTerms,
+        summerProfile: summerProfile ? { ...summerProfile } : summerProfile,
+        winterProfile: winterProfile ? { ...winterProfile } : winterProfile,
+        calculationVersion: 'half_salary_v2',
+      },
+      createdByUserId: founder.id,
     } });
   }
   async function confirm(objectId: string, position: PositionView, operationDate: string, requestKey = randomUUID(), timeRangeKey = 'day') {

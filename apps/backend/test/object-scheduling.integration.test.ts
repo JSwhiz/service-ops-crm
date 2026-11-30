@@ -93,6 +93,77 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     assert.equal(templatePreview.shifts.length, 0); assert.ok(templatePreview.warnings.some(w => w.code === 'ANCHOR_REQUIRED'));
   });
 
+  await t.test('2/2 crosses the month boundary and a future rate applies only to confirmed shifts from its date', async scenario => {
+    const firstDate = '2026-11-30';
+    const effectiveFrom = '2026-12-01';
+    const secondGroupDate = '2026-12-02';
+    const anchorDate = '2026-11-02';
+    const noon = (date: string) => Date.parse(`${date}T12:00:00+03:00`);
+    const previousCookie = cookies.founder;
+    scenario.mock.timers.enable({apis: ['Date'], now: noon(firstDate)});
+    const advanceClock = async (date: string) => {
+      scenario.mock.timers.setTime(noon(date));
+      cookies.founder = await loginAndGetCookieHeader({baseUrl, login: 'founder', password: 'founder123'});
+    };
+
+    try {
+      await advanceClock(firstDate);
+      const input = plan();
+      input.effectiveFrom = firstDate;
+      input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate};
+      input.groups[0].assignments = [{employeeId, from: firstDate}];
+      input.groups.push({...input.groups[0], key: 'B', name: 'Смена Б', offsetDays: 2,
+        assignments: [{employeeId: SEEDED_EMPLOYEE_IDS.sergey, from: firstDate}]});
+      const {id: objectId} = await request<{id: string}>('/objects', 'POST', {
+        name: 'Контроль начислений 2/2', address: 'Учебная улица', status: 'active',
+        paymentType: 'monthly', monthlySalary: 20000, dailyRate: 0,
+        paymentScheduleCode: '2/2', paymentScheduleCycleStartDate: anchorDate, staffingPositions: [input],
+      }, 201);
+      objects.push(objectId);
+      await request(`${path(objectId)}/compensation/versions`, 'POST', {
+        scope: 'defaults', effectiveFrom, expectedVersion: 1, requestKey: randomUUID(),
+        terms: {ratePolicyType: 'monthly_fixed', baseAmount: 24000, scheduleCode: '2/2',
+          scheduleWeekdays: [], scheduleCycleStartDate: anchorDate, paidHolidays: false},
+      }, 201);
+      const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {
+        from: firstDate, to: '2026-12-04',
+      }, 201);
+      assert.deepEqual(preview.shifts.map(shift => [shift.operationDate, shift.groupKey]),
+        [[firstDate, 'A'], [effectiveFrom, 'A'], [secondGroupDate, 'B'], ['2026-12-03', 'B'], ['2026-12-04', 'A']]);
+      const confirmAt = (date: string, status = 201) => {
+        const shift = preview.shifts.find(item => item.operationDate === date)!;
+        return request<{code: string; error?: {code: string}; dailyRateSnapshot: number; status: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {
+          requestKey: randomUUID(), positionId: shift.positionId, revisionId: shift.revisionId,
+          groupKey: shift.groupKey, timeRangeKey: shift.timeRangeKey, employeeId: shift.employeeId, operationDate: date,
+        }, status);
+      };
+      const readMonth = (month: number) => request<{monthTotal: number; rows: {employeeId: string; advanceTotal: number}[]}>(
+        `/timesheets?objectId=${objectId}&year=2026&month=${month}`,
+      );
+      const rejected = await confirmAt(effectiveFrom, 409);
+      assert.equal(rejected.code ?? rejected.error?.code, 'FUTURE_ATTENDANCE');
+      assert.equal((await readMonth(12)).monthTotal, 0);
+      assert.equal((await confirmAt(firstDate)).dailyRateSnapshot, 1429);
+      assert.equal((await readMonth(11)).monthTotal, 1429);
+
+      await advanceClock(effectiveFrom);
+      assert.equal((await readMonth(12)).monthTotal, 0, 'The effective date alone does not confirm attendance');
+      assert.equal((await confirmAt(effectiveFrom)).dailyRateSnapshot, 1714);
+
+      await advanceClock(secondGroupDate);
+      assert.equal((await confirmAt(secondGroupDate)).dailyRateSnapshot, 1500);
+      const december = await readMonth(12);
+      const advances = new Map(december.rows.map(row => [row.employeeId, row.advanceTotal]));
+      assert.equal(advances.get(employeeId), 1714);
+      assert.equal(advances.get(SEEDED_EMPLOYEE_IDS.sergey), 1500);
+      assert.equal(december.monthTotal, 3214);
+      assert.equal((await readMonth(11)).monthTotal, 1429, 'The future version preserves the November snapshot');
+    } finally {
+      cookies.founder = previousCookie;
+      scenario.mock.timers.reset();
+    }
+  });
+
   await t.test('default contour deduplicates across groups, time ranges, positions and concurrent retries', async () => {
     const objectId = await fixture(); const input = plan();
     input.groups[0].timeRanges.push({key: 'evening', start: '16:00', end: '20:00', endDayOffset: 0});
