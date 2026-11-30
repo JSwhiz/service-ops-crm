@@ -329,7 +329,93 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     for (const fact of facts) assert.deepEqual((await prisma.objectShiftAttendance.findUniqueOrThrow({where: {id: fact.id}})).ratePolicySnapshot, fact.ratePolicySnapshot);
   });
 
-  await t.test('ACL, availability, legacy, closed and future day protection are enforced before writes', async () => {
+  await t.test('a 2/2 day has one attendance source regardless of write ordering or concurrency', async () => {
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const [year, month] = today.split('-').map(Number);
+    for (const order of ['manual-first', 'shift-first', 'concurrent'] as const) {
+      const objectId = await fixture();
+      const input = plan();
+      input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+      input.groups.push({...input.groups[0], key: 'B', name: 'Другая фаза', offsetDays: 2, assignments: [{employeeId: alternateId, from: today}]});
+      const positionView = await position(objectId, input);
+      const legacy = () => request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {
+        operationDate: today, employeeIds: [alternateId],
+      }, 409);
+      const shift = () => confirm(objectId, positionView);
+      let blocked: {code: string};
+      let saved: Attendance;
+      if (order === 'manual-first') { blocked = await legacy(); saved = await shift(); }
+      else if (order === 'shift-first') { saved = await shift(); blocked = await legacy(); }
+      else [blocked, saved] = await Promise.all([legacy(), shift()]);
+      assert.equal(blocked.code, 'SCHEDULED_ATTENDANCE_REQUIRED');
+      assert.equal(saved.status, 'confirmed');
+      assert.deepEqual(await prisma.objectAttendanceFact.findMany({where: {objectId}, select: {employeeId: true, source: true}}), [
+        {employeeId, source: 'shifts'},
+      ]);
+      const day = await request<{attendanceMode: string; employeeIds: string[]; needsAttendanceReconciliation: boolean}>(`/objects/${objectId}/attendance/today`);
+      assert.equal(day.attendanceMode, 'scheduled');
+      assert.equal(day.needsAttendanceReconciliation, false);
+      assert.deepEqual(day.employeeIds, [employeeId]);
+      const timesheet = await request<{rows: Array<{employeeId: string; entries: Array<{dayOfMonth: number; finalValue: number}>}>}>(`/timesheets?year=${year}&month=${month}&objectId=${objectId}`);
+      const totals = timesheet.rows.map(row => row.entries.find(entry => entry.dayOfMonth === Number(today.slice(8)))?.finalValue ?? 0);
+      assert.equal(totals.reduce((sum, amount) => sum + amount, 0), saved.dailyRateSnapshot);
+    }
+  });
+
+  await t.test('two staff members cannot both confirm the same one-person slot', async () => {
+    const objectId = await fixture();
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const input = plan();
+    input.groups[0].assignments.push({employeeId: alternateId, from: today});
+    const p = await position(objectId, input);
+    const first = await confirm(objectId, p);
+    const second = await request<{code: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {
+      requestKey: randomUUID(), positionId: p.id, revisionId: p.revisions[0].id, groupKey: 'A',
+      timeRangeKey: 'day', employeeId: alternateId, operationDate: today,
+    }, 409);
+    assert.equal(second.code, 'PAY_SLOT_OCCUPIED');
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId, status: 'confirmed'}}), 1);
+    assert.equal((await entry(objectId)).autoValue, first.dailyRateSnapshot);
+  });
+
+  await t.test('manual attendance remains available before a schedule takes effect, and is preserved when the schedule starts', async () => {
+    const objectId = await fixture();
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const input = plan();
+    input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+    input.groups.push({...input.groups[0], key: 'B', name: 'Другая фаза', offsetDays: 2, assignments: [{employeeId: alternateId, from: today}]});
+    // The future version adds the second employee to the roster today.
+    await position(objectId, {...input, effectiveFrom: tomorrow});
+    const dayPath = `/objects/${objectId}/attendance/today`;
+    assert.equal((await request<{attendanceMode: string}>(dayPath)).attendanceMode, 'manual');
+    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [alternateId]}, 201);
+    const prior = await prisma.objectAttendanceFact.findMany({where: {objectId}});
+    const current = await position(objectId, {...input, clientKey: randomUUID()});
+    const day = await request<{attendanceMode: string; employeeIds: string[]; needsAttendanceReconciliation: boolean}>(dayPath);
+    assert.equal(day.attendanceMode, 'scheduled');
+    assert.equal(day.needsAttendanceReconciliation, true);
+    assert.deepEqual(day.employeeIds, [alternateId]);
+    const rejected = await confirm(objectId, current, {}, 409) as unknown as {code: string};
+    assert.equal(rejected.code, 'LEGACY_ATTENDANCE_CONFLICT');
+    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: []}, 409);
+    assert.deepEqual(await prisma.objectAttendanceFact.findMany({where: {objectId}}), prior);
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+  });
+
+  await t.test('a scheduled day off does not fall back to manual attendance', async () => {
+    const objectId = await fixture();
+    const input = plan();
+    input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+    input.groups[0].offsetDays = 2;
+    await position(objectId, input);
+    const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
+    assert.equal(preview.shifts.length, 0);
+    const blocked = await request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [employeeId]}, 409);
+    assert.equal(blocked.code, 'SCHEDULED_ATTENDANCE_REQUIRED');
+    assert.equal(await prisma.objectAttendanceFact.count({where: {objectId}}), 0);
+  });
+
+  await t.test('ACL, availability, closed and future day protection are enforced before writes', async () => {
     const objectId = await fixture(); const p = await position(objectId);
     await request(`${path(objectId)}/contours`, 'POST', {code: 'forbidden', name: 'Запрещено', dailyRate: 1}, 403, 'manager');
     const contour = await request<Contour>(`${path(objectId)}/contours`, 'POST', {code: 'valid', name: 'Разрешено', dailyRate: 1000}, 201);
@@ -345,11 +431,8 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     const unavailable = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
     assert.ok(unavailable.warnings.some(w => w.code === 'UNAVAILABLE'));
     await confirm(objectId, p, {}, 409); await prisma.employeeAvailabilityWindow.delete({where: {id: window.id}});
-    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [employeeId]}, 201);
-    const conflict = await request<{code: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {requestKey: randomUUID(), positionId: p.id, revisionId: p.revisions[0].id, groupKey: 'A', timeRangeKey: 'day', employeeId, operationDate: today}, 409);
-    assert.equal(conflict.code, 'LEGACY_ATTENDANCE_CONFLICT');
     const [year, month] = today.split('-').map(Number);
-    await prisma.timesheetMonth.update({where: {objectId_year_month: {objectId, year, month}}, data: {status: 'closed'}});
+    await prisma.timesheetMonth.create({data: {objectId, year, month, status: 'closed', createdByUserId: founder.id}});
     await confirm(objectId, p, {}, 409);
     assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
   });

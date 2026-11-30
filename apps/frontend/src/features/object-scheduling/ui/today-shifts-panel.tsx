@@ -5,7 +5,7 @@ import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import { cancelScheduledShift, confirmScheduledShift, getShiftAttendance, getStaffingPositions, previewSchedule } from '@/entities/object/api/object-scheduling-client';
 import type { ExpectedShift, SchedulePreview, ShiftAttendance } from '@/entities/object/model/object-scheduling.types';
-import { Alert, Button, EmptyState, Field, LoadingState, Surface } from '@/shared/ui/foundation';
+import { Alert, Badge, Button, EmptyState, Field, LoadingState, Surface } from '@/shared/ui/foundation';
 import { getErrorMessage } from '@/shared/lib/error-message';
 import { Dialog, ReasonDialog, useConfirm } from '@/shared/ui/overlays';
 import { Select } from '@/shared/ui/searchable-select/select';
@@ -20,15 +20,20 @@ import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
 import { getAccessGeneration, getAccessSessionGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
 import { isSavedWithoutAccess } from '@/shared/api/saved-without-access';
 
+function slotKey(shift: ExpectedShift): string {
+  return [shift.positionId, shift.revisionId, shift.groupKey, shift.timeRangeKey, shift.operationDate].join(':');
+}
+
 function eventKey(shift: ExpectedShift): string {
-  return [shift.positionId, shift.revisionId, shift.groupKey, shift.timeRangeKey, shift.employeeId, shift.operationDate].join(':');
+  return `${slotKey(shift)}:${shift.employeeId}`;
 }
 const ignoreDayState = (): void => {};
 const ignoreChange = async (): Promise<void> => {};
 
-export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange, onDayStateChange = ignoreDayState, onSavedWithoutAccess }: {
+export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange, onDayStateChange = ignoreDayState, onSavedWithoutAccess, attendanceReconciliationNeeded = false }: {
   objectId: string; employees: ObjectEmployeeOption[]; onChanged?: () => Promise<void>; onDayStateChange?: (state: ShiftDayState) => void;
   onSavedWithoutAccess?: () => void;
+  attendanceReconciliationNeeded?: boolean;
 }): React.JSX.Element {
   const accessRevision = useAccessRevision();
   const ancestorBlocked = useContext(AccessSnapshotBlockedContext);
@@ -93,7 +98,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     onDayStateChange({ checked: factsChecked, pending: loading || !!pending, owned: confirmedEmployeeIds.length > 0, confirmedEmployeeIds });
   }, [facts, factsChecked, loading, pending, onDayStateChange]);
   const confirmShift = async (shift: ExpectedShift, replacement?: { replacementEmployeeId: string; substitutionId: string }): Promise<void> => {
-    if (pending || loading || error) return;
+    if (pending || loading || error || attendanceReconciliationNeeded) return;
     const key = `${eventKey(shift)}${replacement ? `:${replacement.substitutionId}` : ''}`;
     const requestKey = requests.current.get(key) ?? crypto.randomUUID();
     requests.current.set(key, requestKey);
@@ -121,7 +126,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       requests.current.delete(eventKey(cancelTarget));
       // A replacement confirmation used the primary's identity plus substitution.
       // Reconfirmation after cancellation must receive a new idempotency key.
-      const slotPrefix = [cancelTarget.positionId, cancelTarget.revisionId, cancelTarget.groupKey, cancelTarget.timeRangeKey].join(':') + ':';
+      const slotPrefix = `${slotKey(cancelTarget)}:`;
       for (const key of requests.current.keys()) if (key.startsWith(slotPrefix)) requests.current.delete(key);
       setFacts((previous) => previous.map((fact) => fact.id === saved.id ? saved : fact));
       setCancelTarget(null); setCancelReason('');
@@ -135,9 +140,12 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       title="Отменить подтверждённый выход?" description="Факт сохранится в истории с автором и причиной отмены. Дневной итог обновит сервер; ручная корректировка табеля сохранится."
       reason={cancelReason} onReasonChange={setCancelReason} reasonRequired confirmLabel="Отменить выход" pending={!!pending} error={cancelError}
       onConfirm={(reason) => { void cancelShift(reason); }} />
-    <section className={styles.content} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
+    <section id="object-today-shifts" className={styles.content} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
       <div className="ui-section-header"><h3 className="ui-section-title">Смены сегодня</h3><Button disabled={!!pending || loading} onClick={() => setRefresh((value) => value + 1)}>Обновить</Button></div>
-      <p className="ui-text-muted">План по графику показан отдельно от факта. Подтверждение создаёт выход и передаёт его в действующий табель; выплата этим действием не создаётся.</p>
+      <p className="ui-text-muted">Подтвердите, кто отработал смену. После подтверждения появятся отметка присутствия и начисление в табеле.</p>
+      {attendanceReconciliationNeeded ? <Alert tone="warning" title="Сверьте ручные отметки">
+        За сегодня уже есть отметки, сделанные вручную. Сверьте их с руководителем, прежде чем подтверждать смены.
+      </Alert> : null}
       {compensationError ? <Alert tone="warning">{compensationError}</Alert> : null}
       {result ? <Alert tone={result.status === 'applied' ? 'success' : 'info'} role="status">{result.status === 'pending' ? 'Запрос ожидает согласования другим пользователем руководящего круга. Прежние деньги сохранены.' : result.status === 'applied' ? 'Изменение начисления применено.' : result.status === 'rejected' ? 'Запрос отклонён.' : 'Запрос отменён.'} {result.approvalRequestId ? <a href={`/approvals?${new URLSearchParams({ sourceEntityType: 'object_compensation_adjustment', sourceEntityId: result.adjustmentId })}`}>Открыть согласование</a> : null}</Alert> : null}
       <div className="ui-inline">
@@ -155,22 +163,26 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       </Alert> : null}
       {preview?.shifts.map((shift) => {
         const key = eventKey(shift);
-        const fact = facts.find((item) => item.status === 'confirmed' && item.positionId === shift.positionId && item.revisionId === shift.revisionId && item.groupKey === shift.groupKey && item.timeRangeKey === shift.timeRangeKey && item.operationDate === shift.operationDate);
+        const slot = slotKey(shift);
+        const onlyAssignment = preview.shifts.filter((planned) => slotKey(planned) === slot).length === 1;
+        const substitutions = employees.find((employee) => employee.id === shift.employeeId)?.activeSubstitutions ?? [];
+        const slotFacts = facts.filter((item) => item.status === 'confirmed' && slotKey(item) === slot);
+        const fact = slotFacts.find((item) => item.employeeId === shift.employeeId)
+          ?? slotFacts.find((item) => onlyAssignment || substitutions.some((substitution) => substitution.role === 'primary' && substitution.counterpartEmployeeId === item.employeeId));
         const replaced = fact && fact.employeeId !== shift.employeeId;
         return <div className={styles.section} key={key}>
           <strong>{names.get(shift.employeeId) ?? 'Сотрудник из сохранённого назначения'}</strong>
-          <span>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)} · {fact ? 'Выход подтверждён' : 'Ожидается по графику'}</span>
+          <div className="ui-inline"><span>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</span><Badge tone={fact ? 'success' : 'neutral'}>{fact ? 'Выход подтверждён' : 'Ожидается по графику'}</Badge></div>
           {replaced ? <p>Вместо основного вышел: {names.get(fact.employeeId) ?? 'Имя сменщика недоступно'}. Оплата по исходным условиям переносится сменщику; основной повторно не подтверждается.</p> : null}
-          {!fact && canConfirm ? <div className="ui-inline"><Button disabled={!!pending || loading || !!error} pending={pending === key} onClick={() => { void confirmShift(shift); }}>Подтвердить выход</Button><Button disabled={!!pending || loading || !!error} onClick={() => { setReplacementShift(shift); setSubstitutionId(''); }}>Подтвердить подмену</Button></div> : null}
+          {!fact && canConfirm && !attendanceReconciliationNeeded ? <div className="ui-inline"><Button variant="primary" disabled={!!pending || loading || !!error} pending={pending === key} onClick={() => { void confirmShift(shift); }}>Подтвердить выход</Button><Button disabled={!!pending || loading || !!error} onClick={() => { setReplacementShift(shift); setSubstitutionId(''); }}>Подтвердить подмену</Button></div> : null}
         </div>;
       })}
-      {!loading && preview && preview.shifts.length === 0 ? <EmptyState title="Плановых смен на сегодня нет" description="Для объектов без графика доступна прежняя форма посещаемости." /> : null}
-      {facts.length ? <section className={styles.section} aria-label="Сохранённые факты смен">
-        <h4 className="ui-section-title">Сохранённые факты</h4>
-        <Alert tone="info">День с подтверждёнными сменами нельзя заменить прежней дневной отметкой. Один контур оплачивается один раз за день; суммы разных контуров объединяет сервер. Месячная модель не умножается на число смен.</Alert>
+      {!loading && preview && preview.shifts.length === 0 ? <EmptyState title="Плановых смен на сегодня нет" /> : null}
+      {facts.length ? <section className={styles.section} aria-label="История отметок смен">
+        <h4 className="ui-section-title">История отметок</h4>
         {facts.map((fact) => <div key={fact.id}>
           <strong>{names.get(fact.employeeId) ?? 'Сотрудник из сохранённого назначения'}</strong> · {shiftTime(fact.startsAt)} — {shiftTime(fact.endsAt)} · {fact.status === 'confirmed' ? 'Подтверждено' : 'Отменено'}
-          <div className="ui-text-muted">Снимок ставки за выход: {fact.dailyRateSnapshot === null ? 'не задан' : `${fact.dailyRateSnapshot.toLocaleString('ru-RU')} ₽`}. Это ставка факта, не сумма выплаты и не дополнительный итог дня.</div>
+          <div className="ui-text-muted">Ставка на момент подтверждения · {fact.dailyRateSnapshot === null ? 'не задана' : `${fact.dailyRateSnapshot.toLocaleString('ru-RU')} ₽`}. Итог смотрите в табеле.</div>
           {fact.cancelReason ? <div>{fact.status === 'confirmed' ? 'Последняя отмена' : 'Причина отмены'}: {fact.cancelReason}</div> : null}
           {fact.status === 'confirmed' && fact.operationDate === moscowToday() && canConfirm ? <div><Button disabled={!!pending || loading || !!error} onClick={() => { setCancelTarget(fact); setCancelReason(''); setCancelError(null); }}>Отменить выход</Button></div> : null}
         </div>)}
@@ -178,7 +190,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     </section>
     <Dialog open={!!replacementShift} onOpenChange={(open) => { if (!open) void closeReplacement(); }} title="Подтвердить выход сменщика" busy={!!pending}
       description="Сменщик получает оплату вместо основного по сохранённым условиям его смены. Факт основному не создаётся."
-      footer={<div className="ui-inline"><Button disabled={!!pending} onClick={() => { void closeReplacement(); }}>Отмена</Button><Button variant="primary" pending={!!pending} disabled={!substitutionId || loading || !!error} onClick={() => {
+      footer={<div className="ui-inline"><Button disabled={!!pending} onClick={() => { void closeReplacement(); }}>Отмена</Button><Button variant="primary" pending={!!pending} disabled={!substitutionId || loading || !!error || attendanceReconciliationNeeded} onClick={() => {
         if (!replacementShift) return;
         const substitution = employees.find((e) => e.id === replacementShift.employeeId)?.activeSubstitutions.find((s) => s.id === substitutionId && s.role === 'primary');
         if (substitution) void confirmShift(replacementShift, { substitutionId: substitution.id, replacementEmployeeId: substitution.counterpartEmployeeId });

@@ -141,7 +141,8 @@ function ObjectPreviewContent({ item: initialItem, onClose }: { item: ServiceObj
   };
   const openTasks = tasks.filter((task) => !['completed', 'cancelled'].includes(task.status));
   const overdueTasks = openTasks.filter((task) => task.isOverdue);
-  const initialIds = attendance?.employeeIds.length ? attendance.employeeIds : attendance?.suggestedEmployeeIds ?? [];
+  const scheduledAttendance = attendance?.attendanceMode === 'scheduled';
+  const initialIds = attendance?.employeeIds.length || attendance?.submittedAt || scheduledAttendance ? attendance?.employeeIds ?? [] : attendance?.suggestedEmployeeIds ?? [];
 
   return <>{discardDialog}<Drawer open busy={busy} onOpenChange={(open) => { if (!open) void mayLeave().then((allowed) => { if (allowed) onClose(); }); }} title={accessBlocked ? 'Проверка доступа к объекту' : item.name}
     onClickCapture={(event) => {
@@ -187,7 +188,7 @@ function ObjectPreviewContent({ item: initialItem, onClose }: { item: ServiceObj
       <section className={styles.section}>
         <h3 className={styles.sectionTitle}>Сегодня</h3>
         <div className={styles.summaryGrid}>
-          <div className={styles.summaryItem}><div className={styles.summaryLabel}>Присутствие</div><div className={styles.summaryValue}>{attendance?.submittedAt ? `${attendance.employeeIds.length} отмечено` : 'Не подтверждено'}</div></div>
+          <div className={styles.summaryItem}><div className={styles.summaryLabel}>Присутствие</div><div className={styles.summaryValue}>{(attendance?.submittedAt || attendance?.employeeIds.length) ? `${attendance.employeeIds.length} отмечено` : 'Не подтверждено'}</div></div>
           <div className={styles.summaryItem}><div className={styles.summaryLabel}>Дневной отчёт</div><div className={styles.summaryValue}>{report ? report.submittedRevision === report.revision && report.submittedRevision > 0 ? 'Отправлен' : 'Черновик' : 'Нет'}</div></div>
           <div className={styles.summaryItem}><div className={styles.summaryLabel}>Фото прибытия</div><div className={styles.summaryValue}>{arrival ? 'Есть' : 'Нет'}</div></div>
           <div className={styles.summaryItem}><div className={styles.summaryLabel}>Задачи</div><div className={styles.summaryValue}>{openTasks.length} открыто · {overdueTasks.length} просрочено</div></div>
@@ -197,8 +198,10 @@ function ObjectPreviewContent({ item: initialItem, onClose }: { item: ServiceObj
       {attendance ? <section className={styles.section}>
         {attendance.submittedAt ? <div className={styles.meta}>Сохранено: {attendance.submittedBy?.fullName ?? 'Менеджер'} · {stamp(attendance.submittedAt)}</div> : null}
         {attendance.prefillSourceDate ? <div className={styles.notice}>Предложен доступный состав за {attendance.prefillSourceDate}. Выходы появятся только после сохранения.</div> : null}
+        {attendance.needsAttendanceReconciliation ? <div className={styles.notice}>Есть ручные отметки. Перед подтверждением смен их нужно сверить с руководителем.</div> : null}
         {attendance.employeeFacts.map((fact) => <div key={fact.employeeId} className={styles.meta}>{fact.employeeName ?? attendance.employees.find((employee) => employee.id === fact.employeeId)?.fullName ?? 'Сотрудник'} · {fact.workedHours ?? '—'} ч · {fact.rateAmount.toLocaleString('ru-RU')} ₽{fact.rateReason ? ` · ${fact.rateReason}` : ''}{fact.createdBy ? ` · ${fact.createdBy.fullName}` : ''}{fact.updatedAt ? ` · ${stamp(fact.updatedAt)}` : ''}</div>)}
         <ObjectAttendancePanel objectId={item.id} onSubstitutionSaved={refreshAttendance} employees={attendance.employees} initialEmployeeIds={initialIds} initialEmployeeFacts={attendance.employeeFacts}
+          scheduledAttendanceHref={scheduledAttendance ? `/objects/${item.id}?section=today#object-today-shifts` : undefined}
           canEditRates={item.capabilities.canEditDailyRate} canAddExtraShift={item.capabilities.canAddExtraShift ?? false} operationDate={attendance.operationDate}
           onSave={async (payload) => { const result = await upsertObjectAttendance(item.id, payload); if ('adjustmentId' in result) return result; await refreshAttendance(); }} />
       </section> : null}

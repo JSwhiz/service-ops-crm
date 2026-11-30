@@ -25,6 +25,7 @@ interface ObjectAttendancePanelProps {
   canEditRates: boolean;
   canAddExtraShift?: boolean;
   readOnlyReason?: string;
+  scheduledAttendanceHref?: string;
   operationDate: string;
   onSave: (payload: {
     operationDate: string;
@@ -49,9 +50,11 @@ export function ObjectAttendancePanel({
   canEditRates,
   canAddExtraShift = false,
   readOnlyReason,
+  scheduledAttendanceHref,
   operationDate,
   onSave,
 }: ObjectAttendancePanelProps): React.JSX.Element {
+  const readOnly = !!readOnlyReason || !!scheduledAttendanceHref;
   const [selectedIds, setSelectedIds] = useState<string[]>(initialEmployeeIds);
   const [workedHoursById, setWorkedHoursById] = useState<Record<string, string>>({});
   const [specialRateById, setSpecialRateById] = useState<Record<string, { type: '' | 'complex_shift' | 'side_job'; amount: string; reason: string }>>({});
@@ -142,7 +145,7 @@ export function ObjectAttendancePanel({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    if (readOnlyReason || isSubmitting || compensationResult?.status === 'pending') return;
+    if (readOnly || isSubmitting || compensationResult?.status === 'pending') return;
     setError(null);
     setIsSubmitting(true);
 
@@ -183,6 +186,9 @@ export function ObjectAttendancePanel({
       </div>
 
       {readOnlyReason ? <Alert tone="info">{readOnlyReason}</Alert> : null}
+      {scheduledAttendanceHref ? <Alert tone="info" action={<a href={scheduledAttendanceHref}>К сменам</a>}>
+        Галочки показывают сохранённые отметки. Чтобы отметить выход или подмену, откройте «Смены сегодня».
+      </Alert> : null}
 
       {objectId && onSubstitutionSaved ? <ObjectSubstitutionPanel key={objectId} objectId={objectId} employees={safeEmployees} operationDate={operationDate} onSaved={onSubstitutionSaved} /> : null}
       {safeEmployees.length === 0 ? (
@@ -199,9 +205,9 @@ export function ObjectAttendancePanel({
                 <label className={styles.employeeLabel}>
                   <input
                     type="checkbox"
-                    checked={selectedIds.includes(employee.id)}
+                    checked={(scheduledAttendanceHref ? initialEmployeeIds : selectedIds).includes(employee.id)}
                     onChange={() => toggleEmployee(employee.id)}
-                    disabled={!!readOnlyReason || isSubmitting || (employee.availability.isUnavailable && !selectedIds.includes(employee.id))}
+                    disabled={readOnly || isSubmitting || (employee.availability.isUnavailable && !selectedIds.includes(employee.id))}
                   />
                   <span className={styles.employeeIdentity}>
                     <span className={styles.employeeName}>{employee.fullName}</span>
@@ -221,7 +227,7 @@ export function ObjectAttendancePanel({
                 {employee.availability.isUnavailable ? (
                   <div className={styles.availability}>{getAvailabilityLabel(employee.availability)}</div>
                 ) : null}
-                {selectedIds.includes(employee.id) && !readOnlyReason ? (
+                {selectedIds.includes(employee.id) && !readOnly ? (
                   <div className={`${styles.controls} ${canEditRates ? styles.rateControls : ''}`}>
                     <label className="attendance-hours-control">
                       <span>Часы</span>
@@ -231,14 +237,14 @@ export function ObjectAttendancePanel({
                         max="24"
                         step="0.5"
                         value={workedHoursById[employee.id] ?? getDefaultWorkedHours(employee.id)}
-                        disabled={!!readOnlyReason || isSubmitting}
+                        disabled={readOnly || isSubmitting}
                         onChange={(event) => setWorkedHoursById((current) => ({ ...current, [employee.id]: event.target.value }))}
                       />
                     </label>
                     {canEditRates || canAddExtraShift ? (
                       <label className="attendance-hours-control">
                         <span>{canEditRates ? 'Изменение начисления' : 'Допработа'}</span>
-                        <Select disabled={!!readOnlyReason || isSubmitting} value={specialRateById[employee.id]?.type ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { type: event.target.value as '' | 'complex_shift' | 'side_job', amount: current[employee.id]?.amount ?? '', reason: current[employee.id]?.reason ?? '' } }))}>
+                        <Select disabled={readOnly || isSubmitting} value={specialRateById[employee.id]?.type ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { type: event.target.value as '' | 'complex_shift' | 'side_job', amount: current[employee.id]?.amount ?? '', reason: current[employee.id]?.reason ?? '' } }))}>
                           <option value="">Обычная ставка объекта</option>
                           {canEditRates ? <option value="complex_shift">Изменить цену выхода · заменяет</option> : null}
                           {canAddExtraShift ? <option value="side_job">Допработа · добавляет</option> : null}
@@ -249,11 +255,11 @@ export function ObjectAttendancePanel({
                       <>
                         <label className="attendance-hours-control">
                           <span>{specialRateById[employee.id]?.type === 'side_job' ? 'Дополнительно, ₽' : 'Новая цена выхода, ₽'}</span>
-                        <input type="number" min="0" step="1" disabled={!!readOnlyReason || isSubmitting} value={specialRateById[employee.id]?.amount ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { ...(current[employee.id] ?? { type: 'complex_shift' as const, amount: '', reason: '' }), amount: event.target.value } }))} required />
+                        <input type="number" min="0" step="1" disabled={readOnly || isSubmitting} value={specialRateById[employee.id]?.amount ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { ...(current[employee.id] ?? { type: 'complex_shift' as const, amount: '', reason: '' }), amount: event.target.value } }))} required />
                         </label>
                         <label className={`attendance-hours-control ${styles.reasonControl}`}>
                           <span>Основание</span>
-                          <input type="text" maxLength={1000} disabled={!!readOnlyReason || isSubmitting} value={specialRateById[employee.id]?.reason ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { ...(current[employee.id] ?? { type: 'complex_shift' as const, amount: '', reason: '' }), reason: event.target.value } }))} required />
+                          <input type="text" maxLength={1000} disabled={readOnly || isSubmitting} value={specialRateById[employee.id]?.reason ?? ''} onChange={(event) => setSpecialRateById((current) => ({ ...current, [employee.id]: { ...(current[employee.id] ?? { type: 'complex_shift' as const, amount: '', reason: '' }), reason: event.target.value } }))} required />
                         </label>
                       </>
                     ) : null}
@@ -266,11 +272,11 @@ export function ObjectAttendancePanel({
           {error ? <Alert tone="danger" className={styles.error}>{error}</Alert> : null}
           {compensationResult ? <Alert tone="info">{compensationResult.status === 'pending' ? 'Запрос ожидает согласования другим пользователем руководящего круга. Прежние факты и деньги сохраняются до решения.' : compensationResult.status === 'applied' ? 'Изменение применено.' : compensationResult.status === 'rejected' ? 'Запрос отклонён.' : 'Запрос отменён.'} <a href={`/approvals?${new URLSearchParams({ sourceEntityType: 'object_compensation_adjustment', sourceEntityId: compensationResult.adjustmentId })}`}>Открыть согласование</a></Alert> : null}
 
-          <div className={styles.submit}>
-            <Button variant="primary" type="submit" disabled={isSubmitting || !!readOnlyReason || compensationResult?.status === 'pending'}>
+          {!scheduledAttendanceHref ? <div className={styles.submit}>
+            <Button variant="primary" type="submit" disabled={isSubmitting || readOnly || compensationResult?.status === 'pending'}>
               {isSubmitting ? 'Сохраняем...' : 'Сохранить'}
             </Button>
-          </div>
+          </div> : null}
         </form>
       )}
     </Surface>

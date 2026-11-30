@@ -187,6 +187,7 @@ export default function ObjectDetailPage({
   const [directoryError, setDirectoryError] = useState<string | null>(null);
 
   const [attendanceEmployeeIds, setAttendanceEmployeeIds] = useState<string[]>([]);
+  const [attendancePolicy, setAttendancePolicy] = useState<Pick<ObjectAttendanceToday, 'attendanceMode' | 'needsAttendanceReconciliation'> | null>(null);
   const [attendanceEmployeeFacts, setAttendanceEmployeeFacts] = useState<ObjectAttendanceToday['employeeFacts']>([]);
   const [attendanceEmployees, setAttendanceEmployees] = useState<ObjectEmployeeOption[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(true);
@@ -196,11 +197,10 @@ export default function ObjectDetailPage({
     setShiftDayState({ ...state, objectId });
   }, [objectId]);
   const currentShiftDay = shiftDayState?.objectId === objectId ? shiftDayState : null;
-  const legacyAttendanceReadOnlyReason = currentShiftDay?.owned
-    ? 'Посещаемость за сегодня ведётся по подтверждённым сменам. Состав ниже показан только для чтения. Изменяйте или отменяйте выходы в блоке «Смены сегодня»; повторное дневное сохранение недоступно.'
-    : !currentShiftDay?.checked || currentShiftDay.pending
-      ? 'Проверяем сменные факты за сегодня. Дневная форма станет доступна после проверки, если за день нет подтверждённых смен. При ошибке обновите блок «Смены сегодня».'
-      : undefined;
+  const scheduledAttendance = attendancePolicy?.attendanceMode === 'scheduled' || currentShiftDay?.owned === true;
+  const legacyAttendanceReadOnlyReason = !scheduledAttendance && (!currentShiftDay?.checked || currentShiftDay.pending)
+    ? 'Проверяем отметки за сегодня. Если проверка не завершится, обновите блок «Смены сегодня».'
+    : undefined;
 
   const [arrival, setArrival] = useState<ObjectArrivalPhoto | null>(null);
   const [arrivalLoading, setArrivalLoading] = useState(true);
@@ -376,7 +376,8 @@ export default function ObjectDetailPage({
     try {
       const response = await getTodayObjectAttendance(id);
       if (!isCancelled()) {
-        setAttendanceEmployeeIds(response.submittedAt ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? response.employeeIds ?? []);
+        setAttendancePolicy({ attendanceMode: response.attendanceMode, needsAttendanceReconciliation: response.needsAttendanceReconciliation });
+        setAttendanceEmployeeIds(response.attendanceMode === 'scheduled' || response.submittedAt || response.employeeIds?.length ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? []);
         setAttendanceEmployeeFacts(response.employeeFacts ?? []);
         setAttendanceEmployees(Array.isArray(response.employees) ? response.employees : []);
       }
@@ -602,7 +603,7 @@ export default function ObjectDetailPage({
 
           {item.capabilities.canViewOperationalSections ? (
             <WorkspaceSection id="today" title="Сегодня">
-              <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees} onDayStateChange={onShiftDayStateChange} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={async () => { setFinancialRevision((value) => value + 1); await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }} />
+              <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees} attendanceReconciliationNeeded={attendancePolicy?.needsAttendanceReconciliation === true} onDayStateChange={onShiftDayStateChange} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={async () => { setFinancialRevision((value) => value + 1); await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }} />
               <>
               {attendanceLoading ? <ObjectPanelLoading title="Кто был сегодня на объекте" /> : null}
               {attendanceError ? (
@@ -616,6 +617,7 @@ export default function ObjectDetailPage({
                   employees={attendanceEmployees}
                   initialEmployeeIds={currentShiftDay?.owned ? [...new Set([...attendanceEmployeeFacts.map((fact) => fact.employeeId), ...currentShiftDay.confirmedEmployeeIds])] : attendanceEmployeeIds}
                   initialEmployeeFacts={attendanceEmployeeFacts}
+                  scheduledAttendanceHref={scheduledAttendance ? '#object-today-shifts' : undefined}
                   readOnlyReason={item.capabilities.canOperateAttendance === false ? 'Право отмечать выходы недоступно. Черновик сохранён; отправка заблокирована до возврата права.' : legacyAttendanceReadOnlyReason}
                   canEditRates={item.capabilities.canEditDailyRate}
                   canAddExtraShift={item.capabilities.canAddExtraShift ?? false}

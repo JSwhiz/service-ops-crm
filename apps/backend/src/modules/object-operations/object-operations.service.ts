@@ -9,7 +9,7 @@ import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectCompensationService } from "../object-scheduling/object-compensation.service";
-import { todayMoscow } from "../object-scheduling/scheduling-calendar";
+import { hasActiveAttendanceSchedule, todayMoscow } from "../object-scheduling/scheduling-calendar";
 
 import { EmployeesService } from "../employees/employees.service";
 import { EMPLOYEE_SUBSTITUTION_STATUSES } from "../employees/constants/employee-hr.constants";
@@ -1706,13 +1706,14 @@ export class ObjectOperationsService {
     );
 
     const operationDate = startOfToday();
-    const [facts, employees] = await Promise.all([
+    const [facts, employees, scheduled] = await Promise.all([
       this.prisma.objectAttendanceFact.findMany({
         where: {
           objectId,
           operationDate,
         },
         select: {
+          source: true,
           employeeId: true,
           employee: { select: { fullName: true } },
           createdAt: true,
@@ -1724,6 +1725,7 @@ export class ObjectOperationsService {
         },
       }),
       this.listAttendanceEmployees(objectId, operationDate),
+      hasActiveAttendanceSchedule(this.prisma, objectId, todayAsBusinessDate()),
     ]);
 
     const todaySubmission = await this.prisma.objectAuditLog.findFirst({
@@ -1735,7 +1737,8 @@ export class ObjectOperationsService {
     });
     let suggestedEmployeeIds: string[] = [];
     let prefillSourceDate: string | null = null;
-    if (!facts.length && !todaySubmission) {
+    const usesShiftAttendance = scheduled || facts.some((fact) => fact.source === "shifts");
+    if (!usesShiftAttendance && !facts.length && !todaySubmission) {
       // Read the last explicitly saved set, including an intentionally empty set.
       const previous = await this.prisma.objectAuditLog.findFirst({
         where: {
@@ -1795,6 +1798,8 @@ export class ObjectOperationsService {
 
     return {
       operationDate: todayAsBusinessDate(),
+      attendanceMode: usesShiftAttendance ? "scheduled" : "manual",
+      needsAttendanceReconciliation: usesShiftAttendance && facts.some((fact) => fact.source !== "shifts"),
       suggestedEmployeeIds,
       prefillSourceDate,
       employeeIds: facts.map((item) => item.employeeId),
@@ -2079,9 +2084,17 @@ export class ObjectOperationsService {
 
     const apply = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT "id" FROM "objects" WHERE "id" = ${objectId} FOR UPDATE`;
+      await lockActorAccessRevision(tx, currentUser);
+      await this.assertObjectVisible(currentUser, objectId, true, "objects.attendance.edit", undefined, tx);
       const previousFacts = await tx.objectAttendanceFact.findMany({
         where: { objectId, operationDate: normalizedDate },
       });
+      if (await hasActiveAttendanceSchedule(tx, objectId, payload.operationDate)) {
+        throw new ConflictException({
+          code: "SCHEDULED_ATTENDANCE_REQUIRED",
+          message: "На эту дату действует график. Подтвердите выход или подмену в разделе «Смены сегодня».",
+        });
+      }
       const coveredPrimaryIds = activeSubstitutions
         .filter((s) => payload.employeeIds.includes(s.substituteEmployeeId))
         .map((s) => s.employeeId);

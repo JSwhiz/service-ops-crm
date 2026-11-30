@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import type { PositionFieldsDto, TemplateDto } from './scheduling.dto';
 import type { PositionView, PreviewResponse } from './scheduling.types';
@@ -18,6 +19,22 @@ export function legacyFactRange(date: string) {
   const next = new Date(dateOnly(date).getTime() + DAY).toISOString().slice(0,10);
   return {gte: legacyFactDay(date), lt: legacyFactDay(next)};
 }
+/** An effective schedule owns the date even on days off or before a group is staffed. */
+export async function hasActiveAttendanceSchedule(
+  tx: Prisma.TransactionClient, objectId: string, operationDate: string,
+): Promise<boolean> {
+  const positions = await tx.objectStaffPosition.findMany({
+    where: { objectId },
+    select: { revisions: {
+      where: { effectiveFrom: { lte: dateOnly(operationDate) } },
+      orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }],
+      take: 1,
+      select: { archived: true },
+    } },
+  });
+  return positions.some(({ revisions }) => revisions[0]?.archived === false);
+}
+
 export function boundedDates(from: string, to: string): string[] {
   const start = dateOnly(from).getTime(); const end = dateOnly(to).getTime();
   if (end < start || (end - start) / DAY >= 93) throw new BadRequestException('Диапазон должен включать от 1 до 93 дней');
