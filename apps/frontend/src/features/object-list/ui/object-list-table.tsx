@@ -60,12 +60,12 @@ function renderManagers(items: ObjectAssignedUser[]): React.JSX.Element {
 
 function renderTodaySignal(signal: ObjectRegistrySignal): React.JSX.Element {
   const missing: string[] = [];
-  if (!signal.attendanceSubmitted) missing.push('нет присутствия');
+  if (signal.attendanceRequired !== false && !signal.attendanceSubmitted) missing.push('нет присутствия');
   if (!signal.dailyReportSubmitted) missing.push('нет отчёта');
 
   if (!missing.length) {
     return (
-      <span className={styles.todaySignal} data-state="ok" title="Присутствие и дневной отчёт отмечены">
+      <span className={styles.todaySignal} data-state="ok" title="Нет открытых сигналов">
         <span className={styles.signalDot} aria-hidden="true" />
         В порядке
       </span>

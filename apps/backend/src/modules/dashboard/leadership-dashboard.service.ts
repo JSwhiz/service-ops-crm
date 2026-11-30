@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 
+import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
 import { AccountabilityService } from '../accountability/accountability.service';
 import { ApprovalRequestResponseDto } from '../approvals/dto/approval-request-response.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -491,18 +492,10 @@ export class LeadershipDashboardService {
 
     const attendanceRequired = clock.minutes >= 8 * 60 + 30;
     const reportRequired = clock.minutes >= 17 * 60;
-    const [submissions, reports] = await Promise.all([
+    const [attendance, reports] = await Promise.all([
       attendanceRequired
-        ? this.prisma.objectAuditLog.findMany({
-            where: {
-              objectId: { in: ids }, object:dashboardObjectWhere(user,'objects.attendance.read'),
-              actionCode: 'attendance.submitted',
-              createdAt: { gte: clock.dayStartUtc, lt: clock.nextDayStartUtc },
-            },
-            select: { objectId: true },
-            distinct: ['objectId'],
-          })
-        : Promise.resolve([]),
+        ? loadAttendanceDaySignals(this.prisma, [...attendanceAllowed], clock.date)
+        : Promise.resolve(null),
       reportRequired
         ? this.prisma.objectDailyReport.findMany({
             where: {
@@ -513,11 +506,11 @@ export class LeadershipDashboardService {
           })
         : Promise.resolve([]),
     ]);
-    const submittedIds = new Set(submissions.map((item) => item.objectId));
     const reportIds = new Set(reports.map((item) => item.objectId));
     for (const object of objects) {
+      const day = attendance?.get(object.id);
       result.set(object.id, {
-        attendanceMissing: attendanceAllowed.has(object.id)&&attendanceRequired && !submittedIds.has(object.id),
+        attendanceMissing: day?.required === true && !day.submitted,
         dailyReportMissing: reportsAllowed.has(object.id)&&reportRequired && !reportIds.has(object.id),
       });
     }
