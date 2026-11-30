@@ -186,7 +186,14 @@ export function ObjectAttendancePanel({
       </div>
 
       {readOnlyReason ? <Alert tone="info">{readOnlyReason}</Alert> : null}
-      {scheduledAttendanceHref ? <Alert tone="info" action={<a href={scheduledAttendanceHref}>К сменам</a>}>
+      {scheduledAttendanceHref ? <Alert tone="info" action={<a href={scheduledAttendanceHref} onClick={(event) => {
+        if (scheduledAttendanceHref !== '#object-today-shifts') return;
+        const target = document.getElementById('object-today-shifts');
+        if (!target) return;
+        event.preventDefault();
+        target.scrollIntoView({ block: 'start' });
+        target.focus({ preventScroll: true });
+      }}>К сменам</a>}>
         Галочки показывают сохранённые отметки. Чтобы отметить выход или подмену, откройте «Смены сегодня».
       </Alert> : null}
 

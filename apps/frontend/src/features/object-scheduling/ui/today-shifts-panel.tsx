@@ -140,7 +140,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       title="Отменить подтверждённый выход?" description="Факт сохранится в истории с автором и причиной отмены. Дневной итог обновит сервер; ручная корректировка табеля сохранится."
       reason={cancelReason} onReasonChange={setCancelReason} reasonRequired confirmLabel="Отменить выход" pending={!!pending} error={cancelError}
       onConfirm={(reason) => { void cancelShift(reason); }} />
-    <section id="object-today-shifts" className={styles.content} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
+    <section id="object-today-shifts" tabIndex={-1} className={`${styles.content} ${styles.todayAnchor}`} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
       <div className="ui-section-header"><h3 className="ui-section-title">Смены сегодня</h3><Button disabled={!!pending || loading} onClick={() => setRefresh((value) => value + 1)}>Обновить</Button></div>
       <p className="ui-text-muted">Подтвердите, кто отработал смену. После подтверждения появятся отметка присутствия и начисление в табеле.</p>
       {attendanceReconciliationNeeded ? <Alert tone="warning" title="Сверьте ручные отметки">

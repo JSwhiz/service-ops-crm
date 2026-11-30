@@ -201,7 +201,7 @@ function ObjectPreviewContent({ item: initialItem, onClose }: { item: ServiceObj
         {attendance.needsAttendanceReconciliation ? <div className={styles.notice}>Есть ручные отметки. Перед подтверждением смен их нужно сверить с руководителем.</div> : null}
         {attendance.employeeFacts.map((fact) => <div key={fact.employeeId} className={styles.meta}>{fact.employeeName ?? attendance.employees.find((employee) => employee.id === fact.employeeId)?.fullName ?? 'Сотрудник'} · {fact.workedHours ?? '—'} ч · {fact.rateAmount.toLocaleString('ru-RU')} ₽{fact.rateReason ? ` · ${fact.rateReason}` : ''}{fact.createdBy ? ` · ${fact.createdBy.fullName}` : ''}{fact.updatedAt ? ` · ${stamp(fact.updatedAt)}` : ''}</div>)}
         <ObjectAttendancePanel objectId={item.id} onSubstitutionSaved={refreshAttendance} employees={attendance.employees} initialEmployeeIds={initialIds} initialEmployeeFacts={attendance.employeeFacts}
-          scheduledAttendanceHref={scheduledAttendance ? `/objects/${item.id}?section=today#object-today-shifts` : undefined}
+          scheduledAttendanceHref={scheduledAttendance ? `/objects/${item.id}?section=today#today` : undefined}
           canEditRates={item.capabilities.canEditDailyRate} canAddExtraShift={item.capabilities.canAddExtraShift ?? false} operationDate={attendance.operationDate}
           onSave={async (payload) => { const result = await upsertObjectAttendance(item.id, payload); if ('adjustmentId' in result) return result; await refreshAttendance(); }} />
       </section> : null}

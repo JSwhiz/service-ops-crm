@@ -88,3 +88,7 @@
 @media (max-width: 480px) {
   .previewDates { grid-template-columns: minmax(0, 1fr); }
 }
+
+.todayAnchor {
+  scroll-margin-top: calc(var(--app-topbar-height, 72px) + var(--ui-space-4));
+}
