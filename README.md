@@ -567,14 +567,18 @@ S3-compatible object storage для файлов и media. Application metadata 
 
 ## Быстрый старт
 
+Для нового Mac используйте [инструкцию Mac mini](docs/handoff/MAC_MINI_SETUP_2026-11-27.md). В ней есть актуальная ветка, подготовка локальных настроек и отдельный сценарий переноса существующих записей.
+
 ### Требования
 
 - Node.js **22**
-- pnpm **10.33.x**
+- pnpm **10.33.0**
 - Docker + Docker Compose
 
+Для нового клона с пустой локальной базой:
+
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm bootstrap:local
 ```
 
@@ -588,7 +592,7 @@ pnpm --filter backend start:dev
 pnpm --filter frontend dev
 ```
 
-`bootstrap:local` создаёт отсутствующие local env files из examples, запускает PostgreSQL/Redis/MinIO, генерирует Prisma Client, применяет migrations, выполняет development seed и bootstrap первого development admin.
+`bootstrap:local` поднимает PostgreSQL, Redis и MinIO, генерирует Prisma Client, применяет миграции и инициализирует тестовые записи и пользователя. Для существующей базы используйте [обычный запуск без первичной инициализации](docs/handoff/MAC_MINI_SETUP_2026-11-27.md#6-обычный-запуск-и-обновление).
 
 ### Полностью Docker-based режим
 
