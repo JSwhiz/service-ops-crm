@@ -14,9 +14,10 @@ import { Dialog, useConfirm } from '@/shared/ui/overlays';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import styles from './chat-membership-management.module.css';
+import pilotStyles from './chat-telegram-pilot.module.css';
 
 /** Administrative roster only: never selects a conversation or fetches messages. */
-export function ChatMembershipManagement({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function ChatMembershipManagement({ onClose, glass = false }: { onClose: () => void; glass?: boolean }): React.JSX.Element {
   const { user } = useAuth();
   const revision = useAccessRevision();
   const session = getAccessSessionGeneration();
@@ -99,7 +100,7 @@ export function ChatMembershipManagement({ onClose }: { onClose: () => void }): 
     }
   };
   const activeIds = new Set(roster.filter(person => person.membershipSource !== 'excluded').map(person => person.user.id));
-  return <Dialog open title="Управление составом чатов" busy={pending} onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open className={glass ? pilotStyles.dialog : undefined} title="Управление составом чатов" busy={pending} onOpenChange={open => { if (!open) onClose(); }}>
     {confirmDialog}
     <div className="ui-stack">
       <p className="ui-text-muted">Управление составом не открывает сообщения и вложения. Личные диалоги остаются двухсторонними.</p>
