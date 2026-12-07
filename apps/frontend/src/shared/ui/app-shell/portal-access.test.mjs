@@ -70,6 +70,7 @@ function fixture(kind) {
     '@/shared/auth/access-snapshot-boundary': { AccessSnapshotBlockedContext: {} },
     '@/shared/auth/use-access-revision': { useAccessRevision: () => revision },
     './chat-ui.module.css': { default: { messageMenu: 'synthetic-menu' } },
+    './chat-telegram-pilot.module.css': { default: { messageMenu: 'synthetic-glass-menu' } },
   };
   const path = kind === 'nav' ? '../nav-link/nav-link.tsx' : '../../../app/(app)/chats/chat-message-menu.tsx';
   const compiled = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {

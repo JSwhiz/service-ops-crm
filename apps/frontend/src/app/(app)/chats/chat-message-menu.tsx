@@ -5,14 +5,17 @@ import { createPortal } from 'react-dom';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import styles from './chat-ui.module.css';
+import pilotStyles from './chat-telegram-pilot.module.css';
 
 /** Presentation only: stays outside the scrolling/clipped message surface. */
 export function ChatMessageMenu({
   messageId,
+  glass = false,
   onClose,
   children,
 }: {
   messageId: string;
+  glass?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -43,16 +46,17 @@ export function ChatMessageMenu({
       const menuHeight = Math.min(menu.scrollHeight, height - 24);
       const menuWidth = Math.min(240, width - 24);
       const mobile = width <= 640;
-      const below = rect.top + 38;
+      const below = glass ? rect.bottom + 6 : rect.top + 38;
       setPosition({
         visibility: 'visible',
         width: mobile ? width - 24 : menuWidth,
         maxHeight: height - 24,
+        transformOrigin: glass ? mobile ? 'center bottom' : `${anchor.dataset.chatTone === 'incoming' ? 'left' : 'right'} ${below + menuHeight > top + height - 12 ? 'bottom' : 'top'}` : undefined,
         left: mobile
           ? 12
           : Math.max(
               12,
-              Math.min(rect.right - menuWidth, width - menuWidth - 12),
+              Math.min(glass && anchor.dataset.chatTone === 'incoming' ? rect.left : rect.right - menuWidth, width - menuWidth - 12),
             ),
         top: mobile
           ? top + height - menuHeight - 16
@@ -82,7 +86,7 @@ export function ChatMessageMenu({
       window.removeEventListener('scroll', place, true);
       window.visualViewport?.removeEventListener('resize', place);
     };
-  }, [messageId, suspended]);
+  }, [messageId, suspended, glass]);
 
   // Body portals are outside the concealed shell DOM. This menu has no private
   // form state: discard its old intent instead of restoring it after regrant.
@@ -91,7 +95,7 @@ export function ChatMessageMenu({
   return createPortal(
     <div
       ref={menuRef}
-      className={`chat-message-menu ${styles.messageMenu}`}
+      className={`chat-message-menu ${styles.messageMenu}${glass ? ` ${pilotStyles.messageMenu}` : ''}`}
       style={position}
       role="menu"
       aria-label="Действия с сообщением"
