@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useContext, useEffect, useId, useState } from 'react';
 
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
 import type { ServiceObject } from '@/entities/object/model/object.types';
@@ -13,12 +13,15 @@ import {
 } from '@/entities/object/api/object-operations-client';
 import type { UpdateObjectEmployeeRatePolicyPayload } from '@/entities/object/api/object-operations-client';
 import sharedStyles from '@/features/object-shared-ui/object-surfaces.module.css';
+import { EMPLOYEE_SCHEDULE_OPTIONS } from '@/entities/employee/lib/employee-presentation';
 import { getAvailabilityLabel } from '@/shared/lib/employee-availability-label';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
 
 import styles from './object-staffing-panel.module.css';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
-import { Alert, Button, Surface } from '@/shared/ui/foundation';
+import { Alert, Button, LoadingState, Surface } from '@/shared/ui/foundation';
+import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { getObjectCompensation } from '@/entities/object/api/object-compensation-client';
 import type { CompensationVersion } from '@/entities/object/model/object-compensation.types';
 import { CompensationVersionDialog } from '@/features/object-compensation/ui/compensation-version-dialog';
@@ -56,6 +59,7 @@ const RATE_POLICY_OPTIONS = [
 ] as const;
 
 const SCHEDULE_OPTIONS = ['2/2', '1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'];
+const rosterPageSize = 24;
 const WEEKDAY_OPTIONS = [
   ['mon', 'Пн'], ['tue', 'Вт'], ['wed', 'Ср'], ['thu', 'Чт'],
   ['fri', 'Пт'], ['sat', 'Сб'], ['sun', 'Вс'],
@@ -64,6 +68,23 @@ type ScheduleMode = 'template' | 'weekdays';
 
 function inferScheduleMode(weekdays: string[] | null | undefined): ScheduleMode {
   return weekdays?.length ? 'weekdays' : 'template';
+}
+
+function RosterPayment({ employee, onEdit }: { employee: ObjectEmployeeOption; onEdit?: () => void }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false);
+  const rate = employee.ratePolicy;
+  const base = employee.baseDailyRate;
+  const showBase = base !== null && (rate?.ratePolicyType !== 'daily_rate' || rate.baseAmount !== base);
+  if (!rate && !showBase && !onEdit) return null;
+
+  return <details className={styles.rosterPay} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary aria-label={`Оплата · ${employee.fullName}`}>Оплата</summary>
+    {open ? <>
+      {rate ? <p>{rate.label}</p> : null}
+      {showBase && base !== null ? <p>Базовая ставка · {base.toLocaleString('ru-RU')} ₽/день</p> : null}
+      {onEdit ? <Button size="sm" variant="ghost" onClick={onEdit}>Настроить расчёт</Button> : null}
+    </> : null}
+  </details>;
 }
 
 function requiresCycleStartDate(scheduleMode: ScheduleMode, scheduleCode: string): boolean {
@@ -99,7 +120,7 @@ function RateSelect({
   );
 }
 
-function buildInitialRateForm(employee: ObjectEmployeeOption): {
+function buildInitialRateForm(employee?: ObjectEmployeeOption): {
   ratePolicyType: string;
   baseAmount: string;
   scheduleCode: string;
@@ -114,7 +135,7 @@ function buildInitialRateForm(employee: ObjectEmployeeOption): {
   scheduleCycleStartDate: string;
   scheduleMode: ScheduleMode;
 } {
-  const policy = employee.ratePolicy;
+  const policy = employee?.ratePolicy;
 
   return {
     ratePolicyType: policy?.ratePolicyType ?? 'daily_rate',
@@ -213,34 +234,17 @@ export function ObjectStaffingPanel({
   canManageRatePolicy = false,
   onUpdateRatePolicy,
 }: ObjectStaffingPanelProps): React.JSX.Element {
+  const accessRevision = useAccessRevision();
+  const accessBlocked = useContext(AccessSnapshotBlockedContext);
   const [editingRateEmployee, setEditingRateEmployee] =
     useState<ObjectEmployeeOption | null>(null);
-  const [rateForm, setRateForm] = useState(
-    editingRateEmployee
-      ? buildInitialRateForm(editingRateEmployee)
-      : buildInitialRateForm({
-          id: '',
-          fullName: '',
-          position: null,
-          baseDailyRate: null,
-          workScheduleCode: null,
-          workScheduleCustom: null,
-          workTimeText: null,
-          isAssignedToObject: false,
-          ratePolicy: null,
-          availability: {
-            isUnavailable: false,
-            availabilityMode: null,
-            startDate: null,
-            endDate: null,
-            comment: null,
-          },
-          activeSubstitutions: [],
-        }),
-  );
+  const [rateForm, setRateForm] = useState(() => buildInitialRateForm());
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [rosterLimit, setRosterLimit] = useState(rosterPageSize);
   const [isSavingRate, setIsSavingRate] = useState(false);
   const [rateError, setRateError] = useState<string | null>(null);
-  const [rateOptions, setRateOptions] = useState<ObjectCompensationRate[]>([]);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalog, setCatalog] = useState<{ key: string; items: ObjectCompensationRate[] | null } | null>(null);
   const [rateOptionsError, setRateOptionsError] = useState<string | null>(null);
   const [rateEditor, setRateEditor] = useState<ObjectCompensationRate | null | false>(false);
   const [rateOptionForm, setRateOptionForm] = useState({ name: '', category: 'standard' as 'standard' | 'substitution', ratePolicyType: 'daily_rate' as 'daily_rate' | 'monthly_fixed', baseAmount: '', scheduleCode: '5/2', scheduleWeekdays: [] as string[], scheduleCycleStartDate: '', scheduleMode: 'template' as ScheduleMode, notes: '' });
@@ -249,8 +253,13 @@ export function ObjectStaffingPanel({
   const [datedRateSaved, setDatedRateSaved] = useState(false);
   const assigned = assignedEmployees ?? [];
   const directory = directoryEmployees ?? [];
-  const assignedIds = new Set(assigned.map((employee) => employee.id));
-  const addableEmployees = directory.filter((employee) => !assignedIds.has(employee.id));
+  const rosterQuery = rosterSearch.trim().toLocaleLowerCase('ru-RU');
+  const matchingEmployees = rosterQuery ? assigned.filter(employee =>
+    `${employee.fullName} ${employee.position ?? ''}`.toLocaleLowerCase('ru-RU').includes(rosterQuery),
+  ) : assigned;
+  const visibleEmployees = matchingEmployees.slice(0, rosterLimit);
+  const assignedIds = canManageAssignments ? new Set(assigned.map(employee => employee.id)) : null;
+  const addableEmployees = assignedIds ? directory.filter(employee => !assignedIds.has(employee.id)) : [];
   const visibleSubstitutions = Array.from(
     assigned.reduce<
       Map<
@@ -273,25 +282,32 @@ export function ObjectStaffingPanel({
     }, new Map()).values(),
   );
 
+  const catalogKey = `${object.id}:${accessRevision}`;
+  const currentCatalog = catalog?.key === catalogKey ? catalog : null;
+  const rateOptions = currentCatalog?.items ?? [];
+  const wantsCatalog = canViewRateOptions && (catalogOpen || (!!editingRateEmployee && canManageRatePolicy));
   useEffect(() => {
-    if (!canViewRateOptions) return;
+    if (!wantsCatalog || accessBlocked || currentCatalog) return;
     let active = true;
     void listObjectCompensationRates(object.id).then((items) => {
-      if (active) setRateOptions(items);
+      if (active) setCatalog({ key: catalogKey, items });
     }).catch(() => {
-      if (active) setRateOptionsError('Не удалось загрузить варианты оплаты.');
+      if (active) setCatalog({ key: catalogKey, items: null });
     });
     return () => { active = false; };
-  }, [canViewRateOptions, object.id]);
+  }, [wantsCatalog, accessBlocked, currentCatalog, catalogKey, object.id]);
 
-  useEffect(() => {
-    if (!editingRateEmployee) {
-      return;
-    }
-
-    setRateForm(buildInitialRateForm(editingRateEmployee));
+  const beginEmployeeRateEdit = (employee: ObjectEmployeeOption): void => {
+    setRateForm(buildInitialRateForm(employee));
     setRateError(null);
-  }, [editingRateEmployee]);
+    setEditingRateEmployee(employee);
+  };
+
+  const catalogFeedback = !wantsCatalog || currentCatalog?.items ? null : currentCatalog ? (
+    <Alert tone="warning" action={<Button size="sm" onClick={() => setCatalog(null)}>Повторить</Button>}>
+      Не удалось загрузить варианты оплаты.
+    </Alert>
+  ) : <LoadingState label="Загрузка вариантов оплаты" />;
 
   const submitRatePolicy = async (
     event: React.FormEvent<HTMLFormElement>,
@@ -385,7 +401,8 @@ export function ObjectStaffingPanel({
     try {
       if (rateEditor) await updateObjectCompensationRate(object.id, rateEditor.id, payload);
       else await createObjectCompensationRate(object.id, payload);
-      setRateOptions(await listObjectCompensationRates(object.id));
+      const items = await listObjectCompensationRates(object.id);
+      setCatalog({ key: catalogKey, items });
       setRateEditor(false);
     } catch (caughtError) {
       setRateOptionsError(caughtError instanceof Error ? caughtError.message : 'Не удалось сохранить вариант оплаты.');
@@ -398,7 +415,9 @@ export function ObjectStaffingPanel({
     if (!canManageRatePolicy) return;
     try {
       const updated = await updateObjectCompensationRate(object.id, item.id, { isActive: !item.isActive });
-      setRateOptions((current) => current.map((rate) => rate.id === updated.id ? updated : rate));
+      setCatalog(current => current?.key === catalogKey && current.items
+        ? { ...current, items: current.items.map(rate => rate.id === updated.id ? updated : rate) }
+        : current);
     } catch (caughtError) {
       setRateOptionsError(caughtError instanceof Error ? caughtError.message : 'Не удалось изменить статус варианта.');
     }
@@ -413,26 +432,13 @@ export function ObjectStaffingPanel({
 
   return (
     <Surface padding="md">
-      {!canManageAssignments ? <Alert tone="info" role="status">У вас нет доступа к изменению состава объекта. Добавление и снятие сотрудников недоступны; текущий состав можно просматривать.</Alert> : null}
-      <div className="ui-section-header" style={{ marginBottom: 14 }}>
-        <div className="ui-section-title">Сотрудники объекта</div>
+      <div className="ui-section-header">
+        <div><h3 className="ui-section-title">Сотрудники объекта</h3>
+          {!canManageAssignments ? <span className="ui-text-muted">Состав доступен для просмотра.</span> : null}
+        </div>
+        {object.capabilities.canViewOperationalSections ? <a href="#today">К сменам сегодня</a> : null}
       </div>
 
-      {canViewRateOptions ? (
-        <section aria-label="Варианты оплаты команды">
-          <div className={styles.rateCatalogHeader}>
-            <div><h3>Варианты оплаты команды</h3><p className="ui-text-muted">Именные ставки и тарифы для подмены. Управлять вариантами и назначать их сотрудникам могут только пользователи с соответствующим правом.</p></div>
-            {canManageRatePolicy ? <Button onClick={() => beginRateOptionEdit()}>Добавить вариант</Button> : null}
-          </div>
-          {rateOptionsError ? <div className={`${sharedStyles.error} ${styles.feedbackError}`}>{rateOptionsError}</div> : null}
-          <div className={styles.rateCatalog}>
-            {rateOptions.length === 0 ? <div className="ui-text-muted">Варианты оплаты пока не созданы.</div> : rateOptions.map((rate) => <div className={styles.rateOption} key={rate.id}>
-              <div><strong>{rate.name}</strong><span>{rate.category === 'substitution' ? 'Подмена' : 'Стандартный вариант'} · {rate.ratePolicyType === 'monthly_fixed' ? 'Оклад' : 'За выход'} · справочно: {rate.baseAmount.toLocaleString('ru-RU')} ₽ · {rate.isActive ? 'Активен' : 'Отключен'}</span>{rate.scheduleWeekdays.length ? <small>{rate.scheduleWeekdays.join(', ')}</small> : rate.scheduleCode ? <small>График {rate.scheduleCode}</small> : null}</div>
-              {canManageRatePolicy ? <div className={styles.rateOptionActions}><Button disabled={isSavingRateOption} onClick={() => { void changeRateFromDate(rate); }}>Изменить с даты</Button><Button onClick={() => void toggleRateOption(rate)}>{rate.isActive ? 'Отключить' : 'Включить'}</Button></div> : null}
-            </div>)}
-          </div>
-        </section>
-      ) : null}
       {datedRateSaved ? <Alert tone="success" role="status">Условия сохранены с выбранной даты. Прежние начисления не изменены. <a href="#planning">Открыть условия оплаты</a></Alert> : null}
       {datedRate ? <CompensationVersionDialog objectId={object.id} line={{ key: datedRate.rate.id, scope: 'rate', scopeId: datedRate.rate.id, name: datedRate.rate.name }} versions={datedRate.versions} initialTerms={{ ratePolicyType: datedRate.rate.ratePolicyType, baseAmount: datedRate.rate.baseAmount, scheduleCode: datedRate.rate.scheduleCode, scheduleWeekdays: datedRate.rate.scheduleWeekdays, scheduleCycleStartDate: datedRate.rate.scheduleCycleStartDate, notes: datedRate.rate.notes ?? '' }} onClose={() => setDatedRate(null)} onSaved={() => { setDatedRate(null); setDatedRateSaved(true); }} /> : null}
 
@@ -456,102 +462,69 @@ export function ObjectStaffingPanel({
         </div>
       ) : null}
 
-      {canManageAssignments ? (
-        <label className={styles.searchField}>
-          <span className={sharedStyles.fieldLabel}>Поиск сотрудника</span>
-          <input
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Введите ФИО сотрудника"
-          />
-        </label>
+      {assigned.length ? <label className={`${styles.searchField} ${styles.rosterSearch}`}>
+        <span className={sharedStyles.fieldLabel}>Найти в составе</span>
+        <input type="search" value={rosterSearch} onChange={event => { setRosterSearch(event.target.value); setRosterLimit(rosterPageSize); }} placeholder="Имя или должность" />
+      </label> : null}
+
+      <div className={`${styles.sectionHeading} ${styles.rosterCount}`} role="status">На объекте <span>{rosterQuery ? `${matchingEmployees.length} из ${assigned.length}` : assigned.length}</span></div>
+
+      {visibleEmployees.length === 0 ? (
+        <p className="ui-text-muted">{assigned.length ? 'В составе нет сотрудников по этому запросу.' : 'Сотрудники пока не добавлены.'}</p>
+      ) : <div>
+        <div className={`${styles.rosterLine} ${styles.rosterHeading}`} aria-hidden="true">
+          <span>Сотрудник</span><span>Должность</span><span>График</span>
+        </div>
+        <ul className={styles.roster} aria-label="Состав объекта">
+          {visibleEmployees.map(employee => {
+            const code = employee.workScheduleCode;
+            const schedule = (code === 'custom' && employee.workScheduleCustom)
+              || EMPLOYEE_SCHEDULE_OPTIONS.find(option => option.value === code)?.label
+              || code?.replace('_', '/') || 'График не указан';
+            const availability = getAvailabilityLabel(employee.availability);
+            return <li key={employee.id} className={`${styles.rosterRow} ${styles.rosterLine}`}>
+              <strong className={styles.rosterName}>
+                {employee.fullName}
+                {employee.availability.isUnavailable ? <span className={styles.availabilityBadge} title={availability ?? undefined}>Недоступен</span> : null}
+              </strong>
+              <span className={styles.rosterRole}>{employee.position ?? 'Должность не указана'}</span>
+              <span className={styles.rosterSchedule}>{schedule}{employee.workTimeText ? ` · ${employee.workTimeText}` : ''}</span>
+              <RosterPayment employee={employee} onEdit={canManageRatePolicy && onUpdateRatePolicy ? () => beginEmployeeRateEdit(employee) : undefined} />
+              {employee.availability.isUnavailable && availability ? <div className={styles.availabilityText}>{availability}</div> : null}
+              {employee.activeSubstitutions.length ? <div className={styles.rosterSubstitutions}>
+                {employee.activeSubstitutions.map(item => <span key={item.id} className="ui-text-muted">
+                  {item.role === 'primary' ? 'Замещается' : 'Замещает'}: {item.counterpartEmployeeName}
+                </span>)}
+              </div> : null}
+              {canManageAssignments ? <div className={styles.rosterActions}><Button size="sm" onClick={() => void onRemove(employee.id)}>Завершить назначение</Button></div> : null}
+            </li>;
+          })}
+        </ul>
+        {matchingEmployees.length > rosterPageSize ? <div className={styles.rosterProgress}>
+          <span className="ui-text-muted" role="status">Показано {visibleEmployees.length} из {matchingEmployees.length}</span>
+          {visibleEmployees.length < matchingEmployees.length ? <Button size="sm" onClick={() => setRosterLimit(count => count + rosterPageSize)}>Показать ещё</Button> : null}
+        </div> : null}
+      </div>}
+
+      {canViewRateOptions ? (
+        <details className="ui-surface ui-surface--compact" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
+          <summary>Варианты оплаты команды</summary>
+          {catalogOpen ? <>
+          <div className={styles.rateCatalogHeader}>
+            <p className="ui-text-muted">Именные ставки и тарифы для подмены.</p>
+            {canManageRatePolicy ? <Button onClick={() => beginRateOptionEdit()}>Добавить вариант</Button> : null}
+          </div>
+          {rateOptionsError ? <div className={`${sharedStyles.error} ${styles.feedbackError}`}>{rateOptionsError}</div> : null}
+          {catalogFeedback ?? <div className={styles.rateCatalog}>
+            {rateOptions.length === 0 ? <div className="ui-text-muted">Варианты оплаты пока не созданы.</div> : rateOptions.map((rate) => <div className={styles.rateOption} key={rate.id}>
+              <div><strong>{rate.name}</strong><span>{rate.category === 'substitution' ? 'Подмена' : 'Стандартный вариант'} · {rate.ratePolicyType === 'monthly_fixed' ? 'Оклад' : 'За выход'} · справочно: {rate.baseAmount.toLocaleString('ru-RU')} ₽ · {rate.isActive ? 'Активен' : 'Отключен'}</span>{rate.scheduleWeekdays.length ? <small>{rate.scheduleWeekdays.join(', ')}</small> : rate.scheduleCode ? <small>График {rate.scheduleCode}</small> : null}</div>
+              {canManageRatePolicy ? <div className={styles.rateOptionActions}><Button disabled={isSavingRateOption} onClick={() => { void changeRateFromDate(rate); }}>Изменить с даты</Button><Button onClick={() => void toggleRateOption(rate)}>{rate.isActive ? 'Отключить' : 'Включить'}</Button></div> : null}
+            </div>)}
+          </div>}
+          </> : null}
+        </details>
       ) : null}
-
-      <div className={styles.sectionHeading}>На объекте <span>{assigned.length}</span></div>
-
-      {assigned.length === 0 ? (
-        <div className="ui-text-muted" style={{ marginBottom: 16 }}>
-          Сотрудники пока не добавлены.
-        </div>
-      ) : (
-        <div className="record-list" style={{ marginBottom: 16 }}>
-          {assigned.map((employee) => (
-            <div
-              key={employee.id}
-              className={`${styles.employeeCard} ${
-                employee.availability.isUnavailable
-                  ? styles.employeeCardUnavailable
-                  : ''
-              }`}
-              title={getAvailabilityLabel(employee.availability) ?? undefined}
-            >
-              <div className={styles.employeeInfo}>
-                <div className={styles.employeeNameRow}>
-                  <span>{employee.fullName}</span>
-                  {employee.availability.isUnavailable ? (
-                    <span className={styles.availabilityBadge}>Недоступен</span>
-                  ) : null}
-                  {employee.activeSubstitutions
-                    .filter((item) => item.role === 'primary')
-                    .map((item) => (
-                      <span key={item.id} className="ui-text-muted">
-                        Замещается: {item.counterpartEmployeeName}
-                      </span>
-                    ))}
-                  {employee.activeSubstitutions
-                    .filter((item) => item.role === 'replacement')
-                    .map((item) => (
-                      <span key={item.id} className="ui-text-muted">
-                        Замещает: {item.counterpartEmployeeName}
-                      </span>
-                    ))}
-                </div>
-                <div className={styles.ratePolicyLine}>
-                  <span>
-                    {employee.ratePolicy?.label ?? 'Условия оплаты объекта'}
-                  </span>
-                  {canManageRatePolicy && onUpdateRatePolicy ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditingRateEmployee(employee)}
-                    >
-                      Настроить расчет
-                    </Button>
-                  ) : null}
-                </div>
-                <div className="ui-text-muted">
-                  {employee.position ?? 'Должность не указана'} · базовая ставка
-                  сотрудника:{' '}
-                  {employee.baseDailyRate === null
-                    ? 'не указана'
-                    : `${employee.baseDailyRate.toLocaleString('ru-RU')} ₽/день`}
-                </div>
-                <div className="ui-text-muted">
-                  График:{' '}
-                  {employee.workScheduleCode === 'custom'
-                    ? employee.workScheduleCustom
-                    : employee.workScheduleCode?.replace('_', '/') ?? 'не указан'}
-                  {employee.workTimeText ? ` · ${employee.workTimeText}` : ''}
-                </div>
-                {employee.availability.isUnavailable ? (
-                  <div className={styles.availabilityText}>
-                    {getAvailabilityLabel(employee.availability)}
-                  </div>
-                ) : null}
-              </div>
-
-              {canManageAssignments ? (
-                <Button onClick={() => void onRemove(employee.id)}>
-                  Завершить назначение
-                </Button>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {editingRateEmployee ? (
+      {canManageRatePolicy && editingRateEmployee ? (
         <div
           className={styles.modalBackdrop}
           role="presentation"
@@ -580,6 +553,7 @@ export function ObjectStaffingPanel({
 
             <div className={styles.ratePolicyGrid}>
               <div className={styles.fullWidth}>
+                {catalogFeedback}
                 <RateSelect
                   label="Сохранённый вариант оплаты"
                   value={rateForm.rateOptionId || 'custom'}
@@ -588,7 +562,7 @@ export function ObjectStaffingPanel({
                     ...rateOptions.filter((rate) => rate.isActive || rate.id === rateForm.rateOptionId).map((rate) => ({ value: rate.id, label: `${rate.name}${rate.isActive ? '' : ' · отключен'} · ${rate.category === 'substitution' ? 'подмена' : 'ставка'}` })),
                   ]}
                   searchable
-                  disabled={isSavingRate}
+                  disabled={isSavingRate || (canViewRateOptions && !currentCatalog?.items)}
                   onChange={(rateOptionId) => {
                     const option = rateOptions.find((rate) => rate.id === rateOptionId);
                     setRateForm((current) => option ? {
@@ -791,6 +765,11 @@ export function ObjectStaffingPanel({
       {canManageAssignments ? (
         <>
           <div className={styles.sectionHeading}>Можно добавить <span>{addableEmployees.length}</span></div>
+
+          <label className={styles.searchField}>
+            <span className={sharedStyles.fieldLabel}>Поиск для добавления</span>
+            <input type="search" value={search} onChange={event => onSearchChange(event.target.value)} placeholder="Введите ФИО сотрудника" />
+          </label>
 
           {searchError ? (
             <div className={`${sharedStyles.error} ${styles.feedbackError}`}>

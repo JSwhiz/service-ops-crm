@@ -27,11 +27,12 @@ interface ObjectDailyReportPanelProps {
   canSubmit: boolean;
   onSave: (payload: { content: string }) => Promise<ObjectDailyReport | SavedWithoutAccess>;
   onSavedWithoutAccess: () => void;
+  onPublished?: (report: ObjectDailyReport) => void;
   onAttachmentsUpdated: () => Promise<ObjectDailyReport | null>;
   onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void;
 }
 
-export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onSave, onSavedWithoutAccess, onAttachmentsUpdated, onEditStateChange }: ObjectDailyReportPanelProps): React.JSX.Element {
+export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onSave, onSavedWithoutAccess, onAttachmentsUpdated, onEditStateChange, onPublished }: ObjectDailyReportPanelProps): React.JSX.Element {
   const surfaceMounted = useRef(true);
   const currentObjectId = useRef(objectId);
   currentObjectId.current = objectId;
@@ -164,6 +165,7 @@ export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onS
       const result = await submitTodayDailyReport(objectId, report.revision);
       if (isSavedWithoutAccess(result) || !fence.current() || currentAccess.current.blocked || result.objectId !== objectId || result.id !== targetId) { acknowledge(fence); return; }
       setReport(result);
+      onPublished?.(result);
     } catch (caughtError) {
       if (!fence.current()) return;
       setError(caughtError instanceof ApiError && [403, 404].includes(caughtError.statusCode)
@@ -173,6 +175,8 @@ export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onS
   };
   const submitted = !!report && report.publicationState !== 'draft';
   const needsSubmission = !!report && report.publicationState !== 'submitted';
+  const needsSave = !report || hasDraftChanges || pendingFiles.length > 0;
+  const readyToPublish = needsSubmission && !needsSave;
 
   return (
     <Surface padding="md" className={`${styles.workPanel}`}>
@@ -215,17 +219,17 @@ export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onS
         {error ? <div className={styles.error}>{error}</div> : null}
 
         {!report || hasDraftChanges || needsSubmission || pendingFiles.length > 0 ? <div className={styles.formActions}>
-          <Button variant="primary"
+          {needsSave ? <Button variant="primary"
             type="submit"
             disabled={acknowledged || blocked || (!canSave && !(pendingFiles.length > 0 && report?.capabilities.editAttachments && !hasDraftChanges)) || isSubmitting || attachmentEditState.busy || attachmentEditState.dirty || attachmentNeedsReview || (!!attachmentRetry && pendingFiles.length === 0) || (!content.trim() && !report && pendingFiles.length === 0)}
           >
             {isSubmitting ? 'Сохраняем…' : 'Сохранить черновик'}
-          </Button>
-          {needsSubmission ? <Button type="button" disabled={acknowledged || blocked || !canSubmit || isSubmitting || hasDraftChanges || attachmentEditState.busy || attachmentEditState.dirty} onClick={() => void submitFinal()}>
+          </Button> : null}
+          {needsSubmission ? <Button type="button" variant={readyToPublish ? 'primary' : undefined} disabled={acknowledged || blocked || !canSubmit || isSubmitting || !readyToPublish || attachmentEditState.busy || attachmentEditState.dirty} onClick={() => void submitFinal()}>
             {submitted ? 'Отправить обновление отчёта' : 'Окончательно отправить отчёт'}
           </Button> : null}
         </div> : null}
-        {hasDraftChanges && report ? <div className="ui-text-muted">Сохраните текст перед окончательной отправкой.</div> : null}
+        {canSubmit && (!submitted || needsSubmission) ? <p className="ui-text-muted">{readyToPublish ? 'Отправка опубликует эту версию в чате «Объекты».' : 'Сохраните черновик в CRM, затем отправьте отчёт в чат «Объекты».'}</p> : null}
       </form>
     </Surface>
   );

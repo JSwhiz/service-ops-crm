@@ -15,7 +15,7 @@
   overflow-x: hidden;
 }
 
-.app-content:has(.object-create-page) {
+.app-content:has(.object-create-page, .object-detail-page) {
   overflow-x: clip;
 }
 

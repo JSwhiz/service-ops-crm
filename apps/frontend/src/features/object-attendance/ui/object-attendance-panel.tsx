@@ -176,27 +176,30 @@ export function ObjectAttendancePanel({
     }
   };
 
+  if (scheduledAttendanceHref) return (
+    <details className={styles.savedAttendance}>
+      <summary>Сохранённые отметки присутствия</summary>
+      <Surface padding="md">
+        {initialEmployeeIds.length === 0 ? <p className="ui-text-muted">Подтверждённых отметок пока нет.</p> : (
+          <ul>{initialEmployeeIds.map(id => <li key={id}>{employeeById.get(id)?.fullName ?? 'Сотрудник из сохранённой отметки'}</li>)}</ul>
+        )}
+        <p className="ui-text-muted">Выходы подтверждаются в разделе «Смены сегодня».</p>
+        <a href={scheduledAttendanceHref}>К сменам</a>
+        {objectId && onSubstitutionSaved ? <ObjectSubstitutionPanel objectId={objectId} employees={safeEmployees} operationDate={operationDate} onSaved={onSubstitutionSaved} /> : null}
+      </Surface>
+    </details>
+  );
+
   return (
     <Surface padding="md">
       <div className={`ui-section-header ${styles.header}`}>
         <div className={styles.headerCopy}>
-          <div className="ui-section-title">Кто был сегодня на объекте</div>
+          <div className="ui-section-title">Отметить присутствие</div>
           <div className="ui-section-subtitle">{new Date(`${operationDate}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' })}</div>
         </div>
       </div>
 
       {readOnlyReason ? <Alert tone="info">{readOnlyReason}</Alert> : null}
-      {scheduledAttendanceHref ? <Alert tone="info" action={<a href={scheduledAttendanceHref} onClick={(event) => {
-        if (scheduledAttendanceHref !== '#object-today-shifts') return;
-        const target = document.getElementById('object-today-shifts');
-        if (!target) return;
-        event.preventDefault();
-        target.scrollIntoView({ block: 'start' });
-        target.focus({ preventScroll: true });
-      }}>К сменам</a>}>
-        Галочки показывают сохранённые отметки. Чтобы отметить выход или подмену, откройте «Смены сегодня».
-      </Alert> : null}
-
       {objectId && onSubstitutionSaved ? <ObjectSubstitutionPanel key={objectId} objectId={objectId} employees={safeEmployees} operationDate={operationDate} onSaved={onSubstitutionSaved} /> : null}
       {safeEmployees.length === 0 ? (
         <div className="ui-text-muted">Для объекта пока не задан состав сотрудников.</div>
@@ -281,7 +284,7 @@ export function ObjectAttendancePanel({
 
           {!scheduledAttendanceHref ? <div className={styles.submit}>
             <Button variant="primary" type="submit" disabled={isSubmitting || readOnly || compensationResult?.status === 'pending'}>
-              {isSubmitting ? 'Сохраняем...' : 'Сохранить'}
+              {isSubmitting ? 'Сохраняем...' : 'Сохранить присутствие'}
             </Button>
           </div> : null}
         </form>

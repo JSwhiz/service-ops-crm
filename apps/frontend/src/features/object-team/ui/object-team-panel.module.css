@@ -9,6 +9,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  min-height: var(--ui-control-md);
   gap: var(--ui-space-3);
 }
 

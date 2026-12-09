@@ -10,7 +10,7 @@
 }
 
 .selectedReport {
-  border-left: 3px solid var(--ui-accent);
+  border-color: var(--ui-accent);
 }
 
 @media (max-width: 760px) {

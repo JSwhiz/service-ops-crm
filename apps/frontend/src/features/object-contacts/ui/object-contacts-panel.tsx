@@ -277,6 +277,7 @@ export function ObjectContactsPanel({
                   <Button
                     size="sm"
                     disabled={pending || acknowledged || readStale}
+                    aria-label={`Изменить контакт ${contact.name}`}
                     onClick={() => begin(contact)}
                   >
                     Изменить
@@ -285,6 +286,7 @@ export function ObjectContactsPanel({
                     size="sm"
                     variant="ghost"
                     disabled={pending || acknowledged || readStale}
+                    aria-label={`Удалить контакт ${contact.name}`}
                     onClick={() => {
                       void remove(contact);
                     }}
@@ -294,7 +296,11 @@ export function ObjectContactsPanel({
                 </div>
               ) : null}
             </div>
-            {contact.phones.map((phone) => (
+            {contact.phones[0] ? <p><a href={`tel:${contact.phones[0].replace(/[^+\d]/g, "")}`}><strong>{contact.phones[0]}</strong></a></p> : null}
+            {contact.phones.length > 1 || contact.emails.length || contact.links.length || contact.notes ? (
+              <details>
+                <summary>Другие способы связи и заметки</summary>
+            {contact.phones.slice(1).map((phone) => (
               <div key={phone}>
                 <a href={`tel:${phone.replace(/[^+\d]/g, "")}`}>{phone}</a>
               </div>
@@ -317,6 +323,8 @@ export function ObjectContactsPanel({
               </div>
             ))}
             {contact.notes ? <p>{contact.notes}</p> : null}
+              </details>
+            ) : null}
           </Surface>
         ))
       ) : !loading ? (

@@ -55,6 +55,7 @@ export function ObjectInventoryPanel({
   const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [showIssue, setShowIssue] = useState(false);
   const [correctionTarget, setCorrectionTarget] = useState<{ id: string; itemId: string; objectId?: string; orderId?: string } | null>(null);
   const blocked = useContext(AccessSnapshotBlockedContext);
   const correctionAllowed = !blocked && !!correctionTarget && movements.some(row =>
@@ -99,10 +100,14 @@ export function ObjectInventoryPanel({
     <Surface padding="md" className={`${styles.workPanel}`}>
       {reasonDialog}
       <div className={styles.panelHeader}>
-        <div className="ui-section-title">Списание расходников</div>
-        <span className={styles.panelMeta}>{movements.length} операций</span>
+        <div><h3 className="ui-section-title">Движения расходников</h3>
+          <span className={styles.panelMeta}>Операций: {movements.length}</span>
+        </div>
+        {canIssueInventoryToObject ? <Button variant={showIssue ? undefined : 'primary'} disabled={isSaving || blocked}
+          aria-expanded={showIssue} onClick={() => setShowIssue(value => !value)}>{showIssue ? 'Свернуть форму' : 'Списать расходники'}</Button> : null}
       </div>
 
+      <div hidden={!showIssue}>
       <AccessSnapshotBoundary blocked={!canIssueInventoryToObject}>
         <form
           style={{ display: 'grid', gap: 12 }}
@@ -270,6 +275,7 @@ export function ObjectInventoryPanel({
           </div>
         </form>
       </AccessSnapshotBoundary>
+      </div>
 
       <div className="record-list local-scroll">
         {movements.length === 0 ? (
