@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { listChatMessages, searchChats } from '@/entities/chat/api/chat-client';
 import type {
   ChatMessage,
@@ -8,10 +8,15 @@ import type {
 } from '@/entities/chat/model/chat.types';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
+import type { AttachmentMessageContext } from '@/shared/ui/media-entry/file-viewer';
 import { ChatIcon } from './chat-icon';
-import { chatListDate, chatTime } from './chat-display';
+import { chatDayKey, chatDayLabel, chatListDate, chatTime } from './chat-display';
 import styles from './chat-ui.module.css';
-import { Button } from '@/shared/ui/foundation';
+import pilot from './chat-telegram-pilot.module.css';
+import { Button, IconButton } from '@/shared/ui/foundation';
+
+type ExplorerTab = 'search' | 'media' | 'files';
+type GetAttachmentContext = (message: ChatMessage, goToSource: () => void, updateReaction: (message: ChatMessage) => void) => AttachmentMessageContext | undefined;
 
 function snippet(text: string, query: string): React.ReactNode {
   const at = text
@@ -104,12 +109,13 @@ function RoomSearch({
   };
   return (
     <div className={styles.explorerBody}>
-      <div className={styles.searchField}>
+      <div className={styles.searchField} data-chat-part="search-field">
         <ChatIcon name="search" />
         <input
           autoFocus
+          type="search"
           aria-label="Поиск сообщений в этом чате"
-          placeholder="Найти сообщение"
+          placeholder="Текст сообщения"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
         />
@@ -122,11 +128,8 @@ function RoomSearch({
           </Button>
         ) : null}
       </div>
-      <div className={styles.resultList} aria-busy={busy}>
-        {!busy && result.messages.length > 0 ? <p className={styles.hint}>Найдено: {result.messages.length}{result.nextCursor ? '+' : ''}. Выберите сообщение, чтобы перейти к нему.</p> : null}
-        {query.trim().length < 2 ? (
-          <p className={styles.hint}>Введите хотя бы два символа.</p>
-        ) : null}
+      <div className={styles.resultList} data-chat-part="panel-results" aria-busy={busy}>
+        {query.trim().length === 1 ? <p className={styles.hint}>Введите ещё один символ.</p> : null}
         {result.messages.map((message) => (
           <button
             type="button"
@@ -180,10 +183,12 @@ function RoomAttachments({
   roomId,
   onMessage,
   media,
+  getMessageContext,
 }: {
   roomId: string;
   onMessage: (id: string) => void;
   media: boolean;
+  getMessageContext?: GetAttachmentContext;
 }): React.JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [before, setBefore] = useState<string>();
@@ -191,6 +196,10 @@ function RoomAttachments({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [mediaQuery, setMediaQuery] = useState('');
+  const filterQuery = media ? mediaQuery : query;
+  const searchTerm = filterQuery.trim().toLocaleLowerCase('ru');
+  const scopeHintId = useId();
   const version = useRef(0);
   useEffect(() => {
     const current = ++version.current;
@@ -243,47 +252,76 @@ function RoomAttachments({
                 media === isMedia &&
                 file.originalName
                   .toLocaleLowerCase('ru')
-                  .includes(query.toLocaleLowerCase('ru'))
+                  .includes(searchTerm)
               );
             })
             .map((file) => ({ file, message })),
     )
     .reverse();
+
+  const grouped = new Map<string, { label: string; items: typeof entries }>();
+  if (media) {
+    for (const entry of entries) {
+      const day = chatDayKey(entry.message.createdAt);
+      const group = grouped.get(day);
+      if (group) group.items.push(entry);
+      else grouped.set(day, { label: chatDayLabel(entry.message.createdAt), items: [entry] });
+    }
+  }
+  const galleryEntries = new Map(entries.map(entry => [entry.file.id, entry]));
+  const galleryFiles = [...galleryEntries.values()].map(({ file }) => file);
+  const renderEntry = ({ file, message }: (typeof entries)[number]): React.JSX.Element => (
+    <div className={styles.attachmentEntry} key={`${message.id}:${file.id}`}>
+      <AttachmentPreviewList
+        files={[file]}
+        chat
+        galleryFiles={galleryFiles}
+        getMessageContext={getMessageContext ? (activeFile) => {
+          const source = activeFile.id === file.id ? message : galleryEntries.get(activeFile.id)?.message;
+          return source ? getMessageContext(source, () => onMessage(source.id), (updated) => {
+            setMessages(current => current.map(message => message.id === updated.id ? updated : message));
+          }) : undefined;
+        } : undefined}
+        compactMetadata
+        iconDownload
+        getFileActions={media ? () => [{ key: 'jump', label: 'К сообщению', icon: <ChatIcon name="jump" />, onSelect: () => onMessage(message.id) }] : undefined}
+        renderFileAction={!media ? () => (
+          <IconButton aria-label={`К сообщению: ${file.originalName}`} title="К сообщению" onClick={() => onMessage(message.id)}>
+            <ChatIcon name="jump" />
+          </IconButton>
+        ) : undefined}
+      />
+    </div>
+  );
   return (
     <div className={styles.explorerBody}>
-      <div className={styles.searchField}>
+      <div className={styles.searchField} data-chat-part="search-field">
         <ChatIcon name="search" />
         <input
+          type="search"
           aria-label="Найти вложение по имени"
-          placeholder="Поиск по имени файла"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          aria-describedby={hasMore ? scopeHintId : undefined}
+          placeholder={media ? 'Название фото или видео' : 'Название файла'}
+          value={filterQuery}
+          onChange={(event) => (media ? setMediaQuery : setQuery)(event.target.value)}
         />
+        {filterQuery ? <Button aria-label="Очистить поиск по вложениям" onClick={() => (media ? setMediaQuery : setQuery)('')}>
+          <ChatIcon name="close" />
+        </Button> : null}
       </div>
-      <div className={styles.resultList} aria-busy={busy}>
-        {entries.map(({ file, message }) => (
-          <div
-            className={styles.attachmentEntry}
-            key={`${message.id}:${file.id}`}
-          >
-            <AttachmentPreviewList
-              files={[file]}
-              compactMetadata
-              iconDownload
-            />
-            <Button variant="ghost"
-              onClick={() => onMessage(message.id)}
-            >
-              К сообщению ·{' '}
-              {chatListDate(message.createdAt)}
-            </Button>
-          </div>
-        ))}
+      {hasMore ? <p id={scopeHintId} className={styles.hint} hidden={!searchTerm}>После загрузки предыдущих сообщений поиск охватит больше вложений.</p> : null}
+      <div className={styles.resultList} data-chat-part="panel-results" aria-busy={busy}>
+        {media ? Array.from(grouped, ([day, { label, items }]) => (
+          <section key={day} className={pilot.mediaGroup}>
+            <h3>{label}</h3>
+            <div className={pilot.mediaGrid}>{items.map(renderEntry)}</div>
+          </section>
+        )) : entries.map(renderEntry)}
         {!busy && entries.length === 0 ? (
           <p className={styles.hint}>
-            {hasMore
-              ? 'В просмотренной части истории вложений нет.'
-              : query.trim() ? 'Нет вложений с таким именем.' : media ? 'В этом чате пока нет фото и видео.' : 'В этом чате пока нет файлов.'}
+            {searchTerm
+              ? hasMore ? 'В загруженных вложениях совпадений нет.' : 'Нет вложений с таким именем.'
+              : hasMore ? 'В загруженных сообщениях вложений нет.' : media ? 'В этом чате пока нет фото и видео.' : 'В этом чате пока нет файлов.'}
           </p>
         ) : null}
         {busy ? (
@@ -301,7 +339,7 @@ function RoomAttachments({
             disabled={busy}
             onClick={() => void loadMore()}
           >
-            {error ? 'Повторить' : 'Загрузить предыдущие сообщения'}
+            {error ? 'Повторить' : searchTerm ? 'Искать в более ранних сообщениях' : 'Загрузить предыдущие сообщения'}
           </Button>
         ) : null}
       </div>
@@ -309,90 +347,19 @@ function RoomAttachments({
   );
 }
 
-export function ChatExplorer({
-  roomId,
-  roomTitle,
-  canSearch = false,
-  initialTab,
-  onClose,
-  onMessage,
-}: {
+export function ChatPanelExplorer({ roomId, canSearch, tab, onMessage, getMessageContext }: {
   roomId: string;
-  roomTitle: string;
-  canSearch?: boolean;
-  initialTab: 'search' | 'media' | 'files';
-  onClose: () => void;
+  canSearch: boolean;
+  tab: ExplorerTab;
   onMessage: (id: string) => void;
+  getMessageContext?: GetAttachmentContext;
 }): React.JSX.Element {
-  const [tab, setTab] = useState(initialTab);
-  const [searchQuery, setSearchQuery] = useState('');
-  const panelRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
-  return (
-    <aside
-      ref={panelRef}
-      className={styles.explorerPanel}
-      data-chat-part="explorer"
-      aria-label={`Поиск и вложения: ${roomTitle}`}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-          document
-            .querySelector<HTMLButtonElement>(
-              '[aria-label="Поиск в этом чате"]',
-            )
-            ?.focus();
-        }
-      }}
-    >
-      <header className={styles.explorerHeader}>
-        <strong>{roomTitle}</strong>
-        <Button
-          aria-label="Закрыть поиск и вложения"
-          onClick={onClose}
-        >
-          <ChatIcon name="close" />
-        </Button>
-      </header>
-      <div className={styles.tabs} role="group" aria-label="Просмотр чата">
-        {(
-          [
-            ['search', 'Поиск'],
-            ['media', 'Медиа'],
-            ['files', 'Файлы'],
-          ] as const
-        ).map(([value, label]) => (
-          <Button
-            key={value}
-            disabled={value === 'search' && canSearch !== true}
-            aria-pressed={tab === value}
-            onClick={() => {
-              if (value === 'search' && canSearch !== true) return;
-              setTab(value);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      {tab === 'search' ? (
-        canSearch === true ? <RoomSearch
-          roomId={roomId}
-          canSearch={canSearch}
-          query={searchQuery}
-          onQueryChange={setSearchQuery}
-          onMessage={onMessage}
-        /> : <p className={styles.hint}>Поиск в этом чате недоступен.</p>
-      ) : (
-        <RoomAttachments
-          roomId={roomId}
-          onMessage={onMessage}
-          media={tab === 'media'}
-        />
-      )}
-    </aside>
+  const [query, setQuery] = useState('');
+  return tab === 'search' ? (
+    canSearch ? (
+      <RoomSearch roomId={roomId} canSearch={canSearch} query={query} onQueryChange={setQuery} onMessage={onMessage} />
+    ) : <p className={styles.hint}>Поиск в этом чате недоступен.</p>
+  ) : (
+    <RoomAttachments roomId={roomId} media={tab === 'media'} onMessage={onMessage} getMessageContext={getMessageContext} />
   );
 }

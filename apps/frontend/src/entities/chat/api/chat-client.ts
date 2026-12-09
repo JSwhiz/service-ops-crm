@@ -107,6 +107,16 @@ export async function hideChatRoom(roomId: string): Promise<{ success: true }> {
   });
 }
 
+export function updateChatPreferences(roomId: string, preferences: { pinned?: boolean; muted?: boolean }) {
+  return committedWrite<ChatRoom>(`/chats/rooms/${roomId}/preferences`, {
+    method: 'PATCH', body: JSON.stringify(preferences),
+  });
+}
+
+export function clearChatHistory(roomId: string, remove: boolean) {
+  return committedWrite<{ success: true }>(`/chats/rooms/${roomId}/${remove ? 'personal' : 'personal-history'}`, { method: 'DELETE' });
+}
+
 export async function removeChatParticipant(roomId: string, userId: string): Promise<ChatMembershipMutationResponse> {
   return committedWrite<ChatRoom>(`/chats/rooms/${roomId}/participants/${userId}`, { method: 'DELETE' });
 }
@@ -229,6 +239,7 @@ export async function sendChatMessage(params: {
   roomId: string;
   text?: string;
   files?: File[];
+  stagedUploadIds?: string[];
   replyToMessageId?: string;
 }): Promise<ChatMessage> {
   const formData = new FormData();
@@ -239,6 +250,10 @@ export async function sendChatMessage(params: {
 
   for (const file of params.files ?? []) {
     formData.append('files', file);
+  }
+
+  if (params.stagedUploadIds?.length) {
+    formData.set('stagedUploadIds', params.stagedUploadIds.join(','));
   }
 
   if (params.replyToMessageId) {

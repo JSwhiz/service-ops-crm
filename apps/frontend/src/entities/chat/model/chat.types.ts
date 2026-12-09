@@ -14,10 +14,15 @@ export interface ChatRoom {
   lastReadAt: string | null;
   unreadCount: number;
   participantCount: number;
+  pinnedAt?: string | null;
+  muted?: boolean;
+  historyClearedAt?: string | null;
+  avatarUpdatedAt?: string | null;
   capabilities: {
     canWrite: boolean;
     canSearch: boolean;
     canReadReceipts: boolean;
+    canClearHistory?: boolean;
     canForwardToRoom: boolean;
     canManage: boolean;
     canManageMembers: boolean;
@@ -32,6 +37,7 @@ export interface ChatUserSummary {
   id: string;
   login: string;
   fullName: string;
+  avatarUpdatedAt?: string | null;
 }
 
 export interface ChatRoomParticipant {

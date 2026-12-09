@@ -1206,7 +1206,7 @@ tbody tr:hover {
 
 .chat-page-stack textarea::placeholder,
 .chat-page-stack input::placeholder {
-  color: var(--ui-text-disabled);
+  color: var(--ui-text-secondary);
 }
 
 .chat-room-menu__trigger {

@@ -12,12 +12,14 @@ import { useSearchParams } from 'next/navigation';
 import {
   addChatParticipants,
   buildChatRealtimeUrl,
+  clearChatHistory,
   closeChatRoom,
   createDirectChat,
   createGroupChat,
   deleteChatMessage,
   editChatMessage,
   forwardChatMessage,
+  getChatMessage,
   getChatMessageWithRetry,
   hideChatRoom,
   leaveChatRoom,
@@ -34,6 +36,7 @@ import {
   sendChatMessage,
   toggleChatMessageHeart,
   unhideChatRoom,
+  updateChatPreferences,
 } from '@/entities/chat/api/chat-client';
 import type {
   ChatMessage,
@@ -52,28 +55,45 @@ import {
   getUserDisplayName,
   getUserSecondaryLabel,
 } from '@/shared/lib/display-name';
-import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
+import { AttachmentPreviewList, isAttachmentImage } from '@/shared/ui/media-entry/attachment-preview-list';
+import type { AttachmentMessageContext } from '@/shared/ui/media-entry/file-viewer';
+import { AttachmentThumbnail } from '@/shared/ui/media-entry/attachment-thumbnail';
+import type { FilePreviewItem } from '@/entities/file/model/file.types';
 import { AttachmentTrigger } from '@/shared/ui/media-entry/attachment-trigger';
 import { getChatSystemTarget } from '@/shared/lib/safe-local-target';
 import { PendingMediaList } from '@/shared/ui/media-entry/pending-media-list';
 import { ChatIcon } from './chat-icon';
-import { ChatExplorer } from './chat-explorer';
-import { ChatInfoFrame } from './chat-info-frame';
+import { ChatPanelExplorer } from './chat-explorer';
+import { ChatInfoPanel, type ChatInfoTab } from './chat-info-frame';
 import { chatDayKey, chatDayLabel, chatTime, chatListDate, chatExcerpt, chatSystemText } from './chat-display';
+import { classifyReactionTap, movedBeyondReactionTap, type ReactionTouch } from './chat-reaction-gesture';
 import { ChatMembershipManagement } from './chat-membership-management';
 import { Dialog, useConfirm, useReasonPrompt } from '@/shared/ui/overlays';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
-import { ChatMessageMenu } from './chat-message-menu';
+import { ChatContextMenu } from './chat-message-menu';
+import { ChatWallpaperDialog, useChatWallpaper } from './chat-wallpaper';
+import { ChatMentionOptions, renderChatMentions, useChatMentions } from './chat-mentions';
+import { AvatarPhotoDialog } from '@/shared/ui/user-avatar/avatar-photo-dialog';
+import { avatarPhotoUrl } from '@/shared/ui/user-avatar/avatar-photo';
+import { discardChatAttachment, uploadChatAttachment } from '@/entities/chat/api/chat-upload';
+import { useChatDraft } from './use-chat-draft';
 import styles from './chat-ui.module.css';
 import pilotStyles from './chat-telegram-pilot.module.css';
 import { Alert, Button, ButtonLink, IconButton, Surface } from '@/shared/ui/foundation';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
+import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
 
 type RealtimePayload = {
   type?: string;
   roomId?: string;
   payload?: unknown;
 };
+
+type ContextPoint = { x: number; y: number };
+
+function roomAvatarUrl(room: ChatRoom): string | undefined {
+  return avatarPhotoUrl(`/chats/rooms/${room.id}/avatar`, room.avatarUpdatedAt);
+}
 
 function getRealtimeMessageId(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object' || !('messageId' in payload)) {
@@ -83,6 +103,28 @@ function getRealtimeMessageId(payload: unknown): string | null {
   const messageId = (payload as { messageId?: unknown }).messageId;
 
   return typeof messageId === 'string' && messageId ? messageId : null;
+}
+
+function chatAttachmentReplyLabel(attachments: readonly FilePreviewItem[] = []): string {
+  const [first] = attachments;
+  if (!first) return 'Исходное сообщение';
+  if (attachments.every(isAttachmentImage)) {
+    return attachments.length === 1 ? 'Фото' : `Фото · ${attachments.length}`;
+  }
+  return attachments.length === 1 ? first.originalName : `Вложения · ${attachments.length}`;
+}
+
+function continuesChatSeries(previous: ChatMessage | undefined, next: ChatMessage | undefined, unreadId: string | null): boolean {
+  if (!previous || !next || !previous.author || previous.author.id !== next.author?.id ||
+    previous.isDeleted || next.isDeleted || previous.messageType !== 'user' ||
+    next.messageType !== 'user' || next.id === unreadId) return false;
+  return chatDayKey(previous.createdAt) === chatDayKey(next.createdAt) &&
+    Date.parse(next.createdAt) - Date.parse(previous.createdAt) <= 5 * 60_000;
+}
+
+function canOpenMessageMenu(message: ChatMessage): boolean {
+  const { canReply, canForward, canEdit, canDelete, canReact } = message.capabilities;
+  return !message.isDeleted && Boolean(message.text || canReply || canForward || canEdit || canDelete || canReact);
 }
 
 type InitialScrollTarget = {
@@ -96,28 +138,10 @@ type LoadMessagesOptions = {
   roomSnapshot?: ChatRoom | null;
 };
 
-type LoadedMessagesResult = {
-  messages: ChatMessage[];
-  isLatestWindow: boolean;
-};
-
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim()
     ? error.message
     : fallback;
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return 'нет активности';
-  }
-
-  return new Date(value).toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function getRoomTypeLabel(room: ChatRoom): string {
@@ -352,11 +376,23 @@ function ParticipantPicker({
 
 export default function ChatsPage(): React.JSX.Element {
   const searchParams = useSearchParams();
-  const isTelegramPilot = process.env.NODE_ENV === 'development' && searchParams.get('appearance') === 'telegram';
   const requestedRoomId = searchParams.get('roomId');
   const requestedRoomCode = searchParams.get('room');
   const handledRoomLink = useRef<string | null>(null);
+  const setRoomLocation = useCallback((roomId: string | null): void => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('roomId') === roomId && !url.searchParams.has('room')) return;
+    handledRoomLink.current = roomId ? `id:${roomId}` : null;
+    url.searchParams.delete('room');
+    if (roomId) url.searchParams.set('roomId', roomId);
+    else url.searchParams.delete('roomId');
+    window.history.replaceState(null, '', url);
+  }, []);
   const { user } = useAuth();
+  const { settings: wallpapers, changeWallpaper } = useChatWallpaper(user?.id);
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const [wallpaperRoomId, setWallpaperRoomId] = useState<string>();
+  const [roomAvatarId, setRoomAvatarId] = useState<string | null>(null);
   const accessRevision = useAccessRevision();
   const memberRenderSession = getAccessSessionGeneration();
   const memberRenderGeneration = getAccessGeneration();
@@ -378,7 +414,7 @@ export default function ChatsPage(): React.JSX.Element {
       current.rooms.some((room) => room.id === roomId && room.capabilities[permission]);
   };
   const searchableRoomIds = roomsRevision === accessRevision
-    ? rooms.filter((room) => room.capabilities.canSearch).map((room) => room.id).sort() : [];
+    ? rooms.filter((room) => room.capabilities.canSearch).map((room) => `${room.id}:${room.historyClearedAt ?? ''}`).sort() : [];
   const searchScope = JSON.stringify([accessRevision, searchableRoomIds]);
   const canSearchChats = searchableRoomIds.length > 0;
   const canManageRoomMembers = roomsRevision === accessRevision && rooms.some((room) => room.capabilities.canManageMembers);
@@ -389,9 +425,14 @@ export default function ChatsPage(): React.JSX.Element {
   };
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [focusedMessage, setFocusedMessage] = useState<{ roomId: string; messageId: string } | null>(null);
   const [openMessageActionsId, setOpenMessageActionsId] = useState<
     string | null
   >(null);
+  const messageMenuPoint = useRef<ContextPoint>();
+  const [roomContext, setRoomContext] = useState<{ roomId: string; point?: ContextPoint } | null>(null);
+  const [roomActionPending, setRoomActionPending] = useState(false);
+  const roomLongPressed = useRef<string | null>(null);
   const [openReactionUsersId, setOpenReactionUsersId] = useState<string | null>(
     null,
   );
@@ -414,14 +455,15 @@ export default function ChatsPage(): React.JSX.Element {
   const [addParticipantIds, setAddParticipantIds] = useState<string[]>([]);
   const roomDraftContextRef = useRef<{ id: string; title: string } | null>(null);
   const [memberActionPending, setMemberActionPending] = useState(false);
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const { draft, setText, setFiles, setReplyingTo, clearSentDraft } = useChatDraft(user ? `${user.id}:${memberRenderSession}` : null, activeRoomId);
+  const { text, files } = draft;
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
-  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [forwardingMessage, setForwardingMessage] =
-    useState<ChatMessage | null>(null);
+    useState<(ChatMessage & { fromMedia?: boolean }) | null>(null);
   const [forwardTargetRoomId, setForwardTargetRoomId] = useState('');
+  const [isForwarding, setIsForwarding] = useState(false);
+  const forwardInFlight = useRef(false);
   const [isLoadingRooms, setIsLoadingRooms] = useState(true);
   const [isLoadingArchivedRooms, setIsLoadingArchivedRooms] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -429,11 +471,29 @@ export default function ChatsPage(): React.JSX.Element {
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [hasNewerMessages, setHasNewerMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const sendInFlight = useRef(false);
+  const uploadBatch = useRef<{
+    roomId: string;
+    entries: { file: File; id: string; abort: AbortController; discarded: boolean }[];
+    abandoned: boolean;
+    publishing: boolean;
+  } | null>(null);
+  const [attachmentProgress, setAttachmentProgress] = useState<Map<File, number | null>>(new Map());
+  const [publishingAttachments, setPublishingAttachments] = useState(false);
+
+  useEffect(() => () => {
+    const batch = uploadBatch.current;
+    if (!batch || batch.roomId !== activeRoomId || batch.publishing) return;
+    batch.abandoned = true;
+    for (const entry of batch.entries) entry.abort.abort();
+  }, [activeRoomId, accessRevision, memberRenderSession]);
   const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const createPendingRef = useRef(false);
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState(false);
   const [isParticipantsPanelOpen, setIsParticipantsPanelOpen] = useState(false);
+  const [lastInfoTab, setLastInfoTab] = useState<ChatInfoTab>('members');
+  const [isAddParticipantsOpen, setIsAddParticipantsOpen] = useState(false);
   const [isMembershipManagementOpen, setIsMembershipManagementOpen] = useState(false);
   const canManageAllRoomMembers = (user?.roleCodes ?? (user?.roleCode ? [user.roleCode] : [])).some(role => ['founder', 'deputy_founder', 'director', 'corporate_director'].includes(role));
   const [isRoomListOpen, setIsRoomListOpen] = useState(true);
@@ -477,8 +537,9 @@ export default function ChatsPage(): React.JSX.Element {
       )
         return;
       if (event.key.toLowerCase() === 'f') {
-        if (!canUseRoom(activeRoomId, 'canSearch')) return;
+        if (memberActionLock.current || !canUseRoom(activeRoomId, 'canSearch')) return;
         event.preventDefault();
+        setIsParticipantsPanelOpen(false);
         setExplorer('search');
         document
           .querySelector<HTMLInputElement>(
@@ -518,6 +579,9 @@ export default function ChatsPage(): React.JSX.Element {
   );
   const realtimeRefreshPromiseRef = useRef<Promise<void> | null>(null);
   const messageLongPressTimerRef = useRef<number | null>(null);
+  const reactionTouch = useRef<ReactionTouch | null>(null);
+  const lastReactionTap = useRef<ReactionTouch | null>(null);
+  const pendingHearts = useRef(new Set<string>());
 
   // A completed request owns only the room and private form that started it.
   // Replacing a token also fences A→B→A and close/reopen transitions.
@@ -528,6 +592,19 @@ export default function ChatsPage(): React.JSX.Element {
   const captureChatOperation = (): typeof chatOperationRef.current => chatOperationRef.current;
   const isCurrentChatOperation = (operation: ReturnType<typeof captureChatOperation>): boolean =>
     chatOperationRef.current === operation;
+
+  const historyRequestRef = useRef<object | null>(null);
+  const beginHistoryRequest = (roomId: string): (() => boolean) => {
+    const operation = captureChatOperation();
+    const generation = getAccessGeneration();
+    const request = {};
+    historyRequestRef.current = request;
+    isLoadingOlderMessagesRef.current = false;
+    setIsLoadingOlderMessages(false);
+    setIsLoadingMessages(true);
+    return () => operation.roomId === roomId && isCurrentChatOperation(operation) &&
+      historyRequestRef.current === request && isAccessGenerationCurrent(generation);
+  };
 
   const createIntentKey = JSON.stringify([isCreateRoomOpen, newRoomMode, directTargetUserId, newRoomTitle, newRoomParticipantIds]);
   const createIntentRef = useRef({ key: createIntentKey });
@@ -563,8 +640,9 @@ export default function ChatsPage(): React.JSX.Element {
 
   useEffect(() => {
     const closeMenus = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         setOpenMessageActionsId(null);
+        setRoomContext(null);
         setOpenReactionUsersId(null);
         setIsRoomMenuOpen(false);
       }
@@ -574,10 +652,11 @@ export default function ChatsPage(): React.JSX.Element {
       if (
         target instanceof Element &&
         !target.closest(
-          '.chat-message-menu, .chat-message__more, .chat-reaction-chip, .chat-room-menu, .chat-room-menu__trigger',
+          '.chat-message-menu, [data-chat-message-popover], .chat-message__more, .chat-reaction-chip, .chat-room-menu, .chat-room-menu__trigger',
         )
       ) {
         setOpenMessageActionsId(null);
+        setRoomContext(null);
         setOpenReactionUsersId(null);
         setIsRoomMenuOpen(false);
       }
@@ -596,12 +675,45 @@ export default function ChatsPage(): React.JSX.Element {
     () => rooms.find((room) => room.id === activeRoomId) ?? null,
     [rooms, activeRoomId],
   );
+  const mentions = useChatMentions(activeRoom?.capabilities.canWrite && roomsRevision === accessRevision ? activeRoom.id : null,
+    accessRevision, user?.id, text, setText);
+  const contextRoom = roomContext ? rooms.find(room => room.id === roomContext.roomId) : undefined;
+  const wallpaperRoom = wallpaperRoomId ? rooms.find(room => room.id === wallpaperRoomId) : undefined;
+  const openWallpaper = (roomId?: string): void => {
+    setRoomContext(null);
+    setWallpaperRoomId(roomId);
+    setWallpaperOpen(true);
+  };
+  const clearedAt = activeRoom?.historyClearedAt ?? null;
+  const replyingTo = draft.replyingTo && (!clearedAt || draft.replyingTo.createdAt > clearedAt) ? draft.replyingTo : null;
+  const historyView = useMemo(() => messages.filter(message =>
+    message.chatRoomId === activeRoomId && (!clearedAt || message.createdAt > clearedAt),
+  ), [activeRoomId, clearedAt, messages]);
+  const visibleMessagesById = useMemo(
+    () => new Map(historyView.map(message => [message.id, message] as const)),
+    [historyView],
+  );
+  const previousHistory = useRef<{ roomId: string | null; clearedAt: string | null }>({ roomId: null, clearedAt: null });
+  useEffect(() => {
+    const previous = previousHistory.current;
+    previousHistory.current = { roomId: activeRoomId, clearedAt };
+    if (!clearedAt || previous.roomId !== activeRoomId || previous.clearedAt === clearedAt) return;
+    setMessages(current => current.filter(message => message.createdAt > clearedAt));
+    setReplyingTo(current => current && current.createdAt > clearedAt ? current : null);
+    setForwardingMessage(current => current && current.createdAt > clearedAt ? current : null);
+    setOpenMessageActionsId(null);
+    setHasOlderMessages(false);
+    setInitialUnreadMessageId(null);
+  }, [activeRoomId, clearedAt]);
 
-  const latestMessageId = messages.at(-1)?.id ?? null;
+  const latestMessageId = historyView.at(-1)?.id ?? null;
+  const menuMessages = useMemo(() => historyView.filter(canOpenMessageMenu), [historyView]);
+  const tabStopMessageId = focusedMessage?.roomId === activeRoomId && menuMessages.some(message => message.id === focusedMessage?.messageId)
+    ? focusedMessage?.messageId : menuMessages.at(-1)?.id;
 
   useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+    messagesRef.current = historyView;
+  }, [historyView]);
 
   const clearInitialScrollTimers = useCallback((): void => {
     for (const timeoutId of initialScrollTimeoutsRef.current) {
@@ -793,8 +905,8 @@ export default function ChatsPage(): React.JSX.Element {
   const loadMessages = async (
     roomId: string,
     options: LoadMessagesOptions = {},
-  ): Promise<LoadedMessagesResult> => {
-    setIsLoadingMessages(true);
+  ): Promise<void> => {
+    const isCurrent = beginHistoryRequest(roomId);
 
     try {
       const roomSnapshot =
@@ -806,6 +918,7 @@ export default function ChatsPage(): React.JSX.Element {
       const nextMessages = unreadWindow
         ? unreadWindow.messages
         : await listChatMessages(roomId, { limit: 50 });
+      if (!isCurrent()) return;
       setMessages(nextMessages);
       setHasOlderMessages(unreadWindow?.hasOlder ?? nextMessages.length === 50);
       setHasNewerMessages(unreadWindow?.hasNewer ?? false);
@@ -833,27 +946,29 @@ export default function ChatsPage(): React.JSX.Element {
         }
       }
 
-      return {
-        messages: nextMessages,
-        isLatestWindow: isLatestWindowRef.current,
-      };
+      const latestLoadedMessageId = nextMessages.at(-1)?.id;
+      if (isLatestWindowRef.current && latestLoadedMessageId) scheduleMarkLatestMessageRead(roomId, latestLoadedMessageId, isCurrent);
+    } catch (loadError) {
+      if (!isCurrent()) return;
+      setError(getErrorMessage(loadError, 'Не удалось загрузить сообщения.'));
+      setMessages([]);
+      isInitialScrollPendingRef.current = false;
     } finally {
-      setIsLoadingMessages(false);
+      if (isCurrent()) setIsLoadingMessages(false);
     }
   };
 
   const loadSearchMessageWindow = async (
     roomId: string,
     messageId: string,
+    openingRoom = false,
   ): Promise<void> => {
-    setIsLoadingMessages(true);
+    const isCurrent = beginHistoryRequest(roomId);
 
     try {
       const windowResult = await listChatMessagesAround(roomId, messageId);
 
-      if (activeRoomIdRef.current !== roomId) {
-        return;
-      }
+      if (!isCurrent()) return;
 
       setMessages(windowResult.messages);
       setHasOlderMessages(windowResult.hasOlder);
@@ -879,8 +994,15 @@ export default function ChatsPage(): React.JSX.Element {
         setHighlightedMessageId(null);
         highlightTimeoutRef.current = null;
       }, 3000);
+    } catch (loadError) {
+      if (!isCurrent()) return;
+      setError(getErrorMessage(loadError, 'Не удалось открыть найденное сообщение.'));
+      if (openingRoom) {
+        setMessages([]);
+        isInitialScrollPendingRef.current = false;
+      }
     } finally {
-      setIsLoadingMessages(false);
+      if (isCurrent()) setIsLoadingMessages(false);
     }
   };
 
@@ -891,11 +1013,12 @@ export default function ChatsPage(): React.JSX.Element {
       return;
     }
 
-    setIsLoadingMessages(true);
+    const isCurrent = beginHistoryRequest(roomId);
     setError(null);
 
     try {
       const latestMessages = await listChatMessages(roomId, { limit: 50 });
+      if (!isCurrent()) return;
       setMessages(latestMessages);
       setHasOlderMessages(latestMessages.length === 50);
       setHasNewerMessages(false);
@@ -904,11 +1027,11 @@ export default function ChatsPage(): React.JSX.Element {
       setInitialUnreadMessageId(null);
       pendingScrollToBottomRef.current = true;
     } catch (loadError) {
-      setError(
+      if (isCurrent()) setError(
         getErrorMessage(loadError, 'Не удалось загрузить последние сообщения.'),
       );
     } finally {
-      setIsLoadingMessages(false);
+      if (isCurrent()) setIsLoadingMessages(false);
     }
   };
 
@@ -923,13 +1046,19 @@ export default function ChatsPage(): React.JSX.Element {
       return Promise.resolve();
     }
 
+    const operation = captureChatOperation();
+    const windowRequest = historyRequestRef.current;
+    const generation = getAccessGeneration();
+    const isCurrent = (): boolean => operation.roomId === roomId && isCurrentChatOperation(operation) &&
+      windowRequest === historyRequestRef.current && isAccessGenerationCurrent(generation);
+
     const refreshPromise = (async (): Promise<void> => {
       const currentMessages = messagesRef.current;
 
       if (isLatestWindowRef.current) {
         const nextMessages = await listChatMessages(roomId, { limit: 50 });
 
-        if (activeRoomIdRef.current !== roomId) {
+        if (!isCurrent()) {
           return;
         }
 
@@ -948,7 +1077,7 @@ export default function ChatsPage(): React.JSX.Element {
 
       const nextWindow = await listChatMessagesAround(roomId, anchorMessage.id);
 
-      if (activeRoomIdRef.current !== roomId) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -980,7 +1109,7 @@ export default function ChatsPage(): React.JSX.Element {
 
   const loadOlderMessages = async (): Promise<void> => {
     const roomId = activeRoomIdRef.current;
-    const firstMessageId = messages.at(0)?.id;
+    const firstMessageId = historyView.at(0)?.id;
     const container = messageListRef.current;
 
     if (
@@ -994,6 +1123,10 @@ export default function ChatsPage(): React.JSX.Element {
       return;
     }
 
+    const operation = captureChatOperation();
+    const windowRequest = historyRequestRef.current;
+    const generation = getAccessGeneration();
+    const isCurrent = (): boolean => isCurrentChatOperation(operation) && windowRequest === historyRequestRef.current && isAccessGenerationCurrent(generation);
     const previousScrollHeight = container.scrollHeight;
     const previousScrollTop = container.scrollTop;
     isLoadingOlderMessagesRef.current = true;
@@ -1005,7 +1138,7 @@ export default function ChatsPage(): React.JSX.Element {
         limit: 50,
       });
 
-      if (activeRoomIdRef.current !== roomId) {
+      if (!isCurrent()) {
         return;
       }
 
@@ -1021,7 +1154,7 @@ export default function ChatsPage(): React.JSX.Element {
         window.requestAnimationFrame(() => {
           const currentContainer = messageListRef.current;
 
-          if (currentContainer && activeRoomIdRef.current === roomId) {
+          if (currentContainer && isCurrent()) {
             currentContainer.scrollTop =
               previousScrollTop +
               (currentContainer.scrollHeight - previousScrollHeight);
@@ -1029,15 +1162,17 @@ export default function ChatsPage(): React.JSX.Element {
         });
       });
     } catch (loadError) {
-      setError(
+      if (isCurrent()) setError(
         getErrorMessage(
           loadError,
           'Не удалось загрузить предыдущие сообщения.',
         ),
       );
     } finally {
-      isLoadingOlderMessagesRef.current = false;
-      setIsLoadingOlderMessages(false);
+      if (isCurrent()) {
+        isLoadingOlderMessagesRef.current = false;
+        setIsLoadingOlderMessages(false);
+      }
     }
   };
 
@@ -1077,9 +1212,10 @@ export default function ChatsPage(): React.JSX.Element {
   const scheduleMarkLatestMessageRead = (
     roomId: string,
     messageId: string,
+    isCurrent: () => boolean,
   ): void => {
     const tryMarkRead = (attempt = 0): void => {
-      if (activeRoomIdRef.current !== roomId) {
+      if (!isCurrent() || activeRoomIdRef.current !== roomId) {
         return;
       }
 
@@ -1120,18 +1256,23 @@ export default function ChatsPage(): React.JSX.Element {
     pendingScrollToBottomRef.current = false;
 
     setActiveRoomId(null);
+    setIsRoomListOpen(true);
     setMessages([]);
+    setIsLoadingMessages(false);
     setInitialUnreadMessageId(null);
     setHasNewMessagesBelow(false);
     setHasOlderMessages(false);
     isLoadingOlderMessagesRef.current = false;
     setIsLoadingOlderMessages(false);
     setRoomParticipants([]);
-    setReplyingTo(null);
     setForwardingMessage(null);
     setForwardTargetRoomId('');
     setIsRoomSettingsOpen(false);
     setIsParticipantsPanelOpen(false);
+    setExplorer(null);
+    setLastInfoTab('members');
+    setIsAddParticipantsOpen(false);
+    setParticipantsQuery('');
   };
 
   const membershipSnapshotCurrent = (): boolean => memberRenderSession === getAccessSessionGeneration() && isAccessGenerationCurrent(memberRenderGeneration);
@@ -1229,6 +1370,10 @@ export default function ChatsPage(): React.JSX.Element {
     isLatestWindowRef.current = false;
     setIsRoomSettingsOpen(false);
     setIsParticipantsPanelOpen(false);
+    setExplorer(null);
+    setLastInfoTab('members');
+    setIsAddParticipantsOpen(false);
+    setParticipantsQuery('');
     setRoomParticipants([]);
     const roomSnapshot =
       openingRoomSnapshotRef.current?.id === activeRoomId
@@ -1244,32 +1389,15 @@ export default function ChatsPage(): React.JSX.Element {
       void loadSearchMessageWindow(
         activeRoomId,
         pendingSearchMessage.messageId,
-      ).catch((loadError) => {
-        setError(
-          getErrorMessage(loadError, 'Не удалось открыть найденное сообщение.'),
-        );
-        setMessages([]);
-        isInitialScrollPendingRef.current = false;
-      });
+        true,
+      );
       return;
     }
 
     void loadMessages(activeRoomId, {
       scheduleInitial: true,
       roomSnapshot,
-    })
-      .then((result) => {
-        const latestLoadedMessageId = result.messages.at(-1)?.id;
-
-        if (result.isLatestWindow && latestLoadedMessageId) {
-          scheduleMarkLatestMessageRead(activeRoomId, latestLoadedMessageId);
-        }
-      })
-      .catch((loadError) => {
-        setError(getErrorMessage(loadError, 'Не удалось загрузить сообщения.'));
-        setMessages([]);
-        isInitialScrollPendingRef.current = false;
-      });
+    });
   }, [activeRoomId, clearInitialScrollTimers, accessRevision]);
 
   useEffect(() => {
@@ -1482,45 +1610,105 @@ export default function ChatsPage(): React.JSX.Element {
   ): Promise<void> => {
     event.preventDefault();
 
-    if (!activeRoomId || isSending) {
+    if (!activeRoomId || sendInFlight.current) {
       return;
     }
 
     const roomId = activeRoomId;
     const revision = roomAccessRef.current.accessRevision;
+    const operation = captureChatOperation();
+    const accessSession = getAccessSessionGeneration();
     const isCurrentSend = (): boolean => {
       const current = roomAccessRef.current;
-      return activeRoomIdRef.current === roomId && current.accessRevision === revision &&
+      return isCurrentChatOperation(operation) && activeRoomIdRef.current === roomId && current.accessRevision === revision &&
         current.roomsRevision === revision &&
         current.rooms.some((room) => room.id === roomId && room.capabilities.canWrite);
     };
     if (!isCurrentSend()) return;
 
+    if (files.length > 10 || files.some(file => file.size > 25 * 1024 * 1024)) {
+      setError('Можно отправить до 10 вложений, до 25 МБ каждое.');
+      return;
+    }
+    sendInFlight.current = true;
     setIsSending(true);
     setError(null);
-    pendingScrollToBottomRef.current = true;
-    setHasNewMessagesBelow(false);
+    const batch = files.length ? {
+      roomId,
+      publishing: false,
+      abandoned: false,
+      entries: files.map(file => ({ file, id: crypto.randomUUID(), abort: new AbortController(), discarded: false })),
+    } : null;
+    uploadBatch.current = batch;
+    let sentFiles = files;
 
     try {
+      let stagedUploadIds: string[] | undefined;
+      if (batch) {
+        setAttachmentProgress(new Map(files.map(file => [file, null])));
+        // Two active transfers keep large albums from saturating the connection or holding ten request bodies at once.
+        const upload = async (offset: number) => {
+          for (let index = offset; index < batch.entries.length; index += 2) {
+            const entry = batch.entries[index];
+            if (!entry || entry.abort.signal.aborted) continue;
+            try {
+              await uploadChatAttachment({
+                roomId, uploadId: entry.id, file: entry.file, signal: entry.abort.signal,
+                onProgress: progress => setAttachmentProgress(current => {
+                  if (!current.has(entry.file) || current.get(entry.file) === progress) return current;
+                  return new Map(current).set(entry.file, progress);
+                }),
+              });
+            } catch (error) {
+              if (!entry.abort.signal.aborted) {
+                for (const other of batch.entries) if (other !== entry) other.abort.abort();
+                throw error;
+              }
+            }
+          }
+        };
+        await Promise.all([upload(0), upload(1)]);
+        if (batch.abandoned || !isCurrentSend()) return;
+        const selected = batch.entries.filter(entry => !entry.abort.signal.aborted);
+        if (!selected.length && !text.trim()) return;
+        stagedUploadIds = selected.map(entry => entry.id);
+        sentFiles = selected.map(entry => entry.file);
+        batch.publishing = true;
+        setPublishingAttachments(true);
+      }
+      pendingScrollToBottomRef.current = true;
+      setHasNewMessagesBelow(false);
       const sentMessage = await sendChatMessage({
         roomId,
         text,
-        files,
+        files: batch ? undefined : files,
+        stagedUploadIds,
         replyToMessageId: replyingTo?.id,
       });
-      if (!isCurrentSend()) return;
-      setText('');
-      setFiles([]);
-      setReplyingTo(null);
-      setMessages((current) =>
-        current.some((message) => message.id === sentMessage.id)
-          ? current
-          : [...current, sentMessage],
-      );
-      void refreshRoomLists().catch(() => undefined);
+      clearSentDraft(batch ? sentFiles : undefined);
+      if (isCurrentSend()) {
+        setMessages((current) =>
+          current.some((message) => message.id === sentMessage.id)
+            ? current
+            : [...current, sentMessage],
+        );
+        void refreshRoomLists().catch(() => undefined);
+      }
     } catch (sendError) {
       if (isCurrentSend()) setError(getErrorMessage(sendError, 'Не удалось отправить сообщение.'));
     } finally {
+      if (batch) {
+        for (const entry of batch.entries) {
+          entry.abort.abort();
+          if (!batch.publishing && !entry.discarded && getAccessSessionGeneration() === accessSession) {
+            discardChatAttachment(roomId, entry.id);
+          }
+        }
+      }
+      uploadBatch.current = null;
+      sendInFlight.current = false;
+      setAttachmentProgress(new Map());
+      setPublishingAttachments(false);
       setIsSending(false);
     }
   };
@@ -1567,6 +1755,7 @@ export default function ChatsPage(): React.JSX.Element {
       openingRoomSnapshotRef.current =
         nextRooms.find((room) => room.id === created.id) ?? created;
       initialScrollRunIdRef.current = null;
+      setRoomLocation(created.id);
       setActiveRoomId(created.id);
     } catch (createError) {
       if (isCurrentChatOperation(operation) && createIntentRef.current === intent) setError(getErrorMessage(createError, 'Не удалось создать чат.'));
@@ -1618,6 +1807,7 @@ export default function ChatsPage(): React.JSX.Element {
       await refreshRoomLists();
       if (!membershipSnapshotCurrent() || !isCurrentChatOperation(operation) || membersIntentRef.current !== intent) return;
       setAddParticipantIds([]);
+      setIsAddParticipantsOpen(false);
       if (isParticipantsPanelOpen) {
         await loadRoomParticipants(activeRoom.id);
       }
@@ -1657,7 +1847,13 @@ export default function ChatsPage(): React.JSX.Element {
     setMemberActionPending(true);
     setParticipantsError(null);
     try {
-      const confirmed = await confirm({ title: 'Вернуть автоматическое участие?', consequence: `${getUserDisplayName(participant.user)} будет участвовать по текущим правилам комнаты. Ручное добавление или исключение отменится.`, confirmLabel: 'Вернуть автоматическое' });
+      const confirmed = await confirm({
+        title: 'Вернуть участие по правилам?',
+        consequence: participant.automaticEligible === false
+          ? `${getUserDisplayName(participant.user)} сейчас не входит в состав по правилам комнаты. После отмены ручного решения доступ будет закрыт.`
+          : `${getUserDisplayName(participant.user)} будет участвовать по текущим правилам комнаты. Ручное решение будет отменено.`,
+        confirmLabel: 'Вернуть участие по правилам',
+      });
       if (!membershipSnapshotCurrent() || !confirmed || !isCurrentChatOperation(operation) || !canUseRoom(activeRoom.id, 'canManageMembers')) return;
       await restoreAutomaticChatParticipant(activeRoom.id, participant.user.id);
       await refreshRoomLists();
@@ -1672,7 +1868,50 @@ export default function ChatsPage(): React.JSX.Element {
 
   const clearActiveRoomAfterRemoval = async (operation: ReturnType<typeof captureChatOperation>): Promise<void> => {
     await refreshRoomLists();
-    if (isCurrentChatOperation(operation)) resetActiveChatSelection();
+    if (isCurrentChatOperation(operation)) {
+      setRoomLocation(null);
+      resetActiveChatSelection();
+    }
+  };
+
+  const handlePersonalRoomAction = async (room: ChatRoom, action: 'pin' | 'mute' | 'archive' | 'clear' | 'remove'): Promise<void> => {
+    if (roomActionPending) return;
+    const revision = accessRevision;
+    const generation = getAccessGeneration();
+    const findCurrent = (): ChatRoom | undefined => {
+      const current = roomAccessRef.current;
+      return current.roomsRevision === revision && current.accessRevision === revision && isAccessGenerationCurrent(generation)
+        ? current.rooms.find(entry => entry.id === room.id) : undefined;
+    };
+    const clearing = action === 'clear' || action === 'remove';
+    const removing = action === 'remove';
+    setRoomContext(null);
+    try {
+      setRoomActionPending(true);
+      if (clearing && !(await confirm({
+        title: removing ? 'Удалить личный чат у себя?' : 'Очистить историю у себя?',
+        consequence: 'Другие участники сохранят свою историю. В вашей переписке будут видны новые сообщения.',
+        confirmLabel: removing ? 'Удалить у себя' : 'Очистить у себя',
+        tone: 'danger',
+      }))) return;
+      const current = findCurrent();
+      if (!current) return;
+      setError(null);
+      if (action === 'pin') await updateChatPreferences(room.id, { pinned: !current.pinnedAt });
+      if (action === 'mute') await updateChatPreferences(room.id, { muted: !current.muted });
+      if (action === 'archive' && current.capabilities.canHide) await hideChatRoom(room.id);
+      if (clearing && current.capabilities.canClearHistory && (!removing || current.roomType === 'direct' && current.capabilities.canHide)) {
+        await clearChatHistory(room.id, removing);
+      }
+      if (!isAccessGenerationCurrent(generation)) return;
+      const next = await refreshRoomLists();
+      if ((action === 'archive' || removing) && activeRoomIdRef.current === room.id && !next.some(entry => entry.id === room.id)) {
+        setRoomLocation(null);
+        resetActiveChatSelection();
+      }
+    } catch (actionError) {
+      if (isAccessGenerationCurrent(generation)) setError(getErrorMessage(actionError, 'Не удалось сохранить изменение в чате.'));
+    } finally { setRoomActionPending(false); }
   };
 
   const handleHideRoom = async (): Promise<void> => {
@@ -1705,6 +1944,7 @@ export default function ChatsPage(): React.JSX.Element {
 
       openingRoomSnapshotRef.current = roomSnapshot;
       initialScrollRunIdRef.current = null;
+      setRoomLocation(restoredRoom.id);
       setActiveRoomId(restoredRoom.id);
       setIsArchiveOpen(false);
       setIsRoomListOpen(false);
@@ -1853,16 +2093,28 @@ export default function ChatsPage(): React.JSX.Element {
   ): Promise<void> => {
     event.preventDefault();
 
-    if (!forwardingMessage || !forwardTargetRoomId || !canUseRoom(forwardTargetRoomId, 'canForwardToRoom') ||
-      !messagesRef.current.some((message) => message.id === forwardingMessage?.id && message.capabilities.canForward)) {
+    if (forwardInFlight.current || !forwardingMessage || !forwardTargetRoomId || !canUseRoom(forwardTargetRoomId, 'canForwardToRoom') ||
+      !canForwardMessage(forwardingMessage, messagesRef.current)) {
       return;
     }
 
     const operation = captureChatOperation();
     const intent = forwardIntentRef.current;
+    forwardInFlight.current = true;
+    setIsForwarding(true);
     setError(null);
 
     try {
+      if (forwardingMessage.fromMedia) {
+        const source = await getChatMessage(forwardingMessage.id);
+        if (!isCurrentChatOperation(operation) || forwardIntentRef.current !== intent) return;
+        if (!source.capabilities.canForward || source.isDeleted || source.chatRoomId !== operation.roomId) {
+          setForwardingMessage(null);
+          setForwardTargetRoomId('');
+          setError('Нет права пересылать это сообщение.');
+          return;
+        }
+      }
       const forwardedMessage = await forwardChatMessage(forwardingMessage.id, {
         targetRoomId: forwardTargetRoomId,
       });
@@ -1882,14 +2134,22 @@ export default function ChatsPage(): React.JSX.Element {
       if (isCurrentChatOperation(operation) && forwardIntentRef.current === intent) setError(
         getErrorMessage(forwardError, 'Не удалось переслать сообщение.'),
       );
+    } finally {
+      forwardInFlight.current = false;
+      setIsForwarding(false);
     }
   };
 
-  const handleToggleHeart = async (message: ChatMessage): Promise<void> => {
+  const handleToggleHeart = async (message: ChatMessage): Promise<ChatMessage | undefined> => {
+    if (!message.capabilities.canReact || message.isDeleted || message.chatRoomId !== activeRoomId ||
+      roomsRevision !== accessRevision || pendingHearts.current.has(message.id)) return;
+    const operation = captureChatOperation();
+    pendingHearts.current.add(message.id);
     setError(null);
 
     try {
       const updatedMessage = await toggleChatMessageHeart(message.id);
+      if (!isCurrentChatOperation(operation)) return;
       setMessages((current) =>
         current.map((currentMessage) =>
           currentMessage.id === updatedMessage.id
@@ -1897,8 +2157,11 @@ export default function ChatsPage(): React.JSX.Element {
             : currentMessage,
         ),
       );
+      return updatedMessage;
     } catch (reactionError) {
-      setError(getErrorMessage(reactionError, 'Не удалось изменить реакцию.'));
+      if (isCurrentChatOperation(operation)) setError(getErrorMessage(reactionError, 'Не удалось изменить реакцию.'));
+    } finally {
+      pendingHearts.current.delete(message.id);
     }
   };
 
@@ -1922,20 +2185,49 @@ export default function ChatsPage(): React.JSX.Element {
   const forwardTargetRooms = rooms.filter(
     (room) => room.id !== activeRoomId && roomsRevision === accessRevision && room.capabilities.canForwardToRoom,
   );
+  function canForwardMessage(source: NonNullable<typeof forwardingMessage>, history: ChatMessage[]): boolean {
+    if (source.chatRoomId !== activeRoomId || roomsRevision !== accessRevision) return false;
+    const current = history.find(message => message.id === source.id);
+    return current ? current.capabilities.canForward : Boolean(source.fromMedia && source.capabilities.canForward);
+  }
+
+  const openMessageForwarding = (message: ChatMessage, fromMedia = false): void => {
+    setForwardingMessage({ ...message, fromMedia });
+    setForwardQuery('');
+    setForwardTargetRoomId(forwardTargetRooms.at(0)?.id ?? '');
+    setOpenMessageActionsId(null);
+  };
+
+  const attachmentMessageContext = (message: ChatMessage, onSource: () => void, onReact: () => void, fromMedia = false): AttachmentMessageContext | undefined => {
+    if (message.isDeleted || message.chatRoomId !== activeRoomId || roomsRevision !== accessRevision) return;
+    const authorName = message.author ? getUserDisplayName(message.author) : 'Система';
+    const photoUrl = message.author ? avatarPhotoUrl(`/chats/rooms/${message.chatRoomId}/participants/${message.author.id}/avatar`, message.author.avatarUpdatedAt) : undefined;
+    return {
+      attribution: <div>
+        <UserAvatar fullName={authorName} decorative photoUrl={photoUrl} />
+        <span><strong>{authorName}</strong><time dateTime={message.createdAt}>{chatDayLabel(message.createdAt)}, {chatTime(message.createdAt)}</time></span>
+      </div>,
+      onForward: message.capabilities.canForward ? () => openMessageForwarding(message, fromMedia) : undefined,
+      forwardIcon: <ChatIcon name="forward" />,
+      reaction: message.capabilities.canReact ? { active: message.myReactions.includes('heart'), onToggle: onReact, icon: <ChatIcon name="heart" /> } : undefined,
+      onSource,
+    };
+  };
   const activeRoomTypeLabel = activeRoom ? getRoomTypeLabel(activeRoom) : '';
   const layoutClassName = `${styles.chatLayout}${
     isRoomListOpen ? ` ${styles.chatLayoutRoomListOpen}` : ''
   }`;
-  const selectRoom = useCallback((roomId: string): void => {
+  const selectRoom = useCallback((roomId: string, updateLocation = true): void => {
     setExplorer(null);
     pendingSearchMessageRef.current = null;
     setHighlightedMessageId(null);
     openingRoomSnapshotRef.current =
       rooms.find((room) => room.id === roomId) ?? null;
     initialScrollRunIdRef.current = null;
+    if (updateLocation) setRoomLocation(roomId);
     setActiveRoomId(roomId);
     setIsRoomListOpen(false);
-  }, [rooms]);
+  }, [rooms, setRoomLocation]);
 
   useEffect(() => {
     const link = requestedRoomId ? `id:${requestedRoomId}` : requestedRoomCode ? `code:${requestedRoomCode}` : null;
@@ -1944,19 +2236,16 @@ export default function ChatsPage(): React.JSX.Element {
     const room = rooms.find((item) => requestedRoomId ? item.id === requestedRoomId : item.code === requestedRoomCode);
     if (!room) return;
     handledRoomLink.current = link;
-    selectRoom(room.id);
+    selectRoom(room.id, false);
   }, [accessRevision, requestedRoomCode, requestedRoomId, rooms, roomsRevision, selectRoom]);
 
   const openSearchMessage = (roomId: string, messageId: string): void => {
     setSearchQuery('');
     setIsRoomListOpen(false);
+    setRoomLocation(roomId);
 
     if (activeRoomIdRef.current === roomId) {
-      void loadSearchMessageWindow(roomId, messageId).catch((loadError) => {
-        setError(
-          getErrorMessage(loadError, 'Не удалось открыть найденное сообщение.'),
-        );
-      });
+      void loadSearchMessageWindow(roomId, messageId);
       return;
     }
 
@@ -1972,11 +2261,36 @@ export default function ChatsPage(): React.JSX.Element {
       return;
     }
 
-    setParticipantsQuery('');
+    setExplorer(null);
     setIsParticipantsPanelOpen(true);
   };
 
+  const openChatInfo = (tab: ChatInfoTab | 'search'): void => {
+    if (memberActionPending || !activeRoom) return;
+    if (tab !== 'search') setLastInfoTab(tab);
+    if (tab === 'members') openParticipantsPanel();
+    else {
+      setIsParticipantsPanelOpen(false);
+      setExplorer(tab);
+    }
+  };
+
+  const closeChatInfo = (): void => {
+    setIsParticipantsPanelOpen(false);
+    setExplorer(null);
+  };
+
   const removePendingFile = (indexToRemove: number): void => {
+    const batch = uploadBatch.current;
+    if (batch?.roomId === activeRoomId) {
+      if (batch.publishing) return;
+      const entry = batch.entries.find(item => item.file === files[indexToRemove]);
+      if (entry) {
+        entry.abort.abort();
+        entry.discarded = true;
+        discardChatAttachment(batch.roomId, entry.id);
+      }
+    }
     setFiles((current) =>
       current.filter((_file, index) => index !== indexToRemove),
     );
@@ -2003,6 +2317,7 @@ export default function ChatsPage(): React.JSX.Element {
   const handleTextKeyDown = (
     event: React.KeyboardEvent<HTMLTextAreaElement>,
   ): void => {
+    if (mentions.onKeyDown(event)) return;
     if (
       event.key !== 'Enter' ||
       event.shiftKey ||
@@ -2014,6 +2329,80 @@ export default function ChatsPage(): React.JSX.Element {
     event.preventDefault();
     composerFormRef.current?.requestSubmit();
   };
+
+  const headerMenuItems = activeRoom ? (
+    <>
+      {activeRoom.capabilities.canSearch ? (
+        <Button role="menuitem" disabled={memberActionPending} onClick={() => {
+          setIsRoomMenuOpen(false);
+          openChatInfo('search');
+        }}>
+          <ChatIcon name="search" />
+          Поиск в переписке
+        </Button>
+      ) : null}
+      <Button
+        role="menuitem"
+        onClick={() => {
+          setIsRoomMenuOpen(false);
+          openChatInfo(lastInfoTab);
+        }}
+      >
+        <ChatIcon name="file" />
+        Информация о чате
+      </Button>
+      {activeRoom.capabilities.canManage ? (
+        <Button
+          role="menuitem"
+          onClick={() => {
+            setIsRoomSettingsOpen((current) => !current);
+            setIsRoomMenuOpen(false);
+          }}
+        >
+          <ChatIcon name="edit" />
+          Редактировать
+        </Button>
+      ) : null}
+      {activeRoom.capabilities.canHide ? (
+        <Button
+          role="menuitem"
+          onClick={() => {
+            setIsRoomMenuOpen(false);
+            void handleHideRoom();
+          }}
+        >
+          <ChatIcon name="archive" />
+          В архив
+        </Button>
+      ) : null}
+      {activeRoom.capabilities.canLeave ? (
+        <Button
+          role="menuitem"
+          onClick={() => {
+            setIsRoomMenuOpen(false);
+            void handleLeaveRoom();
+          }}
+        >
+          <ChatIcon name="back" />
+          Покинуть чат
+        </Button>
+      ) : null}
+      {activeRoom.capabilities.canCloseGlobally ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="is-danger"
+          onClick={() => {
+            setIsRoomMenuOpen(false);
+            void handleCloseRoom();
+          }}
+        >
+          <ChatIcon name="close" />
+          Закрыть для всех
+        </button>
+      ) : null}
+    </>
+  ) : null;
 
   const createChatButton = canCreateDirectChat || canCreateGroupChat ? (
                 <button
@@ -2032,178 +2421,186 @@ export default function ChatsPage(): React.JSX.Element {
               ) : null;
 
   const visibleRoomParticipants = roomParticipants.filter(person =>
-    `${person.user.fullName} ${person.user.login}`.toLocaleLowerCase('ru').includes(participantsQuery.toLocaleLowerCase('ru')),
+    `${person.user.fullName} ${person.user.login}`.toLocaleLowerCase('ru').includes(participantsQuery.trim().toLocaleLowerCase('ru')),
+  );
+  const infoPanelTab = activeRoom
+    ? explorer ?? (isParticipantsPanelOpen ? 'members' : null)
+    : null;
+
+  const renderParticipant = (participant: ChatRoomParticipant): React.ReactNode => {
+    const name = getUserDisplayName(participant.user);
+    const canManageMembers = activeRoom?.capabilities.canManageMembers;
+    const canRemove = canManageMembers && participant.canRemove && participant.user.id !== user?.id;
+    const canRestoreAutomatic = canManageMembers && participant.canRestoreAutomatic;
+    const source = participant.membershipSource === 'excluded'
+      ? 'Исключён вручную'
+      : participant.membershipSource === 'automatic' ? 'По правилу комнаты' : 'Добавлен вручную';
+    const admin = participant.roleInRoom === 'admin';
+    return (
+      <div className={styles.personRow} data-chat-part="info-person" key={participant.id}>
+        <UserAvatar fullName={name} photoUrl={activeRoom && avatarPhotoUrl(`/chats/rooms/${activeRoom.id}/participants/${participant.user.id}/avatar`, participant.user.avatarUpdatedAt) || undefined} />
+        <span>
+          <span className={pilotStyles.participantName}>
+            <strong>{name}</strong>
+            {admin ? <span className={pilotStyles.participantAdmin}>Администратор</span> : null}
+          </span>
+          <small>{getUserSecondaryLabel(participant.user) ?? `@${participant.user.login}`}</small>
+        </span>
+        {activeRoom?.roomType === 'system_default' ? (
+          <small className={styles.personRole} data-chat-part="membership-source">
+            {source}
+          </small>
+        ) : null}
+        <OverflowMenu
+          triggerLabel={`Действия с участником: ${name}`}
+          items={[
+            ...(canRestoreAutomatic ? [{
+              key: 'restore',
+              label: 'Вернуть участие по правилам',
+              disabled: memberActionPending,
+              onSelect: () => void handleRestoreAutomaticParticipant(participant),
+            }] : []),
+            ...(canRemove ? [{
+              key: 'remove',
+              label: 'Исключить участника',
+              tone: 'danger' as const,
+              disabled: memberActionPending,
+              onSelect: () => void handleRemoveParticipant(participant),
+            }] : []),
+          ]}
+        />
+      </div>
+    );
+  };
+
+  const participantAddForm = (
+    <form className={styles.dialogForm} onSubmit={handleAddParticipants} data-chat-part="info-add">
+      <SearchableSelect label="Добавить пользователя" value="" disabled={memberActionPending}
+        options={addableParticipants.filter(person => !addParticipantIds.includes(person.id)).map(person => ({ value: person.id, label: getUserDisplayName(person), description: person.login }))}
+        onChange={id => { if (id) setAddParticipantIds(previous => [...new Set([...previous, id])]); }}
+        placeholder="Найти пользователя" searchPlaceholder="Имя или логин" emptyText="Пользователи не найдены" />
+      {addParticipantIds.map(id => { const person = participants.find(candidate => candidate.id === id); return <span className={styles.identityChip} key={id}>
+        <span>{person ? getUserDisplayName(person) : 'Выбранный пользователь'}</span>
+        <IconButton aria-label={`Убрать ${person ? getUserDisplayName(person) : 'пользователя'}`} disabled={memberActionPending} onClick={() => setAddParticipantIds(previous => previous.filter(value => value !== id))}><ChatIcon name="close" /></IconButton>
+      </span>; })}
+      <Button variant="primary" type="submit" disabled={memberActionPending || !addParticipantIds.length}>
+        {memberActionPending ? 'Сохраняем…' : 'Добавить выбранных'}
+      </Button>
+      <p className={styles.hint}>Новые участники увидят сообщения с момента добавления.</p>
+    </form>
   );
 
-  const participantsPanel = activeRoom && isParticipantsPanelOpen ? (
-          <ChatInfoFrame
-            glass={isTelegramPilot}
-            onOpenChange={setIsParticipantsPanelOpen}
-            busy={memberActionPending}
-            title="Информация о чате"
-          >
-            <div className={styles.roomSummary} data-chat-part="info-summary">
-              <UserAvatar
-                fullName={getRoomDisplayTitle(activeRoom)}
-                size="large"
-              />
-              <strong>{getRoomDisplayTitle(activeRoom)}</strong>
-              <span>Участники: {activeRoom.participantCount}</span>
-            </div>
-            <div className={styles.infoActions} data-chat-part="info-actions">
-              <Button
-                disabled={!activeRoom.capabilities.canSearch}
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('search');
-                }}
-              >
-                <ChatIcon name="search" />
-                Поиск
-              </Button>
-              <Button
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('media');
-                }}
-              >
-                <ChatIcon name="gallery" />
-                Медиа
-              </Button>
-              <Button
-                onClick={() => {
-                  setIsParticipantsPanelOpen(false);
-                  setExplorer('files');
-                }}
-              >
-                <ChatIcon name="file" />
-                Файлы
-              </Button>
-            </div>
-            <div className={styles.listHeading}>Участники</div>
-            {activeRoom.roomType === 'system_default' ? <p className={styles.hint}>Автоматический состав дополняется вручную. Исключённый участник не вернётся при смене роли или назначения, пока не отменено исключение.</p> : null}
-            {participantsError ? <Alert tone="danger">{participantsError}<Button disabled={isLoadingParticipants || memberActionPending} onClick={() => void loadRoomParticipants(activeRoom.id)}>Обновить участников</Button></Alert> : null}
-            {(!isTelegramPilot || activeRoom.participantCount > 8 || participantsQuery) ? <div className={styles.searchField}>
-              <ChatIcon name="search" />
-              <input
-                aria-label="Найти участника чата"
-                placeholder="Найти участника"
-                value={participantsQuery}
-                onChange={(event) => setParticipantsQuery(event.target.value)}
-              />
-            </div> : null}
-            {isLoadingParticipants ? (
-              <p className={styles.hint}>Загрузка участников…</p>
-            ) : (
-              <div className={styles.peopleList} data-chat-part="info-people">
-                {visibleRoomParticipants.length === 0 ? <p className={styles.hint} role="status">Участники не найдены. Попробуйте другое имя или логин.</p> : null}
-                {visibleRoomParticipants.map((participant) => (
-                    <div className={styles.personRow} data-chat-part="info-person" key={participant.id}>
-                      <UserAvatar
-                        fullName={getUserDisplayName(participant.user)}
-                      />
-                      <span>
-                        <strong>{getUserDisplayName(participant.user)}</strong>
-                        <small>{getUserSecondaryLabel(participant.user) ?? (isTelegramPilot ? `@${participant.user.login}` : null)}</small>
-                      </span>
-                      <small className={styles.personRole} data-chat-part="membership-source">
-                        {participant.membershipSource === 'excluded' ? 'Исключён вручную' : participant.membershipSource === 'automatic' ? 'По правилу комнаты' : 'Добавлен вручную'}
-                        {participant.roleInRoom === 'admin' ? ' · Администратор' : ''}
-                      </small>
-                      {participant.canRestoreAutomatic ? <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRestoreAutomaticParticipant(participant)}>Вернуть автоматическое</Button> : null}
-                      {activeRoom.capabilities.canManageMembers && participant.canRemove && participant.user.id !== user?.id ? (
-                        <Button size="sm" variant="ghost" disabled={memberActionPending} onClick={() => void handleRemoveParticipant(participant)}>Удалить</Button>
-                      ) : null}
-                    </div>
-                  ))}
-              </div>
-            )}
-            {activeRoom.capabilities.canManageMembers ? (
-              <form
-                className={styles.dialogForm}
-                onSubmit={handleAddParticipants}
-                data-chat-part="info-add"
-              >
-                <div className={styles.listHeading}>Добавить участников</div>
-                <SearchableSelect label="Добавить пользователя" value="" disabled={memberActionPending}
-                  options={addableParticipants.filter(person => !addParticipantIds.includes(person.id)).map(person => ({ value: person.id, label: getUserDisplayName(person), description: person.login }))}
-                  onChange={id => { if (id) setAddParticipantIds(previous => [...new Set([...previous, id])]); }}
-                  placeholder="Найти пользователя" searchPlaceholder="Имя или логин" emptyText="Пользователи не найдены" />
-                {addParticipantIds.map(id => { const person = participants.find(candidate => candidate.id === id); return <span className={styles.identityChip} key={id}>
-                  <span>{person ? getUserDisplayName(person) : 'Выбранный пользователь'}</span>
-                  <IconButton aria-label={`Убрать ${person ? getUserDisplayName(person) : 'пользователя'}`} disabled={memberActionPending} onClick={() => setAddParticipantIds(previous => previous.filter(value => value !== id))}><ChatIcon name="close" /></IconButton>
-                </span>; })}
-                <Button variant="primary"
-                  type="submit"
-                  disabled={memberActionPending || !addParticipantIds.length}
-                >
-                  Добавить выбранных
-                </Button>
-                <p className={styles.hint}>
-                  Новые участники увидят сообщения с момента добавления.
-                </p>
-              </form>
-            ) : null}
-            {error ? (
-              <p role="alert" className={styles.error}>
-                {error}
-              </p>
-            ) : null}
-          </ChatInfoFrame>
-        ) : null;
-
-  const appearanceParams = new URLSearchParams(searchParams.toString());
-  appearanceParams.delete('appearance');
-  const standardAppearanceHref = `/chats${appearanceParams.size ? `?${appearanceParams}` : ''}`;
-  appearanceParams.set('appearance', 'telegram');
-  const telegramAppearanceHref = `/chats?${appearanceParams}`;
+  const separateExcluded = activeRoom?.roomType === 'system_default';
+  const excludedParticipants = separateExcluded ? visibleRoomParticipants.filter(person => person.membershipSource === 'excluded') : [];
+  const participantList = separateExcluded ? visibleRoomParticipants.filter(person => person.membershipSource !== 'excluded') : visibleRoomParticipants;
+  const participantSearch = (
+    <div className={styles.searchField}>
+      <ChatIcon name="search" />
+      <input aria-label="Найти участника чата" placeholder="Найти участника" value={participantsQuery}
+        onChange={event => setParticipantsQuery(event.target.value)} />
+    </div>
+  );
+  const participantContent = activeRoom ? (
+    <>
+      {participantsError ? <Alert tone="danger">{participantsError}<Button disabled={isLoadingParticipants || memberActionPending} onClick={() => void loadRoomParticipants(activeRoom.id)}>Обновить участников</Button></Alert> : null}
+      {activeRoom.capabilities.canManageMembers ? (
+        <>
+          <div className={pilotStyles.participantTools}>
+            {participantSearch}
+            <Button className={pilotStyles.addParticipants} variant="ghost" aria-expanded={isAddParticipantsOpen}
+              disabled={memberActionPending} onClick={() => setIsAddParticipantsOpen(open => !open)}>
+              <ChatIcon name="people" /> Добавить участников
+            </Button>
+          </div>
+          {isAddParticipantsOpen ? participantAddForm : null}
+        </>
+      ) : participantSearch}
+      {isLoadingParticipants ? <p className={styles.hint} role="status">Загрузка участников…</p> : (
+        <div className={styles.peopleList} data-chat-part="info-people">
+          {!participantsError && !visibleRoomParticipants.length ? (
+            <p className={styles.hint} role="status">{participantsQuery.trim() ? 'Участники не найдены. Попробуйте другое имя или логин.' : 'Список участников пуст.'}</p>
+          ) : null}
+          {participantList.map(renderParticipant)}
+          {excludedParticipants.length ? (
+            <details className={pilotStyles.excludedParticipants}>
+              <summary>Ручные исключения · {excludedParticipants.length}</summary>
+              {excludedParticipants.map(renderParticipant)}
+            </details>
+          ) : null}
+        </div>
+      )}
+    </>
+  ) : null;
 
   return (
     <>
       <h1 className={styles.chatPageTitle}>Чаты</h1>
-      {process.env.NODE_ENV === 'development' ? (
-        <div className={pilotStyles.toolbar} aria-label="Оформление чатов">
-          <span>Оформление чатов</span>
-          {isTelegramPilot && canManageAllRoomMembers ? <Button size="sm" variant="ghost" onClick={() => setIsMembershipManagementOpen(true)}>Состав чатов</Button> : null}
-          <div role="group" aria-label="Вариант оформления">
-            <ButtonLink size="sm" variant="ghost" href={standardAppearanceHref} aria-current={!isTelegramPilot ? 'page' : undefined}>Обычный вид</ButtonLink>
-            <ButtonLink size="sm" variant="ghost" href={telegramAppearanceHref} aria-current={isTelegramPilot ? 'page' : undefined}>Telegram Glass</ButtonLink>
-          </div>
-        </div>
-      ) : null}
-      {canManageAllRoomMembers && !isTelegramPilot ? <div><Button onClick={() => setIsMembershipManagementOpen(true)}>Состав чатов</Button></div> : null}
-      {isMembershipManagementOpen && canManageAllRoomMembers ? <ChatMembershipManagement glass={isTelegramPilot} onClose={() => setIsMembershipManagementOpen(false)} /> : null}
+      {isMembershipManagementOpen && canManageAllRoomMembers ? <ChatMembershipManagement onClose={() => setIsMembershipManagementOpen(false)} /> : null}
       {roomsRevision !== accessRevision ? (
         error ? <Alert tone="danger" role="alert">{error}</Alert> : <p role="status">Загрузка чатов…</p>
       ) : null}
       <AccessSnapshotBoundary blocked={roomsRevision !== accessRevision}>
       {confirmDialog}
       {reasonDialog}
+      {wallpaperOpen && (!wallpaperRoomId || wallpaperRoom) ? <ChatWallpaperDialog
+        room={wallpaperRoom ? getRoomDisplayTitle(wallpaperRoom) : undefined}
+        wallpaper={wallpaperRoomId ? wallpapers.rooms[wallpaperRoomId] ?? null : wallpapers.common}
+        onChange={wallpaper => changeWallpaper(wallpaper, wallpaperRoomId)} onClose={() => setWallpaperOpen(false)} /> : null}
+      {roomAvatarId && roomAvatarId === activeRoom?.id && activeRoom.roomType === 'group' && activeRoom.capabilities.canManage ? (
+        <AvatarPhotoDialog key={activeRoom.id} path={`/chats/rooms/${activeRoom.id}/avatar`}
+          title="Фото группы" name={getRoomDisplayTitle(activeRoom)} currentPhoto={roomAvatarUrl(activeRoom)}
+          onClose={() => setRoomAvatarId(null)} onSaved={refreshRoomLists} />
+      ) : null}
+      {contextRoom && roomContext ? <ChatContextMenu kind="room" anchorId={contextRoom.id} point={roomContext.point}
+        glass onClose={() => setRoomContext(null)}>
+        <Button role="menuitem" onClick={() => void handlePersonalRoomAction(contextRoom, 'pin')}>
+          <ChatIcon name="pin" />{contextRoom.pinnedAt ? 'Открепить' : 'Закрепить'}
+        </Button>
+        <Button role="menuitem" onClick={() => void handlePersonalRoomAction(contextRoom, 'mute')}>
+          <ChatIcon name={contextRoom.muted ? 'bell' : 'mute'} />{contextRoom.muted ? 'Включить уведомления' : 'Выключить уведомления'}
+        </Button>
+        <Button role="menuitem" onClick={() => openWallpaper(contextRoom.id)}><ChatIcon name="gallery" />Обои этого чата</Button>
+        {contextRoom.capabilities.canHide ? <Button role="menuitem" data-menu-section onClick={() => void handlePersonalRoomAction(contextRoom, 'archive')}>
+          <ChatIcon name="archive" />В архив
+        </Button> : null}
+        {contextRoom.capabilities.canClearHistory ? <Button role="menuitem" onClick={() => void handlePersonalRoomAction(contextRoom, 'clear')}>
+          <ChatIcon name="clear" />Очистить историю у себя
+        </Button> : null}
+        {contextRoom.roomType === 'direct' && contextRoom.capabilities.canHide && contextRoom.capabilities.canClearHistory ? (
+          <Button role="menuitem" className="is-danger" onClick={() => void handlePersonalRoomAction(contextRoom, 'remove')}>
+            <ChatIcon name="trash" />Удалить чат у себя
+          </Button>
+        ) : null}
+      </ChatContextMenu> : null}
 
-      <div className={`ui-stack ui-stack--lg chat-page-stack ${styles.workspace}${isTelegramPilot ? ` ${pilotStyles.pilot}` : ''}`}>
+      <div className={`ui-stack ui-stack--lg chat-page-stack ${styles.workspace} ${pilotStyles.pilot}`}>
         {error ? (
           <Alert tone="danger" role="alert">
             {error}
           </Alert>
         ) : null}
 
-        <div className={layoutClassName} data-chat-part="layout" data-info-open={isTelegramPilot && Boolean(participantsPanel) || undefined}>
+        <div className={layoutClassName} data-chat-part="layout" data-info-open={Boolean(infoPanelTab) || undefined} data-show-rooms={isRoomListOpen || undefined}>
           <Surface as="aside" padding="md" className="chat-room-panel" data-chat-part="rooms">
-            {!isTelegramPilot ? <div className={`ui-section-header ${styles.roomListHeader}`} data-chat-part="rooms-heading">
-              <div className="ui-section-title">Чаты</div>
-              {createChatButton}
+            {isArchiveOpen ? <div className={pilotStyles.archiveHeader}>
+              <IconButton aria-label="Назад к списку чатов" onClick={() => setIsArchiveOpen(false)}><ChatIcon name="back" /></IconButton>
+              <strong>Архив</strong>
             </div> : null}
-
-            <div className={styles.chatSearchBox} data-chat-part="search">
-              {isTelegramPilot ? createChatButton : null}
-              <div className={styles.searchField}>
+            <div className={styles.chatSearchBox} data-chat-part="search" hidden={isArchiveOpen}>
+              {createChatButton}
+              <div data-chat-part="list-tools"><OverflowMenu triggerLabel="Действия со списком чатов" items={[
+                ...(archivedRooms.length ? [{ key: 'archive', label: 'Архив', icon: <ChatIcon name="archive" />, onSelect: () => { setSearchQuery(''); setIsArchiveOpen(true); } }] : []),
+                { key: 'wallpaper', label: 'Обои чатов', icon: <ChatIcon name="gallery" />, onSelect: () => openWallpaper() },
+                ...(canManageAllRoomMembers ? [{ key: 'members', label: 'Состав чатов', icon: <ChatIcon name="people" />, onSelect: () => setIsMembershipManagementOpen(true) }] : []),
+              ]} /></div>
+              <div className={styles.searchField} data-chat-part="search-field">
                 <ChatIcon name="search" />
                 <input
                   type="search"
                   disabled={!canSearchChats}
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder={isTelegramPilot ? "Поиск" : "Поиск в чатах и сообщениях"}
+                  placeholder="Поиск в чатах"
                   aria-label="Поиск в чатах и сообщениях"
                   aria-busy={isSearching}
                   onKeyDown={(event) => {
@@ -2278,7 +2675,7 @@ export default function ChatsPage(): React.JSX.Element {
                             }}
                             data-chat-part="search-room"
                           >
-                            {isTelegramPilot ? <UserAvatar fullName={room.displayTitle || room.title} /> : null}
+                            <UserAvatar fullName={room.displayTitle || room.title} />
                             <span>
                               {highlightSearch(
                                 room.displayTitle || room.title,
@@ -2312,10 +2709,10 @@ export default function ChatsPage(): React.JSX.Element {
                               {message.author
                                 ? getUserDisplayName(message.author)
                                 : 'Система'}{' '}
-                              · {isTelegramPilot ? chatListDate(message.createdAt) : formatDateTime(message.createdAt)}
+                              · {chatListDate(message.createdAt)}
                             </small>
                             <small>
-                              {highlightSearch(isTelegramPilot ? chatExcerpt(message.text ?? '', searchQuery) : message.text ?? '', searchQuery)}
+                              {highlightSearch(chatExcerpt(message.text ?? '', searchQuery), searchQuery)}
                             </small>
                           </Button>
                         ))}
@@ -2328,7 +2725,7 @@ export default function ChatsPage(): React.JSX.Element {
             <div
               className={styles.chatRoomList}
               data-chat-part="room-list"
-              hidden={searchQuery.trim().length >= 2}
+              hidden={searchQuery.trim().length >= 2 || isArchiveOpen}
             >
               {isLoadingRooms ? (
                 <div className="ui-text-muted">Загрузка чатов...</div>
@@ -2339,14 +2736,39 @@ export default function ChatsPage(): React.JSX.Element {
                   <button
                     key={room.id}
                     data-chat-part="room"
+                    data-room-id={room.id}
                     aria-pressed={room.id === activeRoomId}
+                    aria-haspopup="menu"
                     className={`${styles.chatRoomItem}${
                       room.id === activeRoomId ? ` ${styles.chatRoomItemActive}` : ''
                     }`}
                     type="button"
-                    onClick={() => selectRoom(room.id)}
+                    onClick={() => {
+                      if (roomLongPressed.current === room.id) { roomLongPressed.current = null; return; }
+                      selectRoom(room.id);
+                    }}
+                    onContextMenu={event => {
+                      event.preventDefault();
+                      if (!roomActionPending) setRoomContext({ roomId: room.id, point: { x: event.clientX, y: event.clientY } });
+                    }}
+                    onKeyDown={event => {
+                      if (roomActionPending || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+                      event.preventDefault();
+                      setRoomContext({ roomId: room.id });
+                    }}
+                    onTouchStart={() => {
+                      roomLongPressed.current = null;
+                      clearMessageLongPressTimer();
+                      if (!roomActionPending) messageLongPressTimerRef.current = window.setTimeout(() => {
+                        roomLongPressed.current = room.id;
+                        setRoomContext({ roomId: room.id });
+                      }, 480);
+                    }}
+                    onTouchEnd={clearMessageLongPressTimer}
+                    onTouchMove={clearMessageLongPressTimer}
+                    onTouchCancel={clearMessageLongPressTimer}
                   >
-                    <UserAvatar fullName={getRoomDisplayTitle(room)} size="medium" decorative />
+                    <UserAvatar fullName={getRoomDisplayTitle(room)} size="medium" decorative photoUrl={roomAvatarUrl(room)} />
                     <span className={styles.chatRoomItemMain} data-chat-part="room-summary">
                       <strong data-chat-part="room-title">{getRoomDisplayTitle(room)}</strong>
                       <span>
@@ -2354,7 +2776,11 @@ export default function ChatsPage(): React.JSX.Element {
                       </span>
                     </span>
                     <span className={styles.chatRoomItemMeta} data-chat-part="room-meta">
-                      <span>{isTelegramPilot ? chatListDate(room.lastMessageAt) : formatDateTime(room.lastMessageAt)}</span>
+                      <span>{chatListDate(room.lastMessageAt)}</span>
+                      {(room.pinnedAt || room.muted) ? <span className={pilotStyles.roomMarkers}>
+                        {room.pinnedAt ? <span title="Закреплён"><ChatIcon name="pin" /></span> : null}
+                        {room.muted ? <span title="Без уведомлений"><ChatIcon name="mute" /></span> : null}
+                      </span> : null}
                       {room.unreadCount > 0 ? (
                         <span className={styles.chatUnread} data-chat-part="unread">{room.unreadCount}</span>
                       ) : null}
@@ -2364,18 +2790,8 @@ export default function ChatsPage(): React.JSX.Element {
               )}
             </div>
 
-            <div className={styles.chatArchiveBlock} data-chat-part="archive">
-              <button
-                type="button"
-                className={styles.chatArchiveToggle}
-                onClick={() => setIsArchiveOpen((current) => !current)}
-              >
-                <ChatIcon name="archive" />
-                <span>Архив</span>
-                <span>{archivedRooms.length}</span>
-              </button>
-
-              {isArchiveOpen ? (
+            {isArchiveOpen ? (
+              <div className={styles.chatArchiveBlock} data-chat-part="archive" data-archive-open>
                 <div className={`${styles.chatRoomList} ${styles.chatRoomListArchive}`}>
                   {isLoadingArchivedRooms ? (
                     <div className="ui-text-muted">Загрузка архива...</div>
@@ -2386,13 +2802,16 @@ export default function ChatsPage(): React.JSX.Element {
                       <div
                         key={room.id}
                         className={`${styles.chatRoomItem} ${styles.chatRoomItemArchived}`}
+                        data-chat-part="archive-room"
                       >
                         <button
                           type="button"
                           className={styles.chatRoomItemOpen}
                           disabled={archivedRoomsRevision !== accessRevision || room.capabilities.canUnhide !== true}
+                          aria-label={room.capabilities.canUnhide ? `Вернуть и открыть «${getRoomDisplayTitle(room)}»` : undefined}
                           onClick={() => void handleOpenArchivedRoom(room.id)}
                         >
+                          <UserAvatar fullName={getRoomDisplayTitle(room)} decorative photoUrl={roomAvatarUrl(room)} />
                           <span className={styles.chatRoomItemMain} data-chat-part="room-summary">
                             <strong data-chat-part="room-title">{getRoomDisplayTitle(room)}</strong>
                             <span>
@@ -2400,29 +2819,26 @@ export default function ChatsPage(): React.JSX.Element {
                             </span>
                           </span>
                           <span className={styles.chatRoomItemMeta} data-chat-part="room-meta">
-                            <span>{isTelegramPilot ? chatListDate(room.lastMessageAt) : formatDateTime(room.lastMessageAt)}</span>
+                            <span>{chatListDate(room.lastMessageAt)}</span>
                           </span>
+                          {room.capabilities.canUnhide ? <span className={pilotStyles.archiveAction}>Вернуть и открыть</span> : null}
                         </button>
-                        <Button variant="ghost" size="sm"
-                          disabled={archivedRoomsRevision !== accessRevision || room.capabilities.canUnhide !== true}
-                          onClick={() => void handleUnhideRoom(room.id)}
-                        >
-                          Вернуть
-                        </Button>
-                        {archivedRoomsRevision === accessRevision && room.capabilities.canUnhide !== true ? (
-                          <span className="ui-text-muted">Нет права возвращать этот чат из архива.</span>
-                        ) : null}
+                        {room.capabilities.canUnhide ? <IconButton title="Вернуть в список" aria-label={`Вернуть в список: ${getRoomDisplayTitle(room)}`}
+                            disabled={archivedRoomsRevision !== accessRevision} onClick={() => void handleUnhideRoom(room.id)}>
+                            <ChatIcon name="back" />
+                          </IconButton> : null}
                       </div>
                     ))
                   )}
                 </div>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </Surface>
 
           <Surface as="section" padding="md"
             className={styles.chatMain}
             data-chat-part="conversation"
+            data-chat-wallpaper={(activeRoomId ? wallpapers.rooms[activeRoomId] : undefined) ?? wallpapers.common}
             onDragEnter={(event) => {
               if (
                 !event.dataTransfer.types.includes('Files') ||
@@ -2458,20 +2874,6 @@ export default function ChatsPage(): React.JSX.Element {
               addPendingFiles(Array.from(event.dataTransfer.files));
             }}
           >
-            {activeRoom && explorer ? (
-              <ChatExplorer
-                key={activeRoom.id}
-                roomId={activeRoom.id}
-                roomTitle={getRoomDisplayTitle(activeRoom)}
-                canSearch={roomsRevision === accessRevision && activeRoom.capabilities.canSearch === true}
-                initialTab={explorer}
-                onClose={() => setExplorer(null)}
-                onMessage={(messageId) => {
-                  setExplorer(null);
-                  openSearchMessage(activeRoom.id, messageId);
-                }}
-              />
-            ) : null}
             {isDraggingFiles ? (
               <div className={styles.dropZone}>
                 <ChatIcon name="attach" />
@@ -2486,8 +2888,12 @@ export default function ChatsPage(): React.JSX.Element {
                     <button
                       type="button"
                       className={styles.chatBackButton}
+                      data-chat-part="rooms-back"
                       aria-label="К списку чатов"
-                      onClick={() => setIsRoomListOpen(true)}
+                      onClick={() => {
+                        setRoomLocation(null);
+                        setIsRoomListOpen(true);
+                      }}
                     >
                       <ChatIcon name="back" />
                     </button>
@@ -2495,10 +2901,10 @@ export default function ChatsPage(): React.JSX.Element {
                       type="button"
                       className={styles.roomIdentity}
                       data-chat-part="identity"
-                      aria-label={`Участники: ${activeRoom.participantCount}`}
-                      onClick={openParticipantsPanel}
+                      aria-label={`Информация о чате «${getRoomDisplayTitle(activeRoom)}»`}
+                      onClick={() => openChatInfo(lastInfoTab)}
                     >
-                      {isTelegramPilot ? <UserAvatar fullName={getRoomDisplayTitle(activeRoom)} size="medium" decorative /> : null}
+                      <UserAvatar fullName={getRoomDisplayTitle(activeRoom)} size="medium" decorative photoUrl={roomAvatarUrl(activeRoom)} />
                       <span className="ui-section-title">
                         {getRoomDisplayTitle(activeRoom)}
                       </span>
@@ -2516,23 +2922,33 @@ export default function ChatsPage(): React.JSX.Element {
                     <button
                       type="button"
                       className={styles.chatIconButton}
+                      data-chat-part="search-toggle"
                       aria-label="Поиск в этом чате"
-                      disabled={!activeRoom.capabilities.canSearch}
+                      disabled={!activeRoom.capabilities.canSearch || memberActionPending}
                       title="Поиск в этом чате (⌘/Ctrl+F)"
-                      onClick={() => setExplorer('search')}
+                      aria-expanded={infoPanelTab === 'search'}
+                      onClick={() => openChatInfo('search')}
                     >
                       <ChatIcon name="search" />
                     </button>
                     <button
                       type="button"
                       className={styles.chatIconButton}
-                      aria-label="Вложения чата"
-                      title="Вложения чата"
-                      onClick={() => setExplorer('media')}
+                      data-chat-part="info-toggle"
+                      aria-label="О чате"
+                      title="О чате"
+                      aria-expanded={Boolean(infoPanelTab && infoPanelTab !== 'search')}
+                      aria-controls={infoPanelTab ? 'chat-info-panel' : undefined}
+                      disabled={memberActionPending}
+                      onClick={() => {
+                        if (infoPanelTab && infoPanelTab !== 'search') closeChatInfo();
+                        else openChatInfo(lastInfoTab);
+                      }}
                     >
-                      <ChatIcon name="gallery" />
+                      <ChatIcon name="panel" />
                     </button>
-                    {activeRoom.capabilities.canHide ||
+                    {activeRoom.capabilities.canSearch ||
+                    activeRoom.capabilities.canHide ||
                     activeRoom.capabilities.canLeave ||
                     activeRoom.capabilities.canCloseGlobally ||
                     activeRoom.capabilities.canManage ? (
@@ -2540,6 +2956,7 @@ export default function ChatsPage(): React.JSX.Element {
                         <button
                           type="button"
                           className="chat-room-menu__trigger"
+                          data-header-id={activeRoom.id}
                           aria-label="Действия с чатом"
                           aria-haspopup="menu"
                           aria-expanded={isRoomMenuOpen}
@@ -2548,77 +2965,19 @@ export default function ChatsPage(): React.JSX.Element {
                           <ChatIcon name="more" />
                         </button>
                         {isRoomMenuOpen ? (
-                          <div
-                            className="chat-room-menu"
-                            role="menu"
-                            aria-label="Действия с чатом"
-                          >
-                            <Button
-                              role="menuitem"
-                              onClick={() => {
-                                setIsRoomMenuOpen(false);
-                                openParticipantsPanel();
-                              }}
-                            >
-                              <ChatIcon name="file" />
-                              Информация о чате
-                            </Button>
-                            {activeRoom.capabilities.canManage ? (
-                              <Button
-                                role="menuitem"
-                                onClick={() => {
-                                  setIsRoomSettingsOpen((current) => !current);
-                                  setIsRoomMenuOpen(false);
-                                }}
-                              >
-                                <ChatIcon name="edit" />
-                                Редактировать
-                              </Button>
-                            ) : null}
-                            {activeRoom.capabilities.canHide ? (
-                              <Button
-                                role="menuitem"
-                                onClick={() => {
-                                  setIsRoomMenuOpen(false);
-                                  void handleHideRoom();
-                                }}
-                              >
-                                <ChatIcon name="archive" />
-                                Скрыть чат
-                              </Button>
-                            ) : null}
-                            {activeRoom.capabilities.canLeave ? (
-                              <Button
-                                role="menuitem"
-                                onClick={() => {
-                                  setIsRoomMenuOpen(false);
-                                  void handleLeaveRoom();
-                                }}
-                              >
-                                <ChatIcon name="back" />
-                                Покинуть чат
-                              </Button>
-                            ) : null}
-                            {activeRoom.capabilities.canCloseGlobally ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="is-danger"
-                                onClick={() => {
-                                  setIsRoomMenuOpen(false);
-                                  void handleCloseRoom();
-                                }}
-                              >
-                                <ChatIcon name="close" />
-                                Закрыть для всех
-                              </button>
-                            ) : null}
-                          </div>
+                          <ChatContextMenu kind="header" anchorId={activeRoom.id} glass onClose={() => setIsRoomMenuOpen(false)}>
+                            {headerMenuItems}
+                          </ChatContextMenu>
                         ) : null}
                       </div>
                     ) : null}
                   </div>
                 </header>
+
+                {activeRoom.capabilities.canWrite ? <a href="#chat-composer-message" className={styles.composerSkipLink} onClick={event => {
+                  event.preventDefault();
+                  composerTextareaRef.current?.focus({ preventScroll: true });
+                }}>К полю сообщения</a> : null}
 
                 <div className={styles.chatMessageStage} data-chat-part="stage">
                   <div
@@ -2644,18 +3003,51 @@ export default function ChatsPage(): React.JSX.Element {
                     ) : null}
                     {isLoadingMessages ? (
                       <div className="ui-text-muted">Загрузка сообщений...</div>
-                    ) : messages.length === 0 ? (
+                    ) : historyView.length === 0 ? (
                       <div className={styles.chatEmpty}>
                         Пока нет сообщений. Напишите текст или прикрепите файл.
                       </div>
                     ) : (
-                      messages.map((message, messageIndex) => {
+                      historyView.map((message, messageIndex) => {
                         const isOwn = message.author?.id === user?.id;
                         const isEditing = editingMessageId === message.id;
+                        const hasMessageActions = canOpenMessageMenu(message);
+                        const previous = historyView[messageIndex - 1];
+                        const continues = continuesChatSeries(previous, message, initialUnreadMessageId);
+                        const followed = continuesChatSeries(message, historyView[messageIndex + 1], initialUnreadMessageId);
+                        const hasAttachments = !message.isDeleted && message.attachments.length > 0;
+                        const photosOnly = hasAttachments && message.attachments.every(isAttachmentImage);
+                        const moveTextBelowAttachments = hasAttachments && message.messageType !== 'system';
+                        const singlePhoto = photosOnly && message.attachments.length === 1;
+                        const showPhotoStamp = singlePhoto && !message.text && !isEditing;
+                        const reply = message.replyTo;
+                        const replySource = reply && !reply.isAccessRestricted && !reply.isDeleted ? visibleMessagesById.get(reply.id) : undefined;
+                        const replyPhoto = replySource && !replySource.isDeleted ? replySource.attachments.find(isAttachmentImage) : undefined;
+                        const replyExcerpt = reply
+                          ? reply.isDeleted || replySource?.isDeleted
+                            ? 'Сообщение удалено'
+                            : reply.text || chatAttachmentReplyLabel(replySource?.attachments)
+                          : 'Сообщение без текста';
+                        const messageTime = <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString('ru-RU')}>{chatTime(message.createdAt)}</time>;
+                        const messageStamp = (
+                          <div className={showPhotoStamp ? pilotStyles.photoStamp : pilotStyles.messageStamp}>
+                            {message.editedAt ? <span>изменено</span> : null}
+                            {messageTime}
+                          </div>
+                        );
+                        const messageText = message.text ? (
+                          <p className={styles.chatMessageText}>
+                            {message.messageType === 'system' ? chatSystemText(message.text, getChatSystemTarget(message.metadata)?.href ?? null) : renderChatMentions(message.text, user?.login)}
+                            {!hasAttachments ? <span className={pilotStyles.inlineStamp}>
+                              {message.editedAt ? 'изменено ' : ''}
+                              {messageTime}
+                            </span> : null}
+                          </p>
+                        ) : null;
 
                         return (
                           <React.Fragment key={message.id}>
-                            {isTelegramPilot && (messageIndex === 0 || chatDayKey(messages[messageIndex - 1]?.createdAt ?? message.createdAt) !== chatDayKey(message.createdAt)) ? (
+                            {(!previous || chatDayKey(previous.createdAt) !== chatDayKey(message.createdAt)) ? (
                               <div className={pilotStyles.dayDivider}><time dateTime={message.createdAt}>{chatDayLabel(message.createdAt)}</time></div>
                             ) : null}
                             {initialUnreadMessageId === message.id ? (
@@ -2665,8 +3057,19 @@ export default function ChatsPage(): React.JSX.Element {
                             ) : null}
                             <article
                               data-message-id={message.id}
+                              tabIndex={hasMessageActions ? message.id === tabStopMessageId ? 0 : -1 : undefined}
+                              aria-haspopup={hasMessageActions ? 'menu' : undefined}
+                              aria-keyshortcuts={hasMessageActions ? 'Shift+F10' : undefined}
+                              onFocus={event => {
+                                if (event.target === event.currentTarget) setFocusedMessage({ roomId: activeRoom.id, messageId: message.id });
+                              }}
                               data-chat-highlighted={highlightedMessageId === message.id || undefined}
                               data-chat-tone={message.messageType === 'system' ? 'system' : isOwn ? 'own' : 'incoming'}
+                              data-chat-continuation={continues || undefined}
+                              data-chat-followed={followed || undefined}
+                              data-chat-single-photo={singlePhoto && !isEditing || undefined}
+                              data-chat-attachments={hasAttachments && !isEditing ? photosOnly ? 'photos' : 'files' : undefined}
+                              data-chat-quick-reaction={message.capabilities.canReact && !isEditing || undefined}
                               className={`chat-message ${
                                 message.messageType === 'system'
                                   ? styles.chatMessageSystem
@@ -2679,92 +3082,96 @@ export default function ChatsPage(): React.JSX.Element {
                                   : ''
                               }`}
                               onContextMenu={(event) => {
-                                if (isTelegramPilot && window.getSelection()?.toString()) return;
+                                if (window.getSelection()?.toString()) return;
+                                if (!hasMessageActions || (event.target as Element).closest('.attachment-preview-stack')) return;
                                 if (!message.isDeleted) {
                                   event.preventDefault();
+                                  messageMenuPoint.current = { x: event.clientX, y: event.clientY };
+                                  setRoomContext(null);
                                   setOpenMessageActionsId(message.id);
                                   setOpenReactionUsersId(null);
                                 }
                               }}
                               onTouchStart={(event) => {
                                 clearMessageLongPressTimer();
+                                reactionTouch.current = null;
                                 if (
                                   (event.target as HTMLElement).closest(
-                                    'button, a, input, textarea',
+                                    'button, a, input, textarea, .attachment-preview-stack',
                                   )
-                                )
+                                ) {
+                                  lastReactionTap.current = null;
                                   return;
-                                if (!message.isDeleted) {
+                                }
+                                const touch = event.touches[0];
+                                if (message.capabilities.canReact && !isEditing && event.touches.length === 1 && touch) {
+                                  reactionTouch.current = { id: message.id, x: touch.clientX, y: touch.clientY, at: performance.now() };
+                                } else lastReactionTap.current = null;
+                                if (hasMessageActions) {
                                   messageLongPressTimerRef.current =
                                     window.setTimeout(() => {
-                                      if (isTelegramPilot && window.getSelection()?.toString()) return;
+                                      if (window.getSelection()?.toString()) return;
+                                      reactionTouch.current = null;
+                                      lastReactionTap.current = null;
+                                      messageMenuPoint.current = touch ? { x: touch.clientX, y: touch.clientY } : undefined;
+                                      setRoomContext(null);
                                       setOpenMessageActionsId(message.id);
                                       setOpenReactionUsersId(null);
                                     }, 480);
                                 }
                               }}
-                              onTouchEnd={clearMessageLongPressTimer}
-                              onTouchMove={clearMessageLongPressTimer}
-                              onTouchCancel={clearMessageLongPressTimer}
+                              onTouchEnd={(event) => {
+                                clearMessageLongPressTimer();
+                                const start = reactionTouch.current;
+                                reactionTouch.current = null;
+                                const touch = event.changedTouches[0];
+                                if (!start || !touch || event.touches.length || start.id !== message.id || window.getSelection()?.toString()) return;
+                                const ended = { id: message.id, x: touch.clientX, y: touch.clientY, at: performance.now() };
+                                const gesture = classifyReactionTap(start, ended, lastReactionTap.current);
+                                lastReactionTap.current = gesture === 'first' ? ended : null;
+                                if (gesture === 'double') void handleToggleHeart(message);
+                              }}
+                              onTouchMove={(event) => {
+                                clearMessageLongPressTimer();
+                                const touch = event.touches[0];
+                                if (reactionTouch.current && touch && movedBeyondReactionTap(reactionTouch.current, { x: touch.clientX, y: touch.clientY })) {
+                                  reactionTouch.current = null;
+                                  lastReactionTap.current = null;
+                                }
+                              }}
+                              onTouchCancel={() => {
+                                clearMessageLongPressTimer();
+                                reactionTouch.current = null;
+                                lastReactionTap.current = null;
+                              }}
                               onKeyDown={(event) => {
+                                if (hasMessageActions && event.target === event.currentTarget && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                                  const index = menuMessages.findIndex(item => item.id === message.id);
+                                  const next = menuMessages[index + (event.key === 'ArrowUp' ? -1 : 1)];
+                                  if (next) {
+                                    event.preventDefault();
+                                    messageListRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(next.id)}"]`)?.focus();
+                                  }
+                                  return;
+                                }
                                 if (
-                                  event.key === 'ContextMenu' ||
-                                  (event.shiftKey && event.key === 'F10')
+                                  hasMessageActions && event.currentTarget === event.target &&
+                                  (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
                                 ) {
                                   event.preventDefault();
+                                  messageMenuPoint.current = undefined;
                                   setOpenMessageActionsId(message.id);
                                 }
                               }}
                             >
-                              {isTelegramPilot ? (
-                                !isOwn && activeRoom.roomType !== 'direct' ? <div className={pilotStyles.messageAuthor}>{message.messageType === 'system' ? 'Система' : getUserDisplayName(message.author)}</div> : null
-                              ) : <div className={styles.chatMessageMeta} data-chat-part="message-meta">
-                                <strong>
-                                  {message.messageType === 'system'
-                                    ? 'Система'
-                                    : getUserDisplayName(message.author)}
-                                </strong>
-                                {message.author &&
-                                getUserSecondaryLabel(message.author) ? (
-                                  <span>
-                                    {getUserSecondaryLabel(message.author)}
-                                  </span>
-                                ) : null}
-                                <span>{formatDateTime(message.createdAt)}</span>
-                                {message.editedAt ? (
-                                  <span>изменено</span>
-                                ) : null}
-                              </div>}
-                              {!message.isDeleted &&
-                              (message.capabilities.canEdit ||
-                                message.capabilities.canDelete ||
-                                message.capabilities.canReply ||
-                                message.capabilities.canForward ||
-                                message.capabilities.canReact) ? (
-                                <button
-                                  type="button"
-                                  className="chat-message__more"
-                                  aria-label="Действия с сообщением"
-                                  aria-haspopup="menu"
-                                  aria-expanded={
-                                    openMessageActionsId === message.id
-                                  }
-                                  onClick={() => {
-                                    setOpenMessageActionsId((current) =>
-                                      current === message.id
-                                        ? null
-                                        : message.id,
-                                    );
-                                    setOpenReactionUsersId(null);
-                                  }}
-                                >
-                                  <ChatIcon name="more" />
-                                </button>
+                              {!isOwn && activeRoom.roomType !== 'direct' ? (
+                                <div className={pilotStyles.messageAuthor}>{message.messageType === 'system' ? 'Система' : getUserDisplayName(message.author)}</div>
                               ) : null}
 
                               {isEditing && !message.isDeleted ? (
                                 <div className={styles.chatEditBox}>
                                   <textarea
+                                    aria-label="Редактировать сообщение"
                                     value={editingText}
                                     onChange={(event) =>
                                       setEditingText(event.target.value)
@@ -2794,7 +3201,8 @@ export default function ChatsPage(): React.JSX.Element {
                               ) : (
                                 <>
                                   {message.replyTo ? (
-                                    <div className={styles.chatReplyPreview}>
+                                    <div className={pilotStyles.replyPreview}>
+                                      {replyPhoto ? <AttachmentThumbnail fileId={replyPhoto.id} /> : null}
                                       <strong>
                                         {message.replyTo.isAccessRestricted
                                           ? 'Недоступное сообщение'
@@ -2806,8 +3214,7 @@ export default function ChatsPage(): React.JSX.Element {
                                       </strong>
                                       {!message.replyTo.isAccessRestricted ? (
                                         <span>
-                                          {message.replyTo.text ||
-                                            'Сообщение без текста'}
+                                          {replyExcerpt}
                                         </span>
                                       ) : null}
                                     </div>
@@ -2825,35 +3232,36 @@ export default function ChatsPage(): React.JSX.Element {
                                           }`}
                                     </div>
                                   ) : null}
-                                  {message.text ? (
-                                    <p className={styles.chatMessageText}>
-                                      {isTelegramPilot && message.messageType === 'system' ? chatSystemText(message.text, getChatSystemTarget(message.metadata)?.href ?? null) : message.text}
-                                      {isTelegramPilot && !message.attachments.length ? <span className={pilotStyles.inlineStamp}>
-                                        {message.editedAt ? 'изменено ' : ''}
-                                        <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString('ru-RU')}>{chatTime(message.createdAt)}</time>
-                                      </span> : null}
-                                    </p>
-                                  ) : null}
+                                  {!moveTextBelowAttachments ? messageText : null}
                                   {message.messageType === 'system' ? (() => {
                                     const target = getChatSystemTarget(message.metadata);
                                     return target ? <ButtonLink variant="ghost" size="sm" href={target.href}>{target.label}</ButtonLink> : null;
                                   })() : null}
-                                  {!message.isDeleted &&
-                                  message.attachments.length > 0 ? (
-                                    <AttachmentPreviewList
-                                      files={message.attachments}
-                                      compactMetadata
-                                    />
+                                  {hasAttachments ? (
+                                    <div className={pilotStyles.messageAttachments}>
+                                      <AttachmentPreviewList files={message.attachments} chat chatMessage
+                                        getMessageContext={() => attachmentMessageContext(message, () => openSearchMessage(message.chatRoomId, message.id), () => void handleToggleHeart(message))} />
+                                      {showPhotoStamp ? messageStamp : null}
+                                    </div>
                                   ) : null}
+                                  {moveTextBelowAttachments ? messageText : null}
                                   {!message.isDeleted &&
                                   (message.reactionCounts.heart ?? 0) > 0 ? (
                                     <div className={styles.chatMessageFooter}>
-                                      {(message.reactionCounts.heart ?? 0) >
-                                      0 ? (
-                                        <div className={styles.chatReactionGroup}>
+                                        <div className={`${styles.chatReactionGroup} ${pilotStyles.reactionGroup}`}>
+                                          {message.capabilities.canReact ? (
+                                            <button type="button"
+                                              className={`chat-reaction-chip ${pilotStyles.reactionChip}`}
+                                              aria-pressed={message.myReactions.includes('heart')}
+                                              aria-label={`${message.myReactions.includes('heart') ? 'Убрать' : 'Поставить'} реакцию «Сердце». Всего: ${message.reactionCounts.heart}`}
+                                              onClick={() => void handleToggleHeart(message)}>
+                                              <ChatIcon name="heart" />
+                                              <span>{message.reactionCounts.heart}</span>
+                                            </button>
+                                          ) : null}
                                           <button
                                             type="button"
-                                            className={`chat-reaction-chip${message.myReactions.includes('heart') ? ' is-active' : ''}`}
+                                            className={`chat-reaction-chip${message.myReactions.includes('heart') ? ' is-active' : ''}${message.capabilities.canReact ? ` ${pilotStyles.reactionPeopleButton}` : ''}`}
                                             aria-expanded={
                                               openReactionUsersId === message.id
                                             }
@@ -2868,10 +3276,7 @@ export default function ChatsPage(): React.JSX.Element {
                                               setOpenMessageActionsId(null);
                                             }}
                                           >
-                                            <ChatIcon name="heart" />
-                                            <span>
-                                              {message.reactionCounts.heart}
-                                            </span>
+                                            {!message.capabilities.canReact ? <><ChatIcon name="heart" /><span>{message.reactionCounts.heart}</span></> : null}
                                             <span
                                               className={styles.chatReactionAvatars}
                                               aria-hidden="true"
@@ -2892,6 +3297,7 @@ export default function ChatsPage(): React.JSX.Element {
                                                   </span>
                                                 ))}
                                             </span>
+                                            {message.capabilities.canReact && !message.reactionUsers.heart?.length ? <ChatIcon name="people" /> : null}
                                           </button>
                                           {openReactionUsersId ===
                                           message.id ? (
@@ -2911,20 +3317,24 @@ export default function ChatsPage(): React.JSX.Element {
                                             </div>
                                           ) : null}
                                         </div>
-                                      ) : null}
                                     </div>
                                   ) : null}
                                 </>
                               )}
-                              {isTelegramPilot && (!message.text || message.attachments.length > 0 || isEditing) ? <div className={pilotStyles.messageStamp}>
-                                {message.editedAt ? <span>изменено</span> : null}
-                                <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString('ru-RU')}>{chatTime(message.createdAt)}</time>
-                              </div> : null}
+                              {!showPhotoStamp && (!message.text || hasAttachments || isEditing) ? messageStamp : null}
                               {openMessageActionsId === message.id ? (
-                                <ChatMessageMenu
-                                  glass={isTelegramPilot}
-                                  messageId={message.id}
+                                <ChatContextMenu
+                                  glass
+                                  anchorId={message.id}
+                                  point={messageMenuPoint.current}
                                   onClose={() => setOpenMessageActionsId(null)}
+                                  reactions={message.capabilities.canReact ? (
+                                      <button type="button" role="menuitemcheckbox" aria-checked={message.myReactions.includes('heart')}
+                                        aria-label={message.myReactions.includes('heart') ? 'Убрать реакцию «Сердце»' : 'Поставить реакцию «Сердце»'}
+                                        onClick={() => { setOpenMessageActionsId(null); void handleToggleHeart(message); }}>
+                                        <ChatIcon name="heart" />
+                                      </button>
+                                  ) : null}
                                 >
                                   {message.capabilities.canReply ? (
                                     <Button
@@ -2941,17 +3351,17 @@ export default function ChatsPage(): React.JSX.Element {
                                       Ответить
                                     </Button>
                                   ) : null}
+                                  {message.text ? (
+                                    <Button role="menuitem" onClick={() => {
+                                      setOpenMessageActionsId(null);
+                                      const source = message.text;
+                                      if (source) void navigator.clipboard.writeText(source).catch(() => setError('Не удалось скопировать текст.'));
+                                    }}><ChatIcon name="copy" />Копировать текст</Button>
+                                  ) : null}
                                   {message.capabilities.canForward ? (
                                     <Button
                                       role="menuitem"
-                                      onClick={() => {
-                                        setForwardingMessage(message);
-                                        setForwardQuery('');
-                                        setForwardTargetRoomId(
-                                          forwardTargetRooms.at(0)?.id ?? '',
-                                        );
-                                        setOpenMessageActionsId(null);
-                                      }}
+                                      onClick={() => openMessageForwarding(message)}
                                     >
                                       <ChatIcon name="forward" />
                                       Переслать
@@ -2970,20 +3380,6 @@ export default function ChatsPage(): React.JSX.Element {
                                       Редактировать
                                     </Button>
                                   ) : null}
-                                  {message.capabilities.canReact ? (
-                                    <Button
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setOpenMessageActionsId(null);
-                                        void handleToggleHeart(message);
-                                      }}
-                                    >
-                                      <ChatIcon name="heart" />
-                                      {message.myReactions.includes('heart')
-                                        ? 'Убрать реакцию'
-                                        : 'Поставить реакцию'}
-                                    </Button>
-                                  ) : null}
                                   {message.capabilities.canDelete ? (
                                     <button
                                       type="button"
@@ -2998,7 +3394,7 @@ export default function ChatsPage(): React.JSX.Element {
                                       Удалить
                                     </button>
                                   ) : null}
-                                </ChatMessageMenu>
+                                </ChatContextMenu>
                               ) : null}
                             </article>
                           </React.Fragment>
@@ -3039,7 +3435,8 @@ export default function ChatsPage(): React.JSX.Element {
                     onSubmit={handleSend}
                   >
                     {replyingTo ? (
-                      <div className={styles.chatComposerReply}>
+                      <div className={styles.chatComposerReply} data-chat-part="reply-draft">
+                        <ChatIcon name="reply" />
                         <div>
                           <strong>
                             Ответ для{' '}
@@ -3048,15 +3445,13 @@ export default function ChatsPage(): React.JSX.Element {
                               : 'Система'}
                           </strong>
                           <span>
-                            {replyingTo.text || 'Сообщение без текста'}
+                            {replyingTo.text || chatAttachmentReplyLabel(replyingTo.attachments)}
                           </span>
                         </div>
-                        <Button variant="ghost" size="sm"
-
-                          onClick={() => setReplyingTo(null)}
-                        >
-                          Отменить
-                        </Button>
+                        <IconButton aria-label="Отменить ответ" title="Отменить ответ" onClick={() => {
+                          setReplyingTo(null);
+                          composerTextareaRef.current?.focus();
+                        }}><ChatIcon name="close" /></IconButton>
                       </div>
                     ) : null}
                     {files.length > 0 ? (
@@ -3064,9 +3459,13 @@ export default function ChatsPage(): React.JSX.Element {
                         <PendingMediaList
                           files={files}
                           onRemove={removePendingFile}
+                          chat
+                          uploadProgress={uploadBatch.current?.roomId === activeRoomId ? attachmentProgress : undefined}
+                          publishing={publishingAttachments && uploadBatch.current?.roomId === activeRoomId}
                         />
                       </div>
                     ) : null}
+                    <ChatMentionOptions roomId={activeRoom.id} mentions={mentions} inputRef={composerTextareaRef} />
                     <div className={styles.chatComposerInputRow} data-chat-part="composer-input">
                       <AttachmentTrigger
                         title="Прикрепить файл (⌘/Ctrl+Shift+U)"
@@ -3087,9 +3486,18 @@ export default function ChatsPage(): React.JSX.Element {
                         }}
                       />
                       <textarea
+                        id="chat-composer-message"
                         ref={composerTextareaRef}
                         value={text}
-                        onChange={(event) => setText(event.target.value)}
+                        onChange={event => {
+                          setText(event.target.value);
+                          mentions.setCaret(event.target.selectionStart);
+                        }}
+                        onSelect={event => mentions.setCaret(event.currentTarget.selectionStart)}
+                        onBlur={mentions.close}
+                        aria-autocomplete={mentions.options.length ? 'list' : undefined}
+                        aria-controls={mentions.options.length ? mentions.id : undefined}
+                        aria-activedescendant={mentions.options.length ? `${mentions.id}-${mentions.selectedIndex}` : undefined}
                         onKeyDown={handleTextKeyDown}
                         onPaste={(event) => {
                           const pastedFiles = Array.from(
@@ -3124,23 +3532,65 @@ export default function ChatsPage(): React.JSX.Element {
                     </div>
                   </form>
                 ) : (
-                  <div className={styles.chatReadonlyNotice}>
-                    Нет права писать в этот чат.
-                  </div>
+                  <div className={styles.chatReadonlyNotice}>Только чтение</div>
                 )}
               </>
             ) : (
-              <div className={styles.chatEmpty}>Выберите чат слева.</div>
+              <div className={styles.chatEmpty} data-chat-part="empty">
+                <ChatIcon name="people" />
+                <strong>Выберите чат</strong>
+                <span>Переписка откроется здесь.</span>
+              </div>
             )}
           </Surface>
-          {isTelegramPilot ? participantsPanel : null}
+          {activeRoom && infoPanelTab ? (
+            <ChatInfoPanel
+              key={activeRoom.id}
+              tab={infoPanelTab}
+              busy={memberActionPending}
+              onTabChange={openChatInfo}
+              onClose={closeChatInfo}
+              heading={(
+                <div className={pilotStyles.panelIdentity}>
+                  {activeRoom.roomType === 'group' && activeRoom.capabilities.canManage ? <button type="button" className={pilotStyles.avatarPicker}
+                    aria-label="Изменить фото группы" title="Изменить фото группы" onClick={() => setRoomAvatarId(activeRoom.id)}>
+                    <UserAvatar fullName={getRoomDisplayTitle(activeRoom)} size="medium" decorative photoUrl={roomAvatarUrl(activeRoom)} />
+                    <span className={pilotStyles.avatarPickerIcon}><ChatIcon name="edit" /></span>
+                  </button> : <UserAvatar fullName={getRoomDisplayTitle(activeRoom)} size="medium" decorative photoUrl={roomAvatarUrl(activeRoom)} />}
+                  <div>
+                    <strong>{getRoomDisplayTitle(activeRoom)}</strong>
+                    <span>{infoPanelTab === 'search' ? 'Поиск в переписке' : `Участники: ${activeRoom.participantCount}`}</span>
+                  </div>
+                </div>
+              )}
+            >
+              {infoPanelTab === 'members' ? participantContent : (
+                <ChatPanelExplorer
+                  key={clearedAt ?? activeRoom.id}
+                  roomId={activeRoom.id}
+                  canSearch={roomsRevision === accessRevision && activeRoom.capabilities.canSearch === true}
+                  tab={infoPanelTab}
+                  getMessageContext={(source, goToSource, updateReaction) => {
+                    const message = messages.find(item => item.id === source.id) ?? source;
+                    return attachmentMessageContext(message, goToSource, () => {
+                      void handleToggleHeart(message).then(updated => { if (updated) updateReaction(updated); });
+                    }, true);
+                  }}
+                  onMessage={(messageId) => {
+                    closeChatInfo();
+                    openSearchMessage(activeRoom.id, messageId);
+                  }}
+                />
+              )}
+            </ChatInfoPanel>
+          ) : null}
         </div>
 
         {(canCreateDirectChat || canCreateGroupChat) && isCreateRoomOpen ? (
           <Dialog
             open
             onOpenChange={(open) => setIsCreateRoomOpen(open)}
-            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
+            className={`${styles.dialog} ${pilotStyles.dialog}`}
             data-chat-dialog="create"
             title={
               newRoomMode === 'group' && groupDetailsStep
@@ -3149,7 +3599,7 @@ export default function ChatsPage(): React.JSX.Element {
             }
             footer={
               <div className={styles.dialogActions}>
-                {isTelegramPilot ? <span className={pilotStyles.selectionSummary} aria-live="polite">Выбрано: {newRoomMode === 'direct' ? Number(Boolean(directTargetUserId)) : newRoomParticipantIds.length}</span> : null}
+                <span className={pilotStyles.selectionSummary} aria-live="polite">Выбрано: {newRoomMode === 'direct' ? Number(Boolean(directTargetUserId)) : newRoomParticipantIds.length}</span>
                 {newRoomMode === 'group' && groupDetailsStep ? (
                   <Button
                     onClick={() => setGroupDetailsStep(false)}
@@ -3270,7 +3720,7 @@ export default function ChatsPage(): React.JSX.Element {
             open
             onOpenChange={setIsRoomSettingsOpen}
             title="Редактировать чат"
-            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
+            className={`${styles.dialog} ${pilotStyles.dialog}`}
             footer={
               <div className={styles.dialogActions}>
                 <Button
@@ -3312,8 +3762,6 @@ export default function ChatsPage(): React.JSX.Element {
           </Dialog>
         ) : null}
 
-        {!isTelegramPilot ? participantsPanel : null}
-
         {forwardingMessage ? (
           <Dialog
             open
@@ -3324,7 +3772,7 @@ export default function ChatsPage(): React.JSX.Element {
               }
             }}
             title="Переслать сообщение"
-            className={`${styles.dialog}${isTelegramPilot ? ` ${pilotStyles.dialog}` : ''}`}
+            className={`${styles.dialog} ${pilotStyles.dialog}`}
             footer={
               <div className={styles.dialogActions}>
                 <Button
@@ -3338,10 +3786,10 @@ export default function ChatsPage(): React.JSX.Element {
                 <Button variant="primary"
                   type="submit"
                   form="chat-forward-form"
-                  disabled={!forwardTargetRooms.some((room) => room.id === forwardTargetRoomId) ||
-                    !messages.some((message) => message.id === forwardingMessage?.id && message.capabilities.canForward)}
+                  disabled={isForwarding || !forwardTargetRooms.some((room) => room.id === forwardTargetRoomId) ||
+                    !canForwardMessage(forwardingMessage, messages)}
                 >
-                  Переслать
+                  {isForwarding ? 'Пересылаем…' : 'Переслать'}
                 </Button>
               </div>
             }
@@ -3388,7 +3836,7 @@ export default function ChatsPage(): React.JSX.Element {
                     </button>
                   ))}
               </div>
-              {!messages.some((message) => message.id === forwardingMessage?.id && message.capabilities.canForward) ? (
+              {!canForwardMessage(forwardingMessage, messages) ? (
                 <p className={styles.hint} role="status">Нет права пересылать это сообщение.</p>
               ) : null}
               {!forwardTargetRooms.length ? (
