@@ -83,6 +83,8 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
   const [eligibleSelectedObjectIds, setEligibleSelectedObjectIds] = useState<string[]>([]);
   const selectedIdsKey = selected.map(item => item.id).sort().join(',');
   const optionsScope = JSON.stringify([scope, principal, objectSearch, selectedIdsKey]);
+  const ownPrincipalId = user?.id;
+  const ownPrincipalName = user?.fullName;
   const currentOptionsScope = useRef(optionsScope);
   currentOptionsScope.current = optionsScope;
   const accessCurrent = loadedScope === scope && !loading && !error;
@@ -123,7 +125,7 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
           for (const option of options) userOptions.current.set(option.value, option);
           setUsers(options);
           const targets = response.principals.map((entry) => ({ value: entry.id, label: entry.fullName, description: `@${entry.login}` }));
-          if (canCreateOwn && user) targets.unshift({ value: user.id, label: user.fullName, description: 'Мой собственный доступ' });
+          if (canCreateOwn && ownPrincipalId && ownPrincipalName !== undefined) targets.unshift({ value: ownPrincipalId, label: ownPrincipalName, description: 'Мой собственный доступ' });
           for (const target of targets) principalOptions.current.set(target.value, target);
           setPrincipals(targets);
           setOptionsCanCreate(response.capabilities?.canCreate === true);
@@ -133,7 +135,7 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
         .finally(() => { if (!cancelled && currentOptionsScope.current === optionsScope) setOptionsLoading(false); });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [open, principal, objectSearch, selectedIdsKey, canCreate, canCreateOwn, user, optionsScope]);
+  }, [open, principal, objectSearch, selectedIdsKey, canCreate, canCreateOwn, ownPrincipalId, ownPrincipalName, optionsScope]);
 
   const changePrincipal = (value: string): void => {
     if (!actionState.current.canCreate || currentScope.current !== scope || currentOptionsScope.current !== optionsScope || value === principal) return;
@@ -225,7 +227,7 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
             const response = await getSubstitutionOptions({ principalSearch: query });
             if (currentScope.current !== scope || !actionState.current.canCreate) return [];
             const targets = response.principals.map(entry => ({ value: entry.id, label: entry.fullName, description: `@${entry.login}` }));
-            if (canCreateOwn && user) targets.unshift({ value: user.id, label: user.fullName, description: 'Мой собственный доступ' });
+            if (canCreateOwn && ownPrincipalId && ownPrincipalName !== undefined) targets.unshift({ value: ownPrincipalId, label: ownPrincipalName, description: 'Мой собственный доступ' });
             for (const target of targets) principalOptions.current.set(target.value, target);
             return targets;
           }} />
