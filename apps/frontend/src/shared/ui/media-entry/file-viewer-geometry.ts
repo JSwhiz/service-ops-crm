@@ -20,6 +20,31 @@ export interface LensGeometry {
   backgroundY: number;
 }
 
+function getContainedPhoto(imageRect: ViewportRect, naturalWidth: number, naturalHeight: number): ViewportRect {
+  const scale = Math.min(imageRect.width / naturalWidth, imageRect.height / naturalHeight);
+  const width = naturalWidth * scale;
+  const height = naturalHeight * scale;
+  return {
+    width,
+    height,
+    left: imageRect.left + (imageRect.width - width) / 2,
+    top: imageRect.top + (imageRect.height - height) / 2,
+  };
+}
+
+export function getPhotoZoomAnchor(point: LensPoint, imageRect: ViewportRect, naturalWidth: number, naturalHeight: number): LensPoint | null {
+  if (naturalWidth <= 0 || naturalHeight <= 0 || imageRect.width <= 0 || imageRect.height <= 0) return null;
+  const photo = getContainedPhoto(imageRect, naturalWidth, naturalHeight);
+  const x = (point.x - photo.left) / photo.width;
+  const y = (point.y - photo.top) / photo.height;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+export function getPhotoSwipeDirection(dx: number, dy: number, elapsedMs: number): -1 | 1 | null {
+  if (elapsedMs > 700 || Math.abs(dx) < 52 || Math.abs(dx) <= Math.abs(dy) * 1.5) return null;
+  return dx < 0 ? 1 : -1;
+}
+
 /** Returns no lens when the pointer falls in letterboxing around the source image. */
 export function getLensGeometry(
   point: LensPoint,
@@ -38,11 +63,8 @@ export function getLensGeometry(
     naturalWidth <= 0 || naturalHeight <= 0 || zoom <= 0 || requestedDiameter <= 0
   ) return null;
 
-  const containScale = Math.min(imageRect.width / naturalWidth, imageRect.height / naturalHeight);
-  const contentWidth = naturalWidth * containScale;
-  const contentHeight = naturalHeight * containScale;
-  const contentLeft = imageRect.left + (imageRect.width - contentWidth) / 2;
-  const contentTop = imageRect.top + (imageRect.height - contentHeight) / 2;
+  const { width: contentWidth, height: contentHeight, left: contentLeft, top: contentTop } =
+    getContainedPhoto(imageRect, naturalWidth, naturalHeight);
   const contentRight = contentLeft + contentWidth;
   const contentBottom = contentTop + contentHeight;
 

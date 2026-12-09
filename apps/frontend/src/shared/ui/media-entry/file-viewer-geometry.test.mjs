@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { getLensGeometry } from './file-viewer-geometry.ts';
+import { getLensGeometry, getPhotoSwipeDirection, getPhotoZoomAnchor } from './file-viewer-geometry.ts';
 
 const viewport = { left: 0, top: 0, width: 800, height: 600 };
 
@@ -30,4 +30,20 @@ test('small sources scale enough to fill the lens without an empty background', 
   assert.ok(geometry);
   assert.equal(geometry.backgroundWidth >= geometry.diameter, true);
   assert.equal(geometry.backgroundHeight >= geometry.diameter, true);
+});
+
+
+test('photo swipes reject taps, vertical or diagonal scroll, and long drags', () => {
+  assert.equal(getPhotoSwipeDirection(-80, 14, 180), 1);
+  assert.equal(getPhotoSwipeDirection(80, 14, 180), -1);
+  assert.equal(getPhotoSwipeDirection(-20, 2, 180), null);
+  assert.equal(getPhotoSwipeDirection(-80, 60, 180), null);
+  assert.equal(getPhotoSwipeDirection(-80, 0, 900), null);
+});
+
+test('actual-size zoom anchors the point inside a fitted portrait, excluding empty margins', () => {
+  const box = { left: 100, top: 50, width: 400, height: 600 };
+  assert.deepEqual(getPhotoZoomAnchor({ x: 300, y: 500 }, box, 720, 2160), { x: 0.5, y: 0.75 });
+  assert.equal(getPhotoZoomAnchor({ x: 120, y: 500 }, box, 720, 2160), null);
+  assert.equal(getPhotoZoomAnchor({ x: 300, y: 500 }, box, 0, 0), null);
 });

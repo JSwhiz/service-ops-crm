@@ -5,6 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { deflateSync } from 'node:zlib';
 import ts from 'typescript';
+import { getPdfCanvasScale } from './pdf-reading-layout.ts';
 
 // Execute the component's actual effects without a browser, worker, or user file.
 // Only import.meta (unsupported by CommonJS) is substituted before transpiling.
@@ -21,7 +22,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function harness({ document = null, zoom = 100, pdfjs, fetch, canvas: suppliedCanvas, resizeSupported = true } = {}) {
+function harness({ document = null, zoom = 100, pdfjs, fetch, canvas: suppliedCanvas, resizeSupported = true, compact = false } = {}) {
   const states = [];
   const effects = [];
   const context = {};
@@ -60,7 +61,9 @@ function harness({ document = null, zoom = 100, pdfjs, fetch, canvas: suppliedCa
     fetch,
     require(name) {
       if (name === 'react') return react;
-      if (name === 'pdfjs-dist') return typeof pdfjs === 'function' ? pdfjs() : pdfjs;
+      if (name === 'pdfjs-dist/legacy/build/pdf.mjs') return typeof pdfjs === 'function' ? pdfjs() : pdfjs;
+      if (name === './pdf-reading-layout') return { getPdfCanvasScale };
+      if (name === './pdf-reading-pane') return { PdfReadingPane: () => null };
       if (name.endsWith('.module.css')) return new Proxy({}, { get: (_, key) => key });
       if (name.startsWith('@/shared/ui/')) return {};
       throw new Error(`Unexpected test import: ${name}`);
@@ -70,7 +73,7 @@ function harness({ document = null, zoom = 100, pdfjs, fetch, canvas: suppliedCa
     stateIndex = 0;
     refIndex = 0;
     effects.length = 0;
-    return module.exports.PdfDocumentPreview({ url: '/authenticated-preview', title: 'Synthetic PDF', downloadUrl: '/original' });
+    return module.exports.PdfDocumentPreview({ url: '/authenticated-preview', title: 'Synthetic PDF', downloadUrl: '/original', compact });
   };
   render();
   const waitForState = (index, predicate) => new Promise((resolve) => {
@@ -217,7 +220,7 @@ function scanPdf(width, height) {
 }
 
 test('pinned PDF.js retains the oversized scan image operators with the approved resize configuration', { timeout: 10_000 }, async () => {
-  const pdfjs = await import('pdfjs-dist');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   for (const limit of [16_000_000, -1]) {
     const task = pdfjs.getDocument({ data: scanPdf(4001, 4000), maxImageSize: limit, canvasMaxAreaInBytes: 32 * 1024 * 1024, verbosity: 0 });
     try {
@@ -237,8 +240,23 @@ function nodes(tree) {
   return [tree, ...nodes(tree.children)];
 }
 
+test('compact PDF navigation consumes page arrows inside the document gallery', () => {
+  const h = harness({ document: {}, compact: true });
+  h.states[2] = 3;
+  const reader = h.render();
+  const controls = nodes(reader).map(node => node.props?.['aria-label']);
+  assert.ok(controls.includes('Следующая страница'));
+  assert.ok(controls.includes('Увеличить масштаб'));
+  let stopped = false;
+  let prevented = false;
+  reader.props.onKeyDown({ key: 'ArrowRight', stopPropagation: () => { stopped = true; }, preventDefault: () => { prevented = true; } });
+  assert.equal(stopped, true);
+  assert.equal(prevented, true);
+  assert.equal(h.states[1], 2);
+});
+
 test('oversized scan paints actual content through the component with a bounded output canvas', { timeout: 10_000 }, async () => {
-  const pdfjs = await import('pdfjs-dist');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const requirePdf = createRequire(import.meta.resolve('pdfjs-dist'));
   const { createCanvas } = requirePdf('@napi-rs/canvas');
   const canvas = createCanvas(300, 150);
@@ -271,7 +289,7 @@ test('oversized scan paints actual content through the component with a bounded 
 });
 
 test('a small scan still paints real image pixels with the approved resize policy', { timeout: 10_000 }, async () => {
-  const pdfjs = await import('pdfjs-dist');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const requirePdf = createRequire(import.meta.resolve('pdfjs-dist'));
   const { createCanvas } = requirePdf('@napi-rs/canvas');
   const canvas = createCanvas(300, 150);

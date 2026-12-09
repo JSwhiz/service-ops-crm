@@ -4,6 +4,7 @@ export interface FilePreviewItem {
   mimeType: string;
   sizeBytes: number;
   createdAt: string;
+  imageDimensions?: { width: number; height: number };
   viewUrl?: string;
   downloadUrl?: string;
 }
@@ -19,6 +20,7 @@ export interface FileView {
   previewType: 'image' | 'pdf' | 'text' | 'unsupported';
   previewStatus: 'pending' | 'processing' | 'ready' | 'failed';
   thumbnailUrl: string | null;
+  imagePlaceholderWebp?: string;
   inlineContentUrl: string | null;
   downloadUrl: string;
   errorMessage: string | null;
