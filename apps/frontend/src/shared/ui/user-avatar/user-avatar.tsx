@@ -42,6 +42,7 @@ export interface UserAvatarProps {
   variant?: 'colored' | 'soft';
   /** Decorative next to a visible name. */
   decorative?: boolean;
+  photoUrl?: string;
 }
 
 export function UserAvatar({
@@ -49,6 +50,7 @@ export function UserAvatar({
   size = 'medium',
   variant = 'colored',
   decorative = false,
+  photoUrl,
 }: UserAvatarProps): React.JSX.Element {
   return (
     <span
@@ -60,6 +62,7 @@ export function UserAvatar({
       title={decorative ? undefined : fullName}
     >
       {getInitials(fullName, variant === 'colored' ? 1 : 2)}
+      {photoUrl ? <img key={photoUrl} src={photoUrl} alt="" onError={event => { event.currentTarget.hidden = true; }} /> : null}
     </span>
   );
 }

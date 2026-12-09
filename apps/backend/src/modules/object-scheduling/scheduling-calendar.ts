@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import type { PositionFieldsDto, TemplateDto } from './scheduling.dto';
 import type { PositionView, PreviewResponse } from './scheduling.types';
@@ -18,6 +19,22 @@ export function legacyFactRange(date: string) {
   const next = new Date(dateOnly(date).getTime() + DAY).toISOString().slice(0,10);
   return {gte: legacyFactDay(date), lt: legacyFactDay(next)};
 }
+/** An effective schedule owns the date even on days off or before a group is staffed. */
+export async function hasActiveAttendanceSchedule(
+  tx: Prisma.TransactionClient, objectId: string, operationDate: string,
+): Promise<boolean> {
+  const positions = await tx.objectStaffPosition.findMany({
+    where: { objectId },
+    select: { revisions: {
+      where: { effectiveFrom: { lte: dateOnly(operationDate) } },
+      orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }],
+      take: 1,
+      select: { archived: true },
+    } },
+  });
+  return positions.some(({ revisions }) => revisions[0]?.archived === false);
+}
+
 export function boundedDates(from: string, to: string): string[] {
   const start = dateOnly(from).getTime(); const end = dateOnly(to).getTime();
   if (end < start || (end - start) / DAY >= 93) throw new BadRequestException('Диапазон должен включать от 1 до 93 дней');
@@ -52,7 +69,7 @@ export function validatePlan(input: PositionFieldsDto): void {
     }
   }
 }
-function working(template: TemplateDto, date: string, offset: number): boolean {
+export function isWorkingScheduleDay(template: TemplateDto, date: string, offset: number): boolean {
   const exception = template.exceptions?.find(x => x.date === date);
   if (exception) return exception.working;
   if (template.kind === 'weekly') return (template.weekdays ?? []).includes(dateOnly(date).getUTCDay() || 7);
@@ -74,7 +91,7 @@ export function calendarPreview(positions: PositionView[], from: string, to: str
     const dayShifts: PreviewResponse['shifts'] = [];
     const plannedRanges = new Map<string, {startsAt: string; endsAt: string}>();
     for (const group of revision.groups) {
-      if (!working(revision.template, date, group.offsetDays)) continue;
+      if (!isWorkingScheduleDay(revision.template, date, group.offsetDays)) continue;
       const assignments = group.assignments.filter(a => a.from <= date && (!a.to || a.to >= date));
       if (!assignments.length) warning('UNFILLED_GROUP', `В группе «${group.name}» нет назначенных сотрудников`);
       for (const range of group.timeRanges) for (const assignment of assignments) {

@@ -122,7 +122,6 @@ export function ObjectPlanningPanel({ objectId, item, onChanged, financialRevisi
   </> }));
 
   return <Stack gap="xl">
-    <TeamCompensationPanel key={objectId} objectId={objectId} financialRevision={financialRevision} writable={!['frozen', 'closed', 'archived'].includes(item.status)} onSavedWithoutAccess={onSavedWithoutAccess} />
     {error && (!modalOpen || loadedAccessRevision !== accessRevision) ? <Alert tone="danger" action={<Button disabled={pending} onClick={() => {
       void getObjectPlanning(objectId).then((value) => { if (editingRef.current) setData(value); else apply(value); setLoadedAccessRevision(accessRevision); setError(null); }).catch((e: unknown) => setError(getErrorMessage(e, 'Не удалось обновить данные.')));
     }}>Обновить данные</Button>}>{error}</Alert> : null}
@@ -174,8 +173,9 @@ export function ObjectPlanningPanel({ objectId, item, onChanged, financialRevisi
             <p className="ui-text-muted">Начало лета: {annualDate(data.summerStartsOn)}. Начало зимы: {annualDate(data.winterStartsOn)}.</p>
             <FactStrip items={profileFacts(profiles.slice(1))} />
           </details> : null}
+          <details>
+          <summary>Готовые условия штатных позиций</summary>
           <div className="ui-section-header">
-            <h4 className="ui-section-title">Готовые условия штатных позиций</h4>
             <a href="#team">Перейти к команде</a>
           </div>
           {contourError ? <Alert tone="danger" action={<Button onClick={() => setContourRetry((value) => value + 1)}>Повторить</Button>}>{contourError}</Alert>
@@ -195,6 +195,7 @@ export function ObjectPlanningPanel({ objectId, item, onChanged, financialRevisi
                   <p className="ui-section-subtitle">Действуют с {new Date(`${contour.effectiveFrom.slice(0, 10)}T12:00:00Z`).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}. Назначение условия на позицию — в разделе «Команда».</p>
                 </div>;
               })}</div> : <p className="ui-text-muted">Отдельные условия не заведены. Используются действующие условия сотрудника и объекта.</p>}
+          </details>
           <p className="ui-section-subtitle">Один контур — один оплачиваемый выход сотрудника за дату; отдельные дневной и ночной контуры могут суммироваться. План графика сам по себе не создаёт начисление. Индивидуальные исключения и ранее сохранённые суммы здесь не пересчитываются.</p>
         </> : null}
         <p className="ui-section-subtitle">Часовой пояс — Москва. Предыдущий сезон заканчивается накануне начала следующего. Новые условия вводятся с явной текущей или будущей датой; сохранённые начисления остаются прежними.</p>
@@ -225,5 +226,6 @@ export function ObjectPlanningPanel({ objectId, item, onChanged, financialRevisi
       </AccessSnapshotBoundary>
     </> : null}
     </AccessSnapshotBoundary>
+    <TeamCompensationPanel key={objectId} objectId={objectId} financialRevision={financialRevision} writable={!['frozen', 'closed', 'archived'].includes(item.status)} onSavedWithoutAccess={onSavedWithoutAccess} />
   </Stack>;
 }

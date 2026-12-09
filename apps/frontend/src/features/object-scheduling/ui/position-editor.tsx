@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 
 import { Alert, Button, Field } from '@/shared/ui/foundation';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { SearchableSelect, type SearchableSelectOption } from '@/shared/ui/searchable-select/searchable-select';
 import { Select } from '@/shared/ui/searchable-select/select';
 import { applyPreset, schedulePresets, type PositionDraft } from '../model/schedule-draft';
@@ -35,22 +36,22 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
         <Field label="Название позиции" required>
           <input value={value.name} maxLength={200} disabled={disabled} onChange={(event) => patch({ name: event.target.value })} placeholder="Например, уборщик территории" />
         </Field>
-        <Field label="Условия оплаты позиции" description="Например: «Уборщица» → «Уборка». Выбор применяется ко всем интервалам. Отдельные дневные и ночные условия можно уточнить ниже.">
+        {contours.length || positionContour ? <Field label="Условия оплаты позиции" description="Применяются ко всем интервалам.">
           <Select value={positionContour} disabled={disabled || !canSelectPayConditions} onChange={(event) => {
             if (event.target.value === '__mixed__') return;
             const contourId = event.target.value || null;
             patch({ intervals: value.intervals.map((interval) => ({ ...interval, contourId })), groups: value.groups.map((group) => ({ ...group, intervals: group.intervals.map((interval) => ({ ...interval, contourId })) })) });
           }}>
-            <option value="">Оплата объекта / сотрудника</option>
+            <option value="">По условиям объекта / сотрудника</option>
             {positionContour === '__mixed__' ? <option value="__mixed__">Разные условия по интервалам</option> : null}
             {positionContour && positionContour !== '__mixed__' && !contours.some((contour) => contour.value === positionContour) ? <option value={positionContour}>Сохранённые условия</option> : null}
             {contours.map((contour) => <option key={contour.value} value={contour.value}>{contour.label}</option>)}
           </Select>
-        </Field>
-        <Field label="Количество мест" description="Необязательно. Пустое поле — численность не задана.">
+        </Field> : <PayConditionsSummary label="Условия оплаты позиции" />}
+        <Field label="Количество мест">
           <input type="number" min={0} max={10000} step={1} value={value.headcount} disabled={disabled} onChange={(event) => patch({ headcount: event.target.value })} />
         </Field>
-        <Field label="Нужно одновременно на смене" description="Отдельно от общего штата. Если не задано, сервер использует потребность в одном сотруднике.">
+        <Field label="Нужно одновременно на смене" description="По умолчанию — 1 сотрудник.">
           <input type="number" min={1} max={10000} step={1} value={value.requiredPerShift} disabled={disabled} onChange={(event) => patch({ requiredPerShift: event.target.value })} />
         </Field>
         <Field label="Шаблон графика">
@@ -58,8 +59,8 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
             {schedulePresets.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}
           </Select>
         </Field>
-        <Field label="Действует с" description="Дата начала действия новой версии.">
-          <DatePicker value={value.effectiveDate} disabled={disabled} onChange={(effectiveDate) => patch({ effectiveDate })} />
+        <Field label="График действует с" description="С какого дня применять этот график." required>
+          <DatePicker displayFormat="numeric" min={moscowDateKey()} draftKey={`position:${value.key}:effective`} value={value.effectiveDate} disabled={disabled} onChange={(effectiveDate) => patch({ effectiveDate })} />
         </Field>
       </div>
       {value.preset === 'weekly' ? (
@@ -70,8 +71,8 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
         </div>
       ) : (
         <div className={styles.section}>
-          <Field label="Начало цикла" description="Без даты график сохраняется как шаблон. Календарные даты не определяются.">
-            <DatePicker value={value.anchorDate} disabled={disabled} onChange={(anchorDate) => patch({ anchorDate })} />
+          <Field className={styles.cycleDate} label="Первый день цикла" description="Определяет чередование смен. Пусто — только шаблон.">
+            <DatePicker displayFormat="numeric" draftKey={`position:${value.key}:cycle`} value={value.anchorDate} disabled={disabled} onChange={(anchorDate) => patch({ anchorDate })} />
           </Field>
           <div className={styles.cycle} aria-label="Последовательность цикла">
             {value.cycle.map((working, index) => <Button key={index} size="sm" disabled={disabled} aria-pressed={working} onClick={() => patch({ preset: 'custom', cycle: value.cycle.map((day, dayIndex) => dayIndex === index ? !day : day) })}>
@@ -87,20 +88,19 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
       {value.groups.length === 0 ? <Alert tone="info">Добавьте группу ротации, чтобы задать интервалы работы и сотрудников.</Alert> : null}
       <section className={styles.section} aria-label="Группы ротации">
         <h3 className="ui-section-title">Группы ротации</h3>
-        <p className="ui-text-muted">Число групп не задаёт численность и не создаёт выходы. Покрытие проверяется серверным предпросмотром.</p>
         {!canAssignEmployees ? <Alert tone="info">{employeeAccessMessage ?? 'Выбор сотрудников недоступен с текущими правами.'}</Alert> : null}
         {employeeError ? <Alert tone="danger">{employeeError}</Alert> : null}
         {value.groups.map((group, groupIndex) => <section key={group.key} className={styles.section} aria-label={`Группа ${groupIndex + 1}`}>
           <div className={styles.grid}>
             <Field label="Название группы"><input value={group.name} disabled={disabled} onChange={(event) => changeGroup(group.key, { name: event.target.value })} /></Field>
-            <Field label="Сдвиг, дней" description="Фаза относительно начала цикла."><input type="number" min={-3660} max={3660} step={1} value={group.offset} disabled={disabled || value.preset === 'weekly'} onChange={(event) => changeGroup(group.key, { offset: event.target.value })} /></Field>
+            <Field label="Сдвиг, дней" description="От первого дня цикла."><input type="number" min={-3660} max={3660} step={1} value={group.offset} disabled={disabled || value.preset === 'weekly'} onChange={(event) => changeGroup(group.key, { offset: event.target.value })} /></Field>
           </div>
           <GroupIntervals value={group.intervals} disabled={disabled} contours={contours} canSelectPayConditions={canSelectPayConditions} onChange={(intervals) => changeGroup(group.key, { intervals })} />
           {group.assignments.map((assignment, assignmentIndex) => <div key={`${assignment.employeeId}-${assignmentIndex}`} className={styles.employee}>
             <strong>{assignment.employeeName}</strong>
             <div className={styles.grid}>
-              <Field label="Назначен с"><DatePicker value={assignment.startDate} disabled={disabled || !canAssignEmployees} onChange={(startDate) => changeGroup(group.key, { assignments: group.assignments.map((item, index) => index === assignmentIndex ? { ...item, startDate } : item) })} /></Field>
-              <Field label="Назначен по" description="Пусто — без даты окончания."><DatePicker value={assignment.endDate} disabled={disabled || !canAssignEmployees} onChange={(endDate) => changeGroup(group.key, { assignments: group.assignments.map((item, index) => index === assignmentIndex ? { ...item, endDate } : item) })} /></Field>
+              <Field label="Назначен с" required><DatePicker displayFormat="numeric" draftKey={`position:${value.key}:${group.key}:${assignment.employeeId}:from`} value={assignment.startDate} disabled={disabled || !canAssignEmployees} onChange={(startDate) => changeGroup(group.key, { assignments: group.assignments.map((item, index) => index === assignmentIndex ? { ...item, startDate } : item) })} /></Field>
+              <Field label="Назначен по" description="Пусто — без даты окончания."><DatePicker displayFormat="numeric" draftKey={`position:${value.key}:${group.key}:${assignment.employeeId}:to`} min={assignment.startDate || undefined} value={assignment.endDate} disabled={disabled || !canAssignEmployees} onChange={(endDate) => changeGroup(group.key, { assignments: group.assignments.map((item, index) => index === assignmentIndex ? { ...item, endDate } : item) })} /></Field>
             </div>
             <div><Button disabled={disabled || !canAssignEmployees} onClick={() => changeGroup(group.key, { assignments: group.assignments.filter((_item, index) => index !== assignmentIndex) })}>Убрать назначение</Button></div>
           </div>)}
@@ -127,9 +127,19 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
         </section>)}
         <div><Button disabled={disabled || value.groups.length >= 32} onClick={() => patch({ groups: [...value.groups, { key: crypto.randomUUID(), name: `Группа ${value.groups.length + 1}`, offset: '0', assignments: [], intervals: value.intervals.map((interval) => ({ ...interval, key: crypto.randomUUID() })) }] })}>Добавить группу</Button></div>
       </section>
-      <Alert tone="info">Группа ротации не является контуром оплаты. Один сотрудник в одном контуре получает оплату за выход один раз в день. Явно заданные отдельные дневной и ночной контуры суммируются в дневной ячейке. Месячная оплата рассчитывается по прежней формуле и не умножается на число смен или групп. Сохранение графика не подтверждает присутствие и не создаёт выплату.</Alert>
+      <details className={styles.help}>
+        <summary>Как график связан с оплатой</summary>
+        <p>Фонд распределяется по оплачиваемым местам. Число групп его не увеличивает. За день отдельные условия оплаты суммируются, по каждому из них начисление учитывается один раз. Факт выхода отмечается отдельно.</p>
+      </details>
     </div>
   );
+}
+
+function PayConditionsSummary({ label }: { label: string }): React.JSX.Element {
+  return <div className="ui-field">
+    <span className="ui-field__label">{label}</span>
+    <span className="ui-text-muted">По условиям объекта / сотрудника</span>
+  </div>;
 }
 
 function GroupIntervals({ value, disabled, onChange, contours, canSelectPayConditions }: { value: PositionDraft['intervals']; disabled: boolean; onChange: (value: PositionDraft['intervals']) => void; contours: { value: string; label: string }[]; canSelectPayConditions: boolean }): React.JSX.Element {
@@ -140,12 +150,13 @@ function GroupIntervals({ value, disabled, onChange, contours, canSelectPayCondi
       <Field label="Окончание"><input value={interval.end} placeholder="18:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" disabled={disabled} onChange={(event) => onChange(value.map((item, itemIndex) => itemIndex === index ? { ...item, end: event.target.value } : item))} /></Field>
       <label><input type="checkbox" checked={interval.nextDay} disabled={disabled} onChange={(event) => onChange(value.map((item, itemIndex) => itemIndex === index ? { ...item, nextDay: event.target.checked } : item))} /> Окончание на следующий день</label>
       <Button disabled={disabled || value.length <= 1} onClick={() => onChange(value.filter((_item, itemIndex) => itemIndex !== index))}>Убрать интервал {index + 1}</Button>
-      <p className="ui-text-muted">{interval.contourId ? 'Выбраны отдельные условия оплаты. Выбор готовых условий не разрешает менять ставки.' : 'Оплата по действующим условиям сотрудника и объекта.'}</p>
-      <Field label="Условия оплаты интервала"><Select value={interval.contourId ?? ''} disabled={disabled || !canSelectPayConditions} onChange={(event) => onChange(value.map((item, itemIndex) => itemIndex === index ? { ...item, contourId: event.target.value || null } : item))}>
-        <option value="">Оплата объекта / сотрудника</option>
+      <div className={styles.intervalPay}>
+      {contours.length || interval.contourId ? <Field label="Условия оплаты интервала"><Select value={interval.contourId ?? ''} disabled={disabled || !canSelectPayConditions} onChange={(event) => onChange(value.map((item, itemIndex) => itemIndex === index ? { ...item, contourId: event.target.value || null } : item))}>
+        <option value="">По условиям объекта / сотрудника</option>
         {interval.contourId && !contours.some((contour) => contour.value === interval.contourId) ? <option value={interval.contourId}>Сохранённый контур</option> : null}
         {contours.map((contour) => <option key={contour.value} value={contour.value}>{contour.label}</option>)}
-      </Select></Field>
+      </Select></Field> : <PayConditionsSummary label="Условия оплаты интервала" />}
+      </div>
     </div>)}
     <div><Button disabled={disabled || value.length >= 12} onClick={() => onChange([...value, { key: crypto.randomUUID(), start: '09:00', end: '18:00', nextDay: false, contourId: null }])}>Добавить интервал</Button></div>
   </div>;

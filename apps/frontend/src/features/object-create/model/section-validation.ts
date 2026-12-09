@@ -3,7 +3,9 @@ export interface SectionValidationControl {
   validity: { valid: boolean };
   validationMessage: string;
   closest: (selector: string) => { getAttribute: (name: string) => string | null } | null;
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
+  scrollIntoView?: (options?: ScrollIntoViewOptions) => void;
+  parentElement?: HTMLElement | null;
   reportValidity: () => boolean;
 }
 
@@ -35,7 +37,11 @@ export function revealSectionValidationIssue(
 ): void {
   if (issue.sectionId) reveal(issue.sectionId);
   schedule(() => {
-    issue.control.focus();
+    for (let parent = issue.control.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    issue.control.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    issue.control.focus({ preventScroll: true });
     issue.control.reportValidity();
   });
 }

@@ -49,14 +49,15 @@ export function restrictedPositionChanges(value: PositionDraft, baseline: Positi
 }
 export const schedulePresets = [
   { value: 'weekly', label: '5/2 — понедельник–пятница' },
-  { value: '2/2', label: '2/2 — стандартный' },
+  { value: '2/2', label: '2/2 — две группы, ежедневное покрытие' },
+  { value: '2/2-single', label: '2/2 — одна группа' },
   { value: '3/3', label: '3/3' },
   { value: '1/3', label: '1/3' },
   { value: '5/2', label: '5 рабочих / 2 отдыха — скользящий цикл' },
   { value: 'custom', label: 'Своя последовательность' },
 ];
 export function applyPreset(draft: PositionDraft, preset: string): PositionDraft {
-  const [work, rest] = preset === 'weekly' ? [5, 2] : preset.split('/').map(Number);
+  const [work, rest] = preset === 'weekly' ? [5, 2] : preset.replace('-single', '').split('/').map(Number);
   if (!work || !rest) return { ...draft, preset };
   const length = work + rest;
   const phase = Number(draft.groups[0]?.offset ?? 0);

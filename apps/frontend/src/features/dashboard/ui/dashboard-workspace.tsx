@@ -17,10 +17,12 @@ import { listOneTimeOrders } from '@/entities/one-time-order/api/one-time-order-
 import type { OneTimeOrderListResponse } from '@/entities/one-time-order/model/one-time-order.types';
 import { listTasks } from '@/entities/task/api/task-client';
 import type { TaskItem, TaskListResponse } from '@/entities/task/model/task.types';
+import { ApiError } from '@/shared/api/fetcher';
 import { useAuth } from '@/shared/auth/use-auth';
 import { getUserGreetingName } from '@/shared/lib/display-name';
 import { EmptyState, Surface } from '@/shared/ui/foundation';
 
+import { DashboardLoadState } from './dashboard-primitives';
 import styles from './dashboard-workspace.module.css';
 
 type MoneyState = { accounts: AccountabilityAccountListItem[]; submitted: number; closures: number; receiptCount: number; receiptAmount: number };
@@ -54,35 +56,40 @@ function buildAttention(approvals: ApprovalRequestItem[], tasks: TaskItem[]): Ar
 
 export function DashboardWorkspace(): React.JSX.Element {
   const { user } = useAuth();
+  const userId = user?.id;
   const canAccessDashboard = user?.capabilities?.canAccessDashboard === true;
   const [data, setData] = useState<DashboardData>({ approvals:[], tasks:EMPTY_TASKS, objects:[], orders:EMPTY_ORDERS, employees:EMPTY_EMPLOYEES, unassignedEmployees:0, overdueCandidates:0, money:EMPTY_MONEY });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     if (!canAccessDashboard) return;
     let active = true;
-    const safe = async <T,>(promise: Promise<T>, fallback: T): Promise<T> => promise.catch(() => fallback);
+    const scoped = <T,>(promise: Promise<T>, fallback: T): Promise<T> => promise.catch((error: unknown) => {
+      if (error instanceof ApiError && error.statusCode === 403) return fallback;
+      throw error;
+    });
     const loadMoney = async (): Promise<MoneyState> => {
       if (!user?.capabilities?.canReviewAccountability) return EMPTY_MONEY;
-      const accounts = await safe(listAccountabilityAccounts(), []);
+      const accounts = await scoped(listAccountabilityAccounts(), []);
       if (!active) return EMPTY_MONEY;
       const submitted = accounts.reduce((sum, account) => sum + account.summary.submittedExpensesCount, 0);
       const closures = accounts.filter((account) => account.status === 'closing_requested').length;
-      const details = await Promise.all(accounts.map((account) => safe(getAccountabilityAccountByUserId(account.user.id), null)));
+      const details = await Promise.all(accounts.map((account) => scoped(getAccountabilityAccountByUserId(account.user.id), null)));
       const receipts = details.flatMap((detail) => detail?.fundings ?? []).filter((funding) => funding.fundingType === 'one_time_order_receipt' && funding.entryDirection === 'credit');
       return { accounts, submitted, closures, receiptCount: receipts.length, receiptAmount: receipts.reduce((sum, item) => sum + Number(item.amount), 0) };
     };
 
     setLoading(true); setFailed(false);
     void Promise.all([
-      safe(listApprovalRequests({ status:'pending' }), []),
-      safe(listTasks({ page:1, limit:24, sortBy:'dueAt', sortDirection:'asc' }), EMPTY_TASKS),
-      safe(listObjects(), []),
-      safe(listOneTimeOrders({ page:1, limit:8, sortBy:'executionStartDate', sortDirection:'asc' }), EMPTY_ORDERS),
-      safe(listEmployees({ archiveState:'active', page:1, limit:1 }), EMPTY_EMPLOYEES),
-      safe(listEmployees({ archiveState:'active', hasActiveObjectAssignment:false, page:1, limit:1 }), EMPTY_EMPLOYEES),
-      user?.capabilities?.canAccessCandidates ? safe(listCandidates({ slaState:'overdue', archiveState:'active', page:1, limit:1 }), { items:[], page:1, limit:1, total:0, totalPages:0 }) : Promise.resolve({ items:[], page:1, limit:1, total:0, totalPages:0 }),
+      scoped(listApprovalRequests({ status:'pending' }), []),
+      scoped(listTasks({ page:1, limit:24, sortBy:'dueAt', sortDirection:'asc' }), EMPTY_TASKS),
+      scoped(listObjects(), []),
+      scoped(listOneTimeOrders({ page:1, limit:8, sortBy:'executionStartDate', sortDirection:'asc' }), EMPTY_ORDERS),
+      scoped(listEmployees({ archiveState:'active', page:1, limit:1 }), EMPTY_EMPLOYEES),
+      scoped(listEmployees({ archiveState:'active', hasActiveObjectAssignment:false, page:1, limit:1 }), EMPTY_EMPLOYEES),
+      user?.capabilities?.canAccessCandidates ? scoped(listCandidates({ slaState:'overdue', archiveState:'active', page:1, limit:1 }), { items:[], page:1, limit:1, total:0, totalPages:0 }) : Promise.resolve({ items:[], page:1, limit:1, total:0, totalPages:0 }),
       loadMoney(),
     ]).then(([approvals,tasks,objects,orders,employees,unassigned,candidates,moneyState]) => {
       if (!active) return;
@@ -90,7 +97,7 @@ export function DashboardWorkspace(): React.JSX.Element {
       setLoading(false);
     }).catch(() => { if (active) { setFailed(true); setLoading(false); } });
     return () => { active = false; };
-  }, [canAccessDashboard, user?.capabilities?.canAccessCandidates, user?.capabilities?.canReviewAccountability]);
+  }, [canAccessDashboard, userId, user?.capabilities?.canAccessCandidates, user?.capabilities?.canReviewAccountability, loadAttempt]);
 
   const attention = useMemo(() => buildAttention(data.approvals, data.tasks.items), [data.approvals, data.tasks.items]);
   const activeObjects = useMemo(() => data.objects.filter((item) => item.status === 'active'), [data.objects]);
@@ -101,13 +108,13 @@ export function DashboardWorkspace(): React.JSX.Element {
   const name = user ? getUserGreetingName(user) : '';
 
   if (!canAccessDashboard) return <Surface padding="md"><EmptyState title="Рабочий стол недоступен" description="У вас нет доступа к рабочему столу." /></Surface>;
+  if (loading || failed) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
   return <div className={styles.root}>
     <section className={styles.intro}>
       <div className={styles.introCopy}><div className={styles.greeting}>{greeting()}{name ? `, ${name}` : ''}</div><div className={styles.summary}>{loading ? 'Обновляем рабочую сводку…' : attentionCount > 0 ? `На сегодня ${attentionCount} ${attentionCount === 1 ? 'вопрос требует' : 'вопроса требуют'} внимания` : 'На сегодня срочных вопросов нет'}</div></div>
       <div className={styles.health}><i className={`${styles.dot} ${attentionCount > 0 ? styles.attentionDot : ''}`} />{loading ? 'Обновление' : attentionCount > 0 ? 'Есть приоритеты' : 'Спокойный контур'}</div>
     </section>
-    {failed ? <div className={styles.notice}>Часть данных рабочего стола временно недоступна.</div> : null}
 
     <div className={styles.grid}>
       <div className={styles.left}>

@@ -2,20 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 
-import {
-  getObjectById,
-  listObjectAuditLogs,
-} from '@/entities/object/api/object-client';
-import type {
-  ObjectAuditLogItem,
-  ServiceObject,
-} from '@/entities/object/model/object.types';
+import { getObjectById, listObjectAuditLogs } from '@/entities/object/api/object-client';
+import type { ObjectAuditLogItem, ServiceObject } from '@/entities/object/model/object.types';
 import { ObjectHistoryList } from '@/features/object-history/ui/object-history-list';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
-import { BackLink } from '@/shared/ui/foundation';
+import { ApiError } from '@/shared/api/fetcher';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
+import { useAuth } from '@/shared/auth/use-auth';
+import { Alert, BackLink, Button, LoadingState } from '@/shared/ui/foundation';
 
-function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.trim() ? error.message : fallback;
+function isAccessError(error: unknown): boolean {
+  return error instanceof ApiError && [401, 403, 404].includes(error.statusCode);
 }
 
 export default function ObjectHistoryPage({
@@ -23,38 +20,45 @@ export default function ObjectHistoryPage({
 }: {
   params: Promise<{ id: string }>;
 }): React.JSX.Element {
+  const { capabilitiesRefreshError } = useAuth();
+  const accessRevision = useAccessRevision();
   const [objectId, setObjectId] = useState('');
-  const [item, setItem] = useState<ServiceObject | null>(null);
-  const [auditItems, setAuditItems] = useState<ObjectAuditLogItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [coreAttempt, setCoreAttempt] = useState(0);
+  const [auditAttempt, setAuditAttempt] = useState(0);
+  const [core, setCore] = useState<{ params: typeof params; revision: string; attempt: number; item?: ServiceObject; error?: string }>();
+  const [audit, setAudit] = useState<{ core: ServiceObject; attempt: number; items?: ObjectAuditLogItem[]; error?: string }>();
+  const currentCore = !capabilitiesRefreshError && core?.params === params && core.revision === accessRevision && core.attempt === coreAttempt ? core : undefined;
+  const item = currentCore?.item;
+  const currentAudit = item && audit?.core === item && audit.attempt === auditAttempt ? audit : undefined;
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async (): Promise<void> => {
-      const resolved = await params;
-      if (cancelled) return;
-      setObjectId(resolved.id);
-      setIsLoading(true);
-      setLoadError(null);
+    if (capabilitiesRefreshError) return;
+    let active = true;
+    const context = { params, revision: accessRevision, attempt: coreAttempt };
+    void (async () => {
+      const { id } = await params;
+      if (!active) return;
+      setObjectId(id);
       try {
-        const [objectResponse, auditResponse] = await Promise.all([
-          getObjectById(resolved.id),
-          listObjectAuditLogs(resolved.id),
-        ]);
-        if (!cancelled) {
-          setItem(objectResponse);
-          setAuditItems(auditResponse);
-        }
+        const response = await getObjectById(id);
+        if (active) setCore({ ...context, item: response });
       } catch (error) {
-        if (!cancelled) setLoadError(getErrorMessage(error, 'Не удалось загрузить историю объекта.'));
-      } finally {
-        if (!cancelled) setIsLoading(false);
+        if (active) setCore({ ...context, error: isAccessError(error) ? 'Объект не найден или недоступен.' : 'Не удалось загрузить объект.' });
       }
-    };
-    void load();
-    return () => { cancelled = true; };
-  }, [params]);
+    })();
+    return () => { active = false; };
+  }, [params, accessRevision, capabilitiesRefreshError, coreAttempt]);
+
+  useEffect(() => {
+    if (!item) return;
+    let active = true;
+    void listObjectAuditLogs(item.id)
+      .then(items => { if (active) setAudit({ core: item, attempt: auditAttempt, items }); })
+      .catch(error => {
+        if (active) setAudit({ core: item, attempt: auditAttempt, error: isAccessError(error) ? 'Журнал изменений недоступен.' : 'Не удалось загрузить журнал изменений.' });
+      });
+    return () => { active = false; };
+  }, [item, auditAttempt]);
 
   return (
     <div className={`ui-page object-history-page ${styles.page}`}>
@@ -63,18 +67,16 @@ export default function ObjectHistoryPage({
       </BackLink>
       <header className={styles.historyHeader}>
         <div className={styles.historyHeading}>
-          <span className={styles.historyEyebrow}>История изменений</span>
+          <span className={styles.historyEyebrow}>Журнал изменений</span>
           <h1 className={styles.historyTitle}>{item?.name ?? 'Объект'}</h1>
         </div>
       </header>
 
-      {isLoading ? (
-        <div className={styles.notice}>Загрузка истории…</div>
-      ) : loadError ? (
-        <div className={styles.error}>{loadError}</div>
-      ) : (
-        <ObjectHistoryList items={auditItems} />
-      )}
+      {capabilitiesRefreshError ? <Alert tone="warning" role="alert">{capabilitiesRefreshError}</Alert>
+        : currentCore?.error ? <Alert tone="warning" role="alert" action={<Button onClick={() => setCoreAttempt(value => value + 1)}>Повторить загрузку объекта</Button>}>{currentCore.error}</Alert>
+        : currentAudit?.error ? <Alert tone="warning" role="alert" action={<Button onClick={() => setAuditAttempt(value => value + 1)}>Повторить загрузку журнала</Button>}>{currentAudit.error}</Alert>
+        : currentAudit?.items ? <ObjectHistoryList items={currentAudit.items} />
+        : <LoadingState label={item ? 'Загрузка журнала' : 'Загрузка объекта'} />}
     </div>
   );
 }

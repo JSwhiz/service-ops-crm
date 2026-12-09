@@ -83,7 +83,7 @@ export class StorageService implements OnModuleInit {
     return this.bucket;
   }
 
-  async downloadObject(objectKey: string): Promise<{
+  async downloadObject(objectKey: string, options?: { range?: string; signal?: AbortSignal }): Promise<{
     body: Buffer;
     contentType: string;
     contentLength: number;
@@ -92,7 +92,9 @@ export class StorageService implements OnModuleInit {
       new GetObjectCommand({
         Bucket: this.bucket,
         Key: objectKey,
+        Range: options?.range,
       }),
+      { abortSignal: options?.signal },
     );
 
     if (!response.Body) {

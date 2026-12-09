@@ -7,3 +7,72 @@
 .table :global(.task-table__title) { white-space: normal; overflow-wrap: anywhere; }
 .table :global(.task-table__meta) { white-space: normal; }
 .table .confirmation { white-space: nowrap; font-size: var(--ui-text-xs); }
+
+.objectTasks {
+  display: grid;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.objectTasks li {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  overflow-wrap: anywhere;
+}
+
+.objectTasks li + li {
+  border-top: 1px solid var(--ui-border);
+}
+
+.objectTaskLink {
+  min-height: var(--ui-control-md);
+  align-content: center;
+  font-weight: 650;
+}
+
+.objectTaskMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-sm);
+}
+
+.objectTaskSections {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-3);
+}
+
+.objectTaskProgress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.finishedTasks {
+  min-width: 0;
+  padding: var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+}
+
+.finishedTasks > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.finishedTasks[open] > summary,
+.finishedTasks > .objectTaskProgress {
+  margin-block: var(--ui-space-2);
+}

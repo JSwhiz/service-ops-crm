@@ -1,11 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 
-import { buildChatRealtimeUrl } from '@/entities/chat/api/chat-client';
+import { buildChatRealtimeUrl, listChatRooms } from '@/entities/chat/api/chat-client';
 import { dismissNotification, getNotificationUnreadCount, listNotifications, markAllNotificationsRead, markNotificationRead } from '@/entities/notification/api/notification-client';
-import type { AppNotification } from '@/entities/notification/model/notification.types';
+import type { AppNotification, NotificationListResponse } from '@/entities/notification/model/notification.types';
 import { ApiError, fetcher } from '@/shared/api/fetcher';
 import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
 import { Alert, Button, IconButton } from '@/shared/ui/foundation';
@@ -57,31 +57,240 @@ function isUnavailable(error: unknown): boolean {
   return error instanceof ApiError && (error.statusCode === 403 || error.statusCode === 404);
 }
 
-export function NotificationBell(): React.JSX.Element {
+const PAGE_SIZE = 15;
+type ListRequest = { kind: 'append' | 'replace'; throughPage: number };
+
+const OPEN_ERRORS = {
+  open: 'Не удалось открыть уведомление. Попробуйте ещё раз.',
+  read: 'Не удалось отметить уведомление прочитанным. Попробуйте ещё раз.',
+  dismiss: 'Не удалось скрыть уведомление. Попробуйте открыть его ещё раз.',
+};
+
+export function NotificationBell({ open, onOpenChange }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}): React.JSX.Element {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const titleId = useId();
   const [hasNativeNotifications, setHasNativeNotifications] = useState(false);
   useOpenAccessRefresh(open || hasNativeNotifications, undefined, hasNativeNotifications);
   const [count, setCount] = useState(0);
-  const [items, setItems] = useState<AppNotification[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [list, setList] = useState<NotificationListResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [listFailure, setListFailure] = useState<ListRequest | null>(null);
+  const [pendingTarget, setPendingTarget] = useState<{ id: string; href: string } | null>(null);
+  const [navigating, startNavigation] = useTransition();
   const [toasts, setToasts] = useState<AppNotification[]>([]);
   const [browserPermission, setBrowserPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [browserNotificationsEnabled, setBrowserNotificationsEnabled] = useState(false);
   const seenNotificationIds = useRef(new Set<string>());
   const dismissedIds = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
-  const [openingId, setOpeningId] = useState<string | null>(null);
-  const openingRef = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const listRequest = useRef(0);
+  const listOpen = useRef(false);
+  const loadedPages = useRef(0);
+  const unreadRequest = useRef(0);
+  const listLoading = useRef(false);
+
+  const refreshCount = useCallback(async (): Promise<void> => {
+    const request = ++unreadRequest.current;
+    try {
+      const { count } = await getNotificationUnreadCount();
+      if (request === unreadRequest.current) setCount(count);
+    } catch {
+      // Keep the most recent count until the next successful refresh.
+    }
+  }, []);
+
+  const loadList = useCallback(async (next: ListRequest): Promise<void> => {
+    if (!listOpen.current || (next.kind === 'append' && listLoading.current)) return;
+    const request = ++listRequest.current;
+    listLoading.current = true;
+    setLoading(true);
+    setListFailure(null);
+    try {
+      const firstPage = next.kind === 'append' ? next.throughPage : 1;
+      const pages = await Promise.all(Array.from(
+        { length: next.throughPage - firstPage + 1 },
+        (_, index) => listNotifications(firstPage + index, PAGE_SIZE),
+      ));
+      if (request !== listRequest.current) return;
+      const last = pages[pages.length - 1]!;
+      const entries = pages.flatMap((page) => page.items);
+      setList((current) => {
+        const previous = next.kind === 'append' ? current?.items ?? [] : [];
+        const items = new Map([...previous, ...entries].map((item) => [item.id, item]));
+        return { ...last, items: Array.from(items.values()).filter((item) => !dismissedIds.current.has(item.id)) };
+      });
+      loadedPages.current = Math.min(last.page, Math.max(1, last.totalPages));
+    } catch {
+      if (request === listRequest.current) setListFailure(next);
+    } finally {
+      if (request === listRequest.current) {
+        listLoading.current = false;
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  const refreshList = useCallback((): void => {
+    if (loadedPages.current > 0) void loadList({ kind: 'replace', throughPage: loadedPages.current });
+  }, [loadList]);
 
   useEffect(() => {
-    let active = true;
-    const refresh = (): void => { void getNotificationUnreadCount().then((value) => { if (active) setCount(value.count); }).catch(() => undefined); };
+    const refresh = (): void => { void refreshCount(); };
     refresh();
     const timer = window.setInterval(refresh, 30_000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { unreadRequest.current += 1; window.clearInterval(timer); };
+  }, [refreshCount]);
+
+  useEffect(() => {
+    if (!open) return;
+    listOpen.current = true;
+    setList(null);
+    void loadList({ kind: 'replace', throughPage: 1 });
+    return () => {
+      listOpen.current = false;
+      loadedPages.current = 0;
+      listLoading.current = false;
+      listRequest.current += 1;
+    };
+  }, [loadList, open]);
+
+  const hasOlder = Boolean(list && list.page < list.totalPages);
+  const loadOlder = useCallback((): void => {
+    if (hasOlder && !listFailure && !busyRef.current && !listLoading.current) {
+      void loadList({ kind: 'append', throughPage: loadedPages.current + 1 });
+    }
+  }, [hasOlder, listFailure, loadList]);
+
+  useEffect(() => {
+    const root = scrollRef.current;
+    const sentinel = moreRef.current;
+    if (!open || !root || !sentinel || loading || busy || listFailure || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadOlder();
+    }, { root, rootMargin: '0px 0px 120px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [busy, listFailure, loadOlder, loading, open]);
+
+  const removeFromList = useCallback(async (id: string): Promise<void> => {
+    await dismissNotification(id);
+    const active = document.activeElement;
+    if (panelRef.current?.contains(active)) {
+      panelRef.current.focus({ preventScroll: true });
+    } else if (rootRef.current?.contains(active) && active?.closest('.notification-toast')) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    dismissedIds.current.add(id);
+    setList((current) => current && { ...current, items: current.items.filter((entry) => entry.id !== id) });
+    setToasts((current) => current.filter((entry) => entry.id !== id));
   }, []);
+
+  const openNotification = useCallback(async (item: AppNotification): Promise<void> => {
+    if (busyRef.current || dismissedIds.current.has(item.id)) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    let stage: keyof typeof OPEN_ERRORS = 'open';
+    let waitingForRoute = false;
+    try {
+      const target = item.targetUrl ? getSafeLocalTarget(item.targetUrl) : null;
+      if (item.targetUrl && !target) throw new Error('Ссылка уведомления недоступна.');
+      const entityPath = target && /^\/(objects|one-time-orders|tasks|candidates|employees)\/([^/?#]+)/.exec(target);
+      if (entityPath) await fetcher(`/${entityPath[1]}/${entityPath[2]}`, { method: 'GET' });
+      if (target?.startsWith('/visit-plans?')) await fetcher(target, { method: 'GET' });
+      if (target?.startsWith('/chats?')) {
+        const roomId = new URL(target, window.location.origin).searchParams.get('roomId');
+        const activeRooms = await listChatRooms({ view: 'active' });
+        if (!activeRooms.some((room) => room.id === roomId)) {
+          setError('Чат недоступен или находится в архиве. Уведомление осталось в списке.');
+          onOpenChange(true);
+          return;
+        }
+      }
+
+      if (!item.readAt) {
+        stage = 'read';
+        const read = await markNotificationRead(item.id);
+        setList((current) => current && { ...current, items: current.items.map((entry) => entry.id === item.id ? read : entry) });
+        void refreshCount();
+      }
+
+      if (target) {
+        setPendingTarget({ id: item.id, href: target });
+        startNavigation(() => router.push(target));
+        waitingForRoute = true;
+        return;
+      }
+
+      stage = 'dismiss';
+      await removeFromList(item.id);
+      refreshList();
+    } catch (caught) {
+      onOpenChange(true);
+      setError(stage === 'open' && isUnavailable(caught)
+        ? 'Карточка недоступна: у вас нет доступа или запись удалена.'
+        : OPEN_ERRORS[stage]);
+    } finally {
+      if (!waitingForRoute) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  }, [onOpenChange, refreshCount, refreshList, removeFromList, router, startNavigation]);
+
+  useEffect(() => {
+    if (!pendingTarget || navigating) return;
+    let observer: MutationObserver | undefined;
+    const finish = (): void => {
+      // The target may guard a URL change while an edit confirmation is open.
+      if (document.querySelector('dialog[open]')) {
+        if (!observer) {
+          observer = new MutationObserver(() => {
+            window.cancelAnimationFrame(frame);
+            frame = window.requestAnimationFrame(finish);
+          });
+          observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+        }
+        return;
+      }
+
+      observer?.disconnect();
+      setPendingTarget(null);
+      if (window.location.href !== new URL(pendingTarget.href, window.location.origin).href) {
+        setError(OPEN_ERRORS.open);
+        onOpenChange(true);
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+
+      if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true });
+      onOpenChange(false);
+      void removeFromList(pendingTarget.id).catch(() => {
+        setError('Карточка открыта, но уведомление не удалось скрыть.');
+      }).finally(() => {
+        busyRef.current = false;
+        setBusy(false);
+        refreshList();
+      });
+    };
+    let frame = window.requestAnimationFrame(finish);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [navigating, onOpenChange, pendingTarget, refreshList, removeFromList]);
 
   useEffect(() => {
     if (!('Notification' in window)) {
@@ -118,10 +327,8 @@ export function NotificationBell(): React.JSX.Element {
           };
           if (event.type !== 'notification.created' || !event.payload?.id) return;
           const item = { ...event.payload, readAt: null };
-          setCount((current) => current + 1);
-          setItems((current) => current.some((entry) => entry.id === item.id) ? current : [item, ...current].slice(0, 15));
-          void getNotificationUnreadCount().then((value) => setCount(value.count)).catch(() => undefined);
-          void listNotifications(1, 15).then((result) => setItems(result.items)).catch(() => undefined);
+          void refreshCount();
+          if (!busyRef.current && !listLoading.current) refreshList();
           if (!seenNotificationIds.current.has(item.id)) {
             seenNotificationIds.current.add(item.id);
             setToasts((current) => [...current, item].slice(-3));
@@ -139,7 +346,7 @@ export function NotificationBell(): React.JSX.Element {
               browserNotification.onclick = () => {
                 if (stopped || !nativeNotifications.has(browserNotification)) return;
                 window.focus();
-                openNotification(item);
+                void openNotification(item);
                 closeNative(browserNotification);
               };
             }
@@ -161,90 +368,56 @@ export function NotificationBell(): React.JSX.Element {
       // The header remounts this component when the access revision changes.
       for (const notification of nativeNotifications.keys()) closeNative(notification);
     };
-  }, [browserNotificationsEnabled, router]);
+  }, [browserNotificationsEnabled, openNotification, refreshCount, refreshList]);
 
   useEffect(() => {
     if (!open) return;
 
     const handlePointerDown = (event: PointerEvent): void => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpen(false);
+        onOpenChange(false);
       }
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
 
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [onOpenChange, open]);
 
-  const toggle = (): void => {
-    const next = !open;
-    setOpen(next);
-    if (next) { setError(null); setLoading(true); void listNotifications(1, 15).then((result) => setItems(result.items)).catch(() => setError('Не удалось загрузить уведомления.')).finally(() => setLoading(false)); }
+  const dismiss = async (item: AppNotification): Promise<void> => {
+    if (busyRef.current || !item.readAt || dismissedIds.current.has(item.id)) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await removeFromList(item.id);
+      refreshList();
+    } catch {
+      setError('Не удалось скрыть уведомление. Попробуйте ещё раз.');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
-  function openNotification(item: AppNotification): void {
-    if (dismissedIds.current.has(item.id) || openingRef.current) return;
-    openingRef.current = item.id;
-    setOpeningId(item.id);
+  const markAllRead = async (): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
-    void (async () => {
-      try {
-        if (!item.readAt) {
-          try {
-            const read = await markNotificationRead(item.id);
-            setItems((current) => current.map((entry) => entry.id === item.id ? read : entry));
-          } catch (caught) {
-            setOpen(true);
-            setError(isUnavailable(caught)
-              ? 'У вас нет права отметить это уведомление прочитанным или оно больше недоступно.'
-              : 'Не удалось отметить уведомление прочитанным. Попробуйте ещё раз.');
-            return;
-          }
-          void getNotificationUnreadCount().then((value) => setCount(value.count)).catch(() => undefined);
-        }
-        const target = item.targetUrl ? getSafeLocalTarget(item.targetUrl) : null;
-        if (item.targetUrl && !target) throw new Error('Ссылка уведомления недоступна.');
-        if (target) {
-          const entityPath = /^\/(objects|one-time-orders)\/([^/?#]+)/.exec(target);
-          if (entityPath) await fetcher(`/${entityPath[1]}/${entityPath[2]}`, { method: 'GET' });
-          setOpen(false);
-          router.push(target);
-        }
-      } catch (caught) {
-        setOpen(true);
-        setError(isUnavailable(caught)
-          ? 'Карточка недоступна: у вас нет доступа или запись удалена.'
-          : 'Не удалось открыть уведомление. Попробуйте ещё раз.');
-      } finally {
-        openingRef.current = null;
-        setOpeningId(null);
-      }
-    })();
-  }
-
-  const dismiss = (item: AppNotification): void => {
-    if (!item.readAt || dismissedIds.current.has(item.id)) return;
-    dismissedIds.current.add(item.id);
-    setItems((current) => current.filter((entry) => entry.id !== item.id));
-    setToasts((current) => current.filter((entry) => entry.id !== item.id));
-    setError(null);
-    void dismissNotification(item.id).catch(() => {
-      dismissedIds.current.delete(item.id);
-      setItems((current) => current.some((entry) => entry.id === item.id) ? current : [...current, item].sort((left, right) => right.createdAt.localeCompare(left.createdAt)));
-      setError('Не удалось скрыть уведомление. Попробуйте ещё раз.');
-      void listNotifications(1, 15).then((result) => setItems(result.items)).catch(() => undefined);
-    });
+    try {
+      await markAllNotificationsRead();
+      if (panelRef.current?.contains(document.activeElement)) panelRef.current.focus({ preventScroll: true });
+      await refreshCount();
+      refreshList();
+    } catch {
+      setError('Не удалось прочитать уведомления. Попробуйте ещё раз.');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   const requestBrowserPermission = (): void => {
@@ -265,26 +438,42 @@ export function NotificationBell(): React.JSX.Element {
     });
   };
 
+  const items = list?.items.filter((item) => !dismissedIds.current.has(item.id)) ?? [];
+
   return (
-    <div className="notification-bell" ref={rootRef}>
+    <div className="notification-bell" ref={rootRef} onKeyDown={(event) => {
+      if (open && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        triggerRef.current?.focus({ preventScroll: true });
+        onOpenChange(false);
+      }
+    }} onBlur={(event) => {
+      if (open && event.relatedTarget && !rootRef.current?.contains(event.relatedTarget)) onOpenChange(false);
+    }}>
       <button
+        ref={triggerRef}
         type="button"
         className="notification-bell__trigger"
-        onClick={toggle}
+        onClick={() => onOpenChange(!open)}
         aria-label={`Уведомления, непрочитанных: ${count}`}
         aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         title="Уведомления"
       >
         <BellIcon />
-        {count > 0 ? <span>{count > 99 ? '99+' : count}</span> : null}
+        {count > 0 ? <span className="notification-bell__badge" aria-hidden="true">{count > 99 ? '99+' : count}</span> : null}
       </button>
 
       {open ? (
-        <div className="notification-popover">
+        <div className="notification-popover" id={panelId} ref={panelRef} role="region" aria-labelledby={titleId} tabIndex={-1}>
           <div className="notification-popover__header">
-            <strong>Уведомления</strong>
+            <div className={styles.title}>
+              <strong id={titleId}>Уведомления</strong>
+              {count > 0 ? <span>Непрочитанных: {count}</span> : null}
+            </div>
             {count > 0 ? (
-              <Button onClick={() => { void markAllNotificationsRead().then(async () => { const [unread, list] = await Promise.all([getNotificationUnreadCount(), listNotifications(1, 15)]); setCount(unread.count); setItems(list.items); }).catch(() => setError('Не удалось прочитать уведомления.')); }}>
+              <Button aria-disabled={busy} onClick={() => void markAllRead()}>
                 Прочитать все
               </Button>
             ) : null}
@@ -296,24 +485,41 @@ export function NotificationBell(): React.JSX.Element {
           ) : browserPermission === 'denied' ? (
             <div className="notification-browser-permission" role="status">Разрешите уведомления для сайта в настройках браузера.</div>
           ) : null}
-          <div className="notification-popover__list">
-            {error ? <Alert tone="warning">{error}</Alert> : null}
-            {loading ? <div className="ui-text-muted">Загрузка...</div> : items.filter((item) => !dismissedIds.current.has(item.id)).length === 0 ? <div className="ui-text-muted">Уведомлений пока нет.</div> : items.filter((item) => !dismissedIds.current.has(item.id)).map((item) => (
+          <div className="notification-popover__list" ref={scrollRef}>
+            {error ? <Alert tone="warning" role="alert">{error}</Alert> : null}
+            {items.map((item) => (
               <div key={item.id} className={styles.row}>
-              <button type="button" className={item.readAt ? 'notification-item' : 'notification-item notification-item--unread'} disabled={Boolean(openingId)} onClick={() => openNotification(item)}>
-                <strong>{item.title}</strong>
-                {item.body ? <span>{item.body}</span> : null}
-                <small>{new Date(item.createdAt).toLocaleString('ru-RU')}</small>
-              </button>
-              {item.readAt ? <IconButton aria-label={`Скрыть уведомление: ${item.title}`} onClick={() => dismiss(item)}><CloseIcon /></IconButton> : null}
+                <button type="button" className={item.readAt ? 'notification-item' : 'notification-item notification-item--unread'}
+                  aria-disabled={busy} onClick={() => void openNotification(item)}>
+                  <strong>{item.title}</strong>
+                  {item.body ? <span>{item.body}</span> : null}
+                  <small>{new Date(item.createdAt).toLocaleString('ru-RU')}</small>
+                </button>
+                {item.readAt ? <IconButton aria-label={`Скрыть уведомление: ${item.title}`} aria-disabled={busy}
+                  onClick={() => void dismiss(item)}><CloseIcon /></IconButton> : null}
               </div>
             ))}
+            {listFailure ? <div className={styles.loadError}>
+              <Alert tone="warning" role="alert">Не удалось загрузить уведомления.</Alert>
+              <Button onClick={() => {
+                panelRef.current?.focus({ preventScroll: true });
+                void loadList(listFailure);
+              }}>Повторить</Button>
+            </div> : null}
+            {loading ? <div className={items.length ? styles.loadingMore : 'ui-text-muted'} role="status">Загрузка…</div> : null}
+            {!loading && !listFailure && !error && items.length === 0 ? <div className="ui-text-muted" role="status">Уведомлений пока нет.</div> : null}
+            {hasOlder ? <div ref={moreRef} className={styles.more}>
+              {!loading && !listFailure && typeof IntersectionObserver === 'undefined'
+                ? <Button aria-disabled={busy} onClick={loadOlder}>Загрузить ещё</Button>
+                : null}
+            </div> : null}
           </div>
         </div>
       ) : null}
       <div className="notification-toast-stack" aria-live="polite" aria-relevant="additions">
         {toasts.map((item) => (
-          <button type="button" key={item.id} className="notification-toast" onClick={() => { setToasts((current) => current.filter((entry) => entry.id !== item.id)); openNotification(item); }}>
+          <button type="button" key={item.id} className="notification-toast" aria-disabled={busy}
+            onClick={() => void openNotification(item)}>
             <strong>{item.title}</strong>
             {item.body ? <span>{item.body}</span> : null}
           </button>

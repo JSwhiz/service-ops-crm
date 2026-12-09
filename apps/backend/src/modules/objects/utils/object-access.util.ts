@@ -1,6 +1,35 @@
 import { delegatedObjectIds, hasDelegatedObjectAction } from '../../user-substitutions/object-delegation.context';
 import { Prisma } from '@prisma/client';
 import { AccessSubject, buildAccessWhere, decideAccess } from '../../users-access/utils/access-policy.util';
+import { getAccessAction } from '../../users-access/access-action-catalog';
+import type { AccessContext } from '../../users-access/types/access-policy.type';
+import { objectPolicyContext } from '../../users-access/utils/object-policy-context.util';
+
+export function decideObjectOperationAccess(
+  subject: AccessSubject & { id: string },
+  roleCodes: string[],
+  object: Parameters<typeof objectPolicyContext>[0],
+  actionCode: string,
+  ownScopeOnly: boolean,
+  legacyOverride?: boolean | ((context: AccessContext) => boolean | undefined),
+): boolean {
+  const context = objectPolicyContext(object);
+  const override = typeof legacyOverride === 'function' ? legacyOverride(context) : legacyOverride;
+  const allowed = override ?? (canViewObjectByScope({ currentUserId: subject.id, roleCodes, ownScopeOnly: true, object }) ||
+    (!ownScopeOnly && getAccessAction(actionCode)?.delegation === 'object_only' &&
+      hasDelegatedObjectAction(subject.id, object.id, actionCode === 'objects.read' ? 'view' : 'operate', true, actionCode, context)));
+
+  return decideAccess(subject, actionCode, allowed, {
+    ...context,
+    parents: actionCode === 'objects.read' ? undefined : [{ actionCode: 'objects.read', context }],
+  });
+}
+
+export function objectReportReadOverride(subject: AccessSubject) {
+  return (context: AccessContext): true | undefined => decideAccess(
+    subject, 'objects.hr_reports_view', subject.permissionCodes?.includes('objects.hr_reports_view') === true, context,
+  ) ? true : undefined;
+}
 
 export function buildObjectAccessPolicyWhere(subject: AccessSubject, legacyWhere: Prisma.ObjectWhereInput, actionCode = 'objects.read'): Prisma.ObjectWhereInput {
   return buildAccessWhere<Prisma.ObjectWhereInput>({ subject, actionCode, legacyWhere,
@@ -155,7 +184,7 @@ export function canViewObjectByScope(params: {
   object: {
     id?: string;
     createdByUserId: string;
-    assignments: Array<{
+    assignments: ReadonlyArray<{
       userId: string;
       isActive?: boolean;
     }>;

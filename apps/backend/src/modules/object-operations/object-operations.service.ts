@@ -9,7 +9,7 @@ import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectCompensationService } from "../object-scheduling/object-compensation.service";
-import { todayMoscow } from "../object-scheduling/scheduling-calendar";
+import { hasActiveAttendanceSchedule, todayMoscow } from "../object-scheduling/scheduling-calendar";
 
 import { EmployeesService } from "../employees/employees.service";
 import { EMPLOYEE_SUBSTITUTION_STATUSES } from "../employees/constants/employee-hr.constants";
@@ -40,6 +40,8 @@ import {
   canViewObjectBasicProfile,
   canViewObjectByScope,
   LEADERSHIP_OBJECT_ROLE_CODES,
+  decideObjectOperationAccess,
+  objectReportReadOverride,
 } from "../objects/utils/object-access.util";
 import { PrismaService } from "../prisma/prisma.service";
 import { TimesheetsService } from "../timesheets/timesheets.service";
@@ -86,8 +88,7 @@ import type {
 import { decideAccess } from "../users-access/utils/access-policy.util";
 import { objectPolicyContext } from "../users-access/utils/object-policy-context.util";
 import { taskPolicyWhere } from "../tasks/utils/task-policy.util";
-import { getAccessAction } from "../users-access/access-action-catalog";
-import { hasDelegatedObjectAction, objectDelegationContext, type ObjectDelegationGrant } from "../user-substitutions/object-delegation.context";
+import { objectDelegationContext, type ObjectDelegationGrant } from "../user-substitutions/object-delegation.context";
 import { resolveObjectDelegationGrants } from "../user-substitutions/resolve-object-delegation-grants.util";
 import { lockActorAccessRevision } from "../../common/access/lock-actor-access-revision";
 import { projectCommittedWrite, type SavedWithoutAccess } from "../../common/access/project-committed-write";
@@ -1706,13 +1707,14 @@ export class ObjectOperationsService {
     );
 
     const operationDate = startOfToday();
-    const [facts, employees] = await Promise.all([
+    const [facts, employees, scheduled] = await Promise.all([
       this.prisma.objectAttendanceFact.findMany({
         where: {
           objectId,
           operationDate,
         },
         select: {
+          source: true,
           employeeId: true,
           employee: { select: { fullName: true } },
           createdAt: true,
@@ -1724,6 +1726,7 @@ export class ObjectOperationsService {
         },
       }),
       this.listAttendanceEmployees(objectId, operationDate),
+      hasActiveAttendanceSchedule(this.prisma, objectId, todayAsBusinessDate()),
     ]);
 
     const todaySubmission = await this.prisma.objectAuditLog.findFirst({
@@ -1735,7 +1738,8 @@ export class ObjectOperationsService {
     });
     let suggestedEmployeeIds: string[] = [];
     let prefillSourceDate: string | null = null;
-    if (!facts.length && !todaySubmission) {
+    const usesShiftAttendance = scheduled || facts.some((fact) => fact.source === "shifts");
+    if (!usesShiftAttendance && !facts.length && !todaySubmission) {
       // Read the last explicitly saved set, including an intentionally empty set.
       const previous = await this.prisma.objectAuditLog.findFirst({
         where: {
@@ -1795,6 +1799,8 @@ export class ObjectOperationsService {
 
     return {
       operationDate: todayAsBusinessDate(),
+      attendanceMode: usesShiftAttendance ? "scheduled" : "manual",
+      needsAttendanceReconciliation: usesShiftAttendance && facts.some((fact) => fact.source !== "shifts"),
       suggestedEmployeeIds,
       prefillSourceDate,
       employeeIds: facts.map((item) => item.employeeId),
@@ -2079,9 +2085,17 @@ export class ObjectOperationsService {
 
     const apply = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT "id" FROM "objects" WHERE "id" = ${objectId} FOR UPDATE`;
+      await lockActorAccessRevision(tx, currentUser);
+      await this.assertObjectVisible(currentUser, objectId, true, "objects.attendance.edit", undefined, tx);
       const previousFacts = await tx.objectAttendanceFact.findMany({
         where: { objectId, operationDate: normalizedDate },
       });
+      if (await hasActiveAttendanceSchedule(tx, objectId, payload.operationDate)) {
+        throw new ConflictException({
+          code: "SCHEDULED_ATTENDANCE_REQUIRED",
+          message: "На эту дату действует график. Подтвердите выход или подмену в разделе «Смены сегодня».",
+        });
+      }
       const coveredPrimaryIds = activeSubstitutions
         .filter((s) => payload.employeeIds.includes(s.substituteEmployeeId))
         .map((s) => s.employeeId);
@@ -3255,46 +3269,7 @@ export class ObjectOperationsService {
       throw new NotFoundException("Object not found");
     }
 
-    const override =
-      typeof legacyOverride === "function"
-        ? legacyOverride(objectPolicyContext(object))
-        : legacyOverride;
-    if (
-      !decideAccess(
-        currentUser,
-        actionCode,
-        override ??
-          (canViewObjectByScope({
-            currentUserId: currentUser.id,
-            roleCodes: this.getRoleCodes(currentUser),
-            ownScopeOnly: true,
-            object,
-          }) ||
-            (!ownScopeOnly &&
-              getAccessAction(actionCode)?.delegation === "object_only" &&
-              hasDelegatedObjectAction(
-                currentUser.id,
-                object.id,
-                actionCode === "objects.read" ? "view" : "operate",
-                true,
-                actionCode,
-                objectPolicyContext(object),
-              ))),
-        {
-          ...objectPolicyContext(object),
-          ...(actionCode !== "objects.read"
-            ? {
-                parents: [
-                  {
-                    actionCode: "objects.read",
-                    context: objectPolicyContext(object),
-                  },
-                ],
-              }
-            : {}),
-        },
-      )
-    ) {
+    if (!decideObjectOperationAccess(currentUser, this.getRoleCodes(currentUser), object, actionCode, ownScopeOnly, legacyOverride)) {
       throw new ForbiddenException("Access to object operations denied");
     }
   }
@@ -3308,17 +3283,7 @@ export class ObjectOperationsService {
       objectId,
       false,
       "objects.reports.read",
-      // An extension deny removes only this branch, not ordinary object access.
-      (context) =>
-        decideAccess(
-          currentUser,
-          "objects.hr_reports_view",
-          currentUser.permissionCodes?.includes("objects.hr_reports_view") ===
-            true,
-          context,
-        )
-          ? true
-          : undefined,
+      objectReportReadOverride(currentUser),
     );
   }
 

@@ -7,6 +7,8 @@ export interface SetupBudget {
 }
 export interface ObjectSetupData {
   legalName: string | null; areaSqM: number | null; plannedLaunchDate: string | null;
+  interiorCleaning: boolean | null; exteriorCleaning: boolean | null;
+  interiorAreaSqM: number | null; exteriorAreaSqM: number | null;
   contractStartsOn: string | null; contractEndsOn: string | null; contractMonthlyAmount: number | null;
   salesResponsibleUserId: string | null; coefficient: number | null; budgets: SetupBudget[] | null;
 }

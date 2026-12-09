@@ -9,15 +9,20 @@ export function calendarDate(key: string): Date | null {
   return date.getFullYear() === year && date.getMonth() === month! - 1 && date.getDate() === day ? date : null;
 }
 
-export function formatDateInput(value: string, withTime = false): string {
+export const ANNUAL_DATE_YEAR = '2001';
+
+export function formatDateInput(value: string, withTime = false, monthDay = false): string {
   if (!value) return '';
   const key = value.slice(0, 10);
   if (!calendarDate(key)) return value;
-  return `${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice(0, 4)}${withTime ? ` ${value.slice(11, 16) || '09:00'}` : ''}`;
+  const dayAndMonth = `${key.slice(8, 10)}.${key.slice(5, 7)}`;
+  if (monthDay) return dayAndMonth;
+  return `${dayAndMonth}.${key.slice(0, 4)}${withTime ? ` ${value.slice(11, 16) || '09:00'}` : ''}`;
 }
 
 export interface DateInputOptions {
   withTime?: boolean;
+  monthDay?: boolean;
   time?: string;
   min?: string;
   max?: string;
@@ -27,7 +32,17 @@ export interface DateInputOptions {
 export function parseDateInput(text: string, options: DateInputOptions = {}): { value: string | null; error: string | null } {
   const input = text.trim();
   if (!input) return { value: '', error: null };
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}:\d{2}))?$/.exec(input);
+  if (options.monthDay) {
+    const match = /^(\d{2})\.?(\d{2})$/.exec(input);
+    if (!match) return { value: null, error: 'Введите день и месяц в формате ДД.ММ.' };
+    const value = `${ANNUAL_DATE_YEAR}-${match[2]}-${match[1]}`;
+    if (!calendarDate(value)) return { value: null, error: 'Проверьте день и месяц. 29 февраля для ежегодной даты недоступно.' };
+    return { value, error: null };
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?$/.exec(input);
+  const russian = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}:\d{2}))?$/.exec(input)
+    ?? /^(\d{2})(\d{2})(\d{4})(?:\s+(\d{2}:\d{2}))?$/.exec(input);
+  const match = iso ? [input, iso[3], iso[2], iso[1], iso[4]] : russian;
   if (!match || (!options.withTime && match[4])) return { value: null, error: options.withTime ? 'Введите дату ДД.ММ.ГГГГ и время ЧЧ:ММ.' : 'Введите дату в формате ДД.ММ.ГГГГ.' };
   const key = `${match[3]}-${match[2]}-${match[1]}`;
   if (!calendarDate(key)) return { value: null, error: 'Такой даты нет. Проверьте день, месяц и год.' };

@@ -47,8 +47,10 @@ export interface ObjectListPage {
 
 export interface ObjectRegistrySignal {
   objectId: string;
-  attendanceSubmitted: boolean;
-  dailyReportSubmitted: boolean;
+  attendanceSubmitted?: boolean;
+  attendanceRequired?: boolean;
+  dailyReportSubmitted?: boolean;
+  dailyReportState?: 'missing' | 'draft' | 'submitted' | 'draft_after_submission';
 }
 
 export interface CreateObjectPayload {

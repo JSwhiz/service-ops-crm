@@ -1,10 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
+import { loadAttendanceDaySignals } from "../object-operations/object-attendance-signals";
 import { ObjectResponseDto } from "../objects/dto/object-response.dto";
 import { ObjectsService } from "../objects/objects.service";
 import { OneTimeOrdersService } from "../one-time-orders/one-time-orders.service";
 import { buildOneTimeOrderAccessWhere } from "../one-time-orders/utils/one-time-order-access.util";
+import {
+  loadOrderAttendanceSubmissions,
+  orderAttendanceClock,
+  orderAttendanceIsDue,
+} from "../one-time-orders/utils/one-time-order-attendance-signals";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   TaskListResponseDto,
@@ -110,28 +116,6 @@ function roleCodes(user: CurrentAuthUser): string[] {
   return user.roleCodes?.length ? user.roleCodes : [user.roleCode];
 }
 
-function clock(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-  const value = (type: string): string =>
-    parts.find((item) => item.type === type)?.value ?? "0";
-  const year = Number(value("year"));
-  const month = Number(value("month"));
-  const day = Number(value("day"));
-  return {
-    date: `${value("year")}-${value("month")}-${value("day")}`,
-    minutes: Number(value("hour")) * 60 + Number(value("minute")),
-    dayStartUtc: new Date(Date.UTC(year, month - 1, day, -3, 0, 0)),
-  };
-}
-
 function dateKey(value: string | null | undefined): string | null {
   return value?.slice(0, 10) ?? null;
 }
@@ -169,7 +153,8 @@ export class ManagerDashboardService {
       roleCodes(user).some((role) => MANAGER_ROLES.has(role)),
     );
 
-    const now = clock();
+    const snapshotAt = new Date();
+    const now = orderAttendanceClock(snapshotAt);
     const [
       regularAssignments,
       oneTimeAssignments,
@@ -348,7 +333,7 @@ export class ManagerDashboardService {
     const uniqueEmployees = staffing.employeeIds;
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: snapshotAt.toISOString(),
       timeZone: "Europe/Moscow",
       scope: { mode: scopeMode, regularAssignments, oneTimeAssignments },
       today: {
@@ -393,7 +378,7 @@ export class ManagerDashboardService {
 
   private async loadObjectSignals(
     objects: ObjectResponseDto[],
-    now: ReturnType<typeof clock>,
+    now: ReturnType<typeof orderAttendanceClock>,
     user: CurrentAuthUser,
   ): Promise<
     Map<string, { attendanceMissing: boolean; dailyReportMissing: boolean }>
@@ -410,20 +395,10 @@ export class ManagerDashboardService {
     ]);
     const attendanceRequired = now.minutes >= 8 * 60 + 30;
     const reportRequired = now.minutes >= 17 * 60;
-    const nextDayStartUtc = new Date(now.dayStartUtc.getTime() + 86_400_000);
-    const [submissions, reports] = await Promise.all([
+    const [attendance, reports] = await Promise.all([
       attendanceRequired
-        ? this.prisma.objectAuditLog.findMany({
-            where: {
-              objectId: { in: ids },
-              object: dashboardObjectWhere(user, "objects.attendance.read"),
-              actionCode: "attendance.submitted",
-              createdAt: { gte: now.dayStartUtc, lt: nextDayStartUtc },
-            },
-            select: { objectId: true },
-            distinct: ["objectId"],
-          })
-        : Promise.resolve([]),
+        ? loadAttendanceDaySignals(this.prisma, [...attendanceAllowed], now.date)
+        : Promise.resolve(null),
       reportRequired
         ? this.prisma.objectDailyReport.findMany({
             where: {
@@ -435,14 +410,11 @@ export class ManagerDashboardService {
           })
         : Promise.resolve([]),
     ]);
-    const submitted = new Set(submissions.map((item) => item.objectId));
     const reported = new Set(reports.map((item) => item.objectId));
     for (const object of objects) {
+      const day = attendance?.get(object.id);
       result.set(object.id, {
-        attendanceMissing:
-          attendanceAllowed.has(object.id) &&
-          attendanceRequired &&
-          !submitted.has(object.id),
+        attendanceMissing: day?.required === true && !day.submitted,
         dailyReportMissing:
           reportsAllowed.has(object.id) &&
           reportRequired &&
@@ -454,7 +426,7 @@ export class ManagerDashboardService {
 
   private async loadOrderSignals(
     orderIds: string[],
-    now: ReturnType<typeof clock>,
+    now: ReturnType<typeof orderAttendanceClock>,
     user: CurrentAuthUser,
   ): Promise<
     Map<
@@ -481,7 +453,7 @@ export class ManagerDashboardService {
       where: { id: { in: orderIds } },
       select: { id: true, workCycle: true },
     });
-    const attendanceRequired = now.minutes >= 8 * 60 + 30;
+    const attendanceRequired = orderAttendanceIsDue(now.date, now);
     const reportRequired = now.minutes >= 17 * 60;
     const [staffingAllowed, attendanceAllowed, reportsAllowed] =
       await Promise.all([
@@ -514,17 +486,9 @@ export class ManagerDashboardService {
       GROUP BY "oneTimeOrderId", "workCycle"
     `)
       : [];
-    const submissions =
-      attendanceRequired && attendanceAllowed.size
-        ? await this.prisma.$queryRaw<
-            Array<{ oneTimeOrderId: string; workCycle: number }>
-          >(Prisma.sql`
-          SELECT "oneTimeOrderId", "workCycle"
-          FROM "one_time_order_attendance_submissions"
-          WHERE "oneTimeOrderId" IN (${Prisma.join([...attendanceAllowed])})
-            AND "operationDate" = CAST(${now.date} AS DATE)
-        `)
-        : [];
+    const submitted = attendanceRequired
+      ? await loadOrderAttendanceSubmissions(this.prisma, [...attendanceAllowed], now.date)
+      : new Set<string>();
     const reports = reportRequired
       ? await this.prisma.oneTimeOrderDailyReport.findMany({
           where: {
@@ -539,9 +503,6 @@ export class ManagerDashboardService {
         `${item.oneTimeOrderId}:${item.workCycle}`,
         Number(item.count),
       ]),
-    );
-    const submitted = new Set(
-      submissions.map((item) => `${item.oneTimeOrderId}:${item.workCycle}`),
     );
     const reported = new Set(reports.map((item) => item.oneTimeOrderId));
     for (const order of cycles) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
   globalSearch,
@@ -25,7 +25,9 @@ import {
   readRecentRefs,
   recordRecentCommand,
 } from './global-command-recent';
-import { ArrowRightIcon, PlusIcon, SearchIcon } from '@/shared/ui/icons/icons';
+import { IconButton } from '@/shared/ui/foundation';
+import { ArrowRightIcon, CloseIcon, PlusIcon, SearchIcon } from '@/shared/ui/icons/icons';
+import { useActionMenu } from '@/shared/ui/overflow-menu/use-action-menu';
 
 const SEARCH_DEBOUNCE_MS = 220;
 const SEARCH_LIMIT_PER_DOMAIN = 5;
@@ -63,7 +65,11 @@ function toCommandItem(item: {
   };
 }
 
-export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }): React.JSX.Element | null {
+export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  returnFocusRef: React.RefObject<HTMLButtonElement>;
+}): React.JSX.Element | null {
   const router = useRouter();
   const createNavigation = useCreateNavigation();
   const { user } = useAuth();
@@ -73,27 +79,31 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
   const actions = useMemo(() => resolveGlobalActions(user), [user]);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const requestRef = useRef(0);
+  const restoreFocusRef = useRef<HTMLElement | null | undefined>(undefined);
+  const resultsId = useId();
   const recentRequestRef = useRef(0);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [remoteItems, setRemoteItems] = useState<CommandItem[]>([]);
+  const [searchResult, setSearchResult] = useState<{ query: string; items: CommandItem[]; failed: boolean } | null>(null);
   const [recent, setRecent] = useState<CommandItem[]>([]);
   const [recentError, setRecentError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const normalized = query.trim();
   const normalizedLower = normalized.toLocaleLowerCase('ru');
+  const currentResult = searchResult?.query === normalized ? searchResult : null;
+  const loading = normalized.length >= 2 && !currentResult;
+  const searchFailed = currentResult?.failed ?? false;
 
   useEffect(() => {
     if (open && canSearch) {
-      restoreFocusRef.current = document.activeElement as HTMLElement | null;
+      const active = document.activeElement;
+      restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
       setQuery('');
-      setRemoteItems([]);
+      setSearchResult(null);
       setRecent([]);
       setRecentError('');
       setActiveIndex(0);
-      window.requestAnimationFrame(() => inputRef.current?.focus());
+      const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
 
       const refs = readRecentRefs(user?.id);
       const requestId = ++recentRequestRef.current;
@@ -112,49 +122,47 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
               : 'Не удалось загрузить недавние просмотры. Откройте поиск ещё раз.');
           });
       }
-      return;
+      return () => window.cancelAnimationFrame(frame);
     }
 
     recentRequestRef.current += 1;
-    restoreFocusRef.current?.focus();
-    restoreFocusRef.current = null;
-  }, [canSearch, open, user?.id, user?.accessVersion]);
+    const target = restoreFocusRef.current;
+    if (target !== undefined && document.activeElement === document.body) {
+      (target?.isConnected ? target : returnFocusRef.current)?.focus({ preventScroll: true });
+    }
+    restoreFocusRef.current = undefined;
+  }, [canSearch, open, returnFocusRef, user?.id, user?.accessVersion]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onOpenChange(false);
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        onOpenChange(false);
+      }
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [onOpenChange, open]);
 
   useEffect(() => {
-    if (!open || !canSearch || normalized.length < 2) {
-      requestRef.current += 1;
-      setRemoteItems([]);
-      setLoading(false);
-      return;
-    }
-
-    const requestId = ++requestRef.current;
-    setLoading(true);
+    if (!open || !canSearch || normalized.length < 2) return;
+    let active = true;
     const timeout = window.setTimeout(() => {
       void globalSearch(normalized, SEARCH_LIMIT_PER_DOMAIN)
         .then((response) => {
-          if (requestId !== requestRef.current) return;
-          setRemoteItems(response.items.map(toCommandItem));
+          if (active) setSearchResult({ query: normalized, items: response.items.map(toCommandItem), failed: false });
         })
         .catch(() => {
-          if (requestId === requestRef.current) setRemoteItems([]);
-        })
-        .finally(() => {
-          if (requestId === requestRef.current) setLoading(false);
+          if (active) setSearchResult({ query: normalized, items: [], failed: true });
         });
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => window.clearTimeout(timeout);
-  }, [canSearch, normalized, open, user?.accessVersion]);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [canSearch, normalized, open, searchAttempt, user?.accessVersion]);
 
   const staticMatches = useMemo(() => {
     if (!normalizedLower) return [];
@@ -169,8 +177,8 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
     if (!normalized) {
       return [...recent, ...actions, ...navigation.slice(0, 6)];
     }
-    return [...remoteItems, ...staticMatches];
-  }, [actions, navigation, normalized, recent, remoteItems, staticMatches]);
+    return [...(currentResult?.items ?? []), ...staticMatches];
+  }, [actions, currentResult, navigation, normalized, recent, staticMatches]);
 
   const grouped = useMemo(() => {
     const groupOrder = normalized
@@ -190,22 +198,24 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
     [grouped],
   );
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [query, remoteItems.length, recent.length]);
+  const selectedIndex = Math.min(activeIndex, Math.max(0, orderedItems.length - 1));
 
   useEffect(() => {
     const active = dialogRef.current?.querySelector<HTMLElement>(
-      `[data-command-index="${activeIndex}"]`,
+      `[data-command-index="${selectedIndex}"]`,
     );
     active?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex]);
+  }, [orderedItems, selectedIndex]);
 
   const run = (item: CommandItem): void => {
     recordRecentCommand(user?.id, item);
     onOpenChange(false);
-    if (item.kind === 'action') createNavigation.open(item.href);
-    else router.push(item.href);
+    if (item.kind === 'action') {
+      returnFocusRef.current?.focus({ preventScroll: true });
+      createNavigation.open(item.href);
+    } else {
+      router.push(item.href);
+    }
   };
 
   if (!open || !canSearch) return null;
@@ -223,7 +233,7 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
           const focusable = Array.from(
-            event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+            event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([disabled]):not([tabindex="-1"])'),
           );
           const first = focusable[0];
           const last = focusable[focusable.length - 1];
@@ -242,38 +252,59 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
           <input
             ref={inputRef}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next.trim() !== normalized) {
+                setSearchResult(null);
+                setActiveIndex(0);
+              }
+              setQuery(next);
+            }}
             placeholder="Найти объект, заказ, человека, контрагента, расходник или оборудование…"
             aria-label="Поиск"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={orderedItems.length > 0}
+            aria-controls={resultsId}
+            aria-activedescendant={orderedItems[selectedIndex] ? `${resultsId}-${selectedIndex}` : undefined}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                setActiveIndex((value) => Math.min(value + 1, Math.max(0, orderedItems.length - 1)));
+                setActiveIndex(Math.min(selectedIndex + 1, Math.max(0, orderedItems.length - 1)));
               } else if (event.key === 'ArrowUp') {
                 event.preventDefault();
-                setActiveIndex((value) => Math.max(0, value - 1));
-              } else if (event.key === 'Enter' && orderedItems[activeIndex]) {
+                setActiveIndex(Math.max(0, selectedIndex - 1));
+              } else if (event.key === 'Enter' && orderedItems[selectedIndex]) {
                 event.preventDefault();
-                run(orderedItems[activeIndex]);
+                run(orderedItems[selectedIndex]);
               }
             }}
           />
-          <kbd>Esc</kbd>
+          <IconButton className="command-close" aria-label="Закрыть поиск" onClick={() => onOpenChange(false)}><CloseIcon /></IconButton>
         </div>
 
         {!normalized && recentError ? <div className="command-status" role="status">{recentError}</div> : null}
-        <div className="command-results" role="listbox">
-          {loading ? <div className="command-status">Ищем…</div> : null}
-          {!loading && normalized && orderedItems.length === 0 ? (
-            <div className="command-empty">
-              <strong>Ничего не найдено</strong>
-              <span>Попробуйте название, ФИО, телефон или команду.</span>
-            </div>
-          ) : null}
+        {loading ? <div className="command-status" role="status">Ищем…</div> : null}
+        {searchFailed ? <div className="command-status command-error">
+          <span role="alert">Не удалось загрузить результаты поиска.</span>
+          <button type="button" className="ui-button" onClick={() => {
+            inputRef.current?.focus();
+            setSearchResult(null);
+            setSearchAttempt((value) => value + 1);
+          }}>Повторить</button>
+        </div> : null}
+        {!loading && !searchFailed && normalized && orderedItems.length === 0 ? (
+          <div className="command-empty" role="status">
+            <strong>{normalized.length < 2 ? 'Введите хотя бы два символа' : 'Ничего не найдено'}</strong>
+            <span>Попробуйте название, ФИО, телефон или команду.</span>
+          </div>
+        ) : null}
+        <div className="command-results" id={resultsId} role="listbox" aria-label="Результаты поиска" aria-busy={loading}>
 
           {grouped.map((section) => (
-            <div className="command-group" key={section.group}>
-              <div className="command-group__title">{section.group}</div>
+            <div className="command-group" key={section.group} role="group" aria-label={section.group}>
+              <div className="command-group__title" aria-hidden="true">{section.group}</div>
               {section.items.map((item) => {
                 flatIndex += 1;
                 const index = flatIndex;
@@ -281,9 +312,11 @@ export function GlobalCommandPalette({ open, onOpenChange }: { open: boolean; on
                   <button
                     type="button"
                     role="option"
-                    aria-selected={activeIndex === index}
+                    tabIndex={-1}
+                    id={`${resultsId}-${index}`}
+                    aria-selected={selectedIndex === index}
                     data-command-index={index}
-                    className={`command-item${activeIndex === index ? ' is-active' : ''}`}
+                    className={`command-item${selectedIndex === index ? ' is-active' : ''}`}
                     key={`${section.group}-${item.id}`}
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => run(item)}
@@ -325,36 +358,27 @@ export function GlobalCreateMenu({ open, onOpenChange }: { open: boolean; onOpen
       })).filter((section) => section.items.length > 0),
     [actions],
   );
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const pointer = (event: MouseEvent): void => {
-      if (!rootRef.current?.contains(event.target as Node)) onOpenChange(false);
-    };
-    const keyboard = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onOpenChange(false);
-    };
-    document.addEventListener('mousedown', pointer);
-    document.addEventListener('keydown', keyboard);
-    return () => {
-      document.removeEventListener('mousedown', pointer);
-      document.removeEventListener('keydown', keyboard);
-    };
-  }, [onOpenChange, open]);
+  const menu = useActionMenu(open && actions.length > 0, onOpenChange);
 
   if (actions.length === 0) return null;
 
   return (
-    <div className="global-create" ref={rootRef}>
-      <button type="button" className="global-create__trigger" aria-label="Создать" title="Создать" aria-haspopup="menu" aria-expanded={open} onClick={() => onOpenChange(!open)}><PlusIcon /></button>
+    <div className="global-create" ref={menu.rootRef}>
+      <button type="button" className="global-create__trigger" ref={menu.triggerRef} aria-label="Создать" title="Создать"
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menu.menuId : undefined}
+        onKeyDown={menu.onTriggerKeyDown} onClick={() => onOpenChange(!open)}><PlusIcon /></button>
       {open ? (
-        <div className="global-create__menu" role="menu">
+        <div className="global-create__menu" role="menu" aria-label="Создать" id={menu.menuId} ref={menu.menuRef}
+          onKeyDown={menu.onMenuKeyDown} onBlur={menu.onMenuBlur}>
           {groupedActions.map((section) => (
-            <div className="global-create__section" key={section.group}>
-              <div className="global-create__label">{section.group}</div>
+            <div className="global-create__section" key={section.group} role="group" aria-label={section.group}>
+              <div className="global-create__label" aria-hidden="true">{section.group}</div>
               {section.items.map((item) => (
-                <button type="button" role="menuitem" key={item.id} onClick={() => { onOpenChange(false); createNavigation.open(item.href); }}>
+                <button type="button" role="menuitem" tabIndex={-1} key={item.id} onClick={() => {
+                  menu.triggerRef.current?.focus({ preventScroll: true });
+                  onOpenChange(false);
+                  createNavigation.open(item.href);
+                }}>
                   <span className="global-create__item-icon"><PlusIcon /></span>
                   <span><strong>{createMenuLabel(item.label)}</strong><small>{item.description}</small></span>
                 </button>
@@ -367,6 +391,10 @@ export function GlobalCreateMenu({ open, onOpenChange }: { open: boolean; onOpen
   );
 }
 
-export function GlobalCommandTrigger({ onClick }: { onClick: () => void }): React.JSX.Element {
-  return <button type="button" className="global-command-trigger" onClick={onClick} aria-label="Глобальный поиск, Cmd или Ctrl + K"><SearchIcon /><span>Поиск</span><kbd>⌘K</kbd></button>;
+export function GlobalCommandTrigger({ onClick, triggerRef }: {
+  onClick: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement>;
+}): React.JSX.Element {
+  return <button type="button" ref={triggerRef} className="global-command-trigger" onClick={onClick}
+    aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" aria-label="Глобальный поиск, Cmd или Ctrl + K"><SearchIcon /><span>Поиск</span><kbd>⌘K</kbd></button>;
 }

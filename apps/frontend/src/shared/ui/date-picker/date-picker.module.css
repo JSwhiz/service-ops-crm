@@ -15,7 +15,7 @@
 
 .control:hover:not(:has(input:disabled)) { border-color: var(--ui-border-hover); }
 .control:focus-within { border-color: var(--ui-focus-border); box-shadow: var(--ui-focus-ring); }
-.control[data-invalid='true'] { border-color: var(--ui-danger); }
+.control[data-invalid='true'], .control:has(input[aria-invalid='true']) { border-color: var(--ui-danger); }
 
 .input.input {
   flex: 1 1 0;
@@ -43,7 +43,10 @@
   margin: 0;
   z-index: 320;
   display: grid;
-  gap: var(--ui-space-2);
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--ui-space-1);
+  height: max-content;
   width: 296px;
   max-width: calc(100vw - 24px);
   overflow: auto;

@@ -47,7 +47,7 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
           </div>
           {item.internalName ? (
             <div className="object-summary__internal-name">
-              <span>Внутреннее имя</span>
+              <span>Краткое обозначение</span>
               <strong>{item.internalName}</strong>
             </div>
           ) : null}
@@ -55,17 +55,23 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
 
         <div className="ui-inline object-summary__actions">
           {allowEdit ? (
-            <ButtonLink href={`/objects/${item.id}/edit`}>Редактировать</ButtonLink>
+            <ButtonLink href={`/objects/${item.id}/edit`}>{item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты'}</ButtonLink>
           ) : null}
-          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>История</ButtonLink>
+          {item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
+          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>Журнал изменений</ButtonLink>
         </div>
       </div>
 
+      <p className={styles.compactAddress}>{item.address || 'Адрес не указан'}{item.responsible ? <> · Ответственный: {getUserDisplayName(item.responsible)}</> : null}</p>
+    </Surface>
+  );
+}
+
+export function ObjectSummaryDetails({ item }: ObjectSummaryCardProps): React.JSX.Element {
+  return (
+    <Surface padding="md" className={styles.details}>
+      <h3 className="ui-section-title">Сведения об объекте</h3>
       <div className={`ui-detail-grid object-summary__facts ${styles.facts}`}>
-        <div className="ui-detail-field">
-          <div className="ui-detail-label">Адрес</div>
-          <div className="ui-detail-value">{item.address || 'Не указан'}</div>
-        </div>
         <div className="ui-detail-field">
           <div className="ui-detail-label">Контрагент</div>
           <div className="ui-detail-value">
@@ -104,13 +110,14 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
                     : item.paymentType;
                 const amount = item.seasonMode === 'summer'
                   ? paymentType === 'monthly'
-                    ? item.summerMonthlySalary ?? item.monthlySalary ?? 0
-                    : item.summerDailyRate ?? item.dailyRate ?? 0
+                    ? item.summerMonthlySalary ?? item.monthlySalary
+                    : item.summerDailyRate ?? item.dailyRate
                   : item.seasonMode === 'winter'
                     ? paymentType === 'monthly'
-                      ? item.winterMonthlySalary ?? item.monthlySalary ?? 0
-                      : item.winterDailyRate ?? item.dailyRate ?? 0
-                    : paymentType === 'monthly' ? item.monthlySalary ?? 0 : item.dailyRate ?? 0;
+                      ? item.winterMonthlySalary ?? item.monthlySalary
+                      : item.winterDailyRate ?? item.dailyRate
+                    : paymentType === 'monthly' ? item.monthlySalary : item.dailyRate;
+                if (amount == null) return 'Условия оплаты не заданы';
                 return paymentType === 'monthly'
                   ? `${amount.toLocaleString('ru-RU')} ₽ / месяц`
                   : `${amount.toLocaleString('ru-RU')} ₽ / выход`;

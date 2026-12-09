@@ -9,3 +9,32 @@
   flex: 1;
   min-width: 0;
 }
+
+.title {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+
+.title > span {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.loadError {
+  display: grid;
+  justify-items: start;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+}
+
+.loadingMore {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-sm);
+  text-align: center;
+}
+
+.more {
+  min-height: 1px;
+}

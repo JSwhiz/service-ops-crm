@@ -27,6 +27,10 @@ export interface ObjectSetupBudget {
 export interface ObjectSetupData {
   legalName: string | null;
   areaSqM: number | null;
+  interiorCleaning: boolean | null;
+  exteriorCleaning: boolean | null;
+  interiorAreaSqM: number | null;
+  exteriorAreaSqM: number | null;
   plannedLaunchDate: string | null;
   contractStartsOn: string | null;
   contractEndsOn: string | null;
@@ -42,6 +46,10 @@ export interface ObjectSetupData {
 export class ObjectSetupDto implements Partial<ObjectSetupData> {
   @Allow() legalName?: string | null;
   @Allow() areaSqM?: number | null;
+  @Allow() interiorCleaning?: boolean | null;
+  @Allow() exteriorCleaning?: boolean | null;
+  @Allow() interiorAreaSqM?: number | null;
+  @Allow() exteriorAreaSqM?: number | null;
   @Allow() plannedLaunchDate?: string | null;
   @Allow() contractStartsOn?: string | null;
   @Allow() contractEndsOn?: string | null;
@@ -85,7 +93,8 @@ export interface ObjectSetupResponseDto {
 }
 
 const SETUP_KEYS = [
-  'legalName', 'areaSqM', 'plannedLaunchDate', 'contractStartsOn',
+  'legalName', 'areaSqM', 'interiorCleaning', 'exteriorCleaning',
+  'interiorAreaSqM', 'exteriorAreaSqM', 'plannedLaunchDate', 'contractStartsOn',
   'contractEndsOn', 'contractMonthlyAmount', 'salesResponsibleUserId',
   'coefficient', 'budgets',
 ] as const satisfies readonly (keyof ObjectSetupData)[];
@@ -177,7 +186,15 @@ export function normalizeObjectSetupFields(input: unknown): Partial<ObjectSetupD
     if (value === undefined) continue;
     switch (key) {
       case 'legalName': result[key] = text(value, key, 300); break;
-      case 'areaSqM': result[key] = decimal(value, key, 999999999.99); break;
+      case 'areaSqM':
+      case 'interiorAreaSqM':
+      case 'exteriorAreaSqM':
+        result[key] = decimal(value, key, 999999999.99); break;
+      case 'interiorCleaning':
+      case 'exteriorCleaning':
+        if (value !== null && typeof value !== 'boolean') invalid(key);
+        result[key] = value;
+        break;
       case 'plannedLaunchDate':
       case 'contractStartsOn':
       case 'contractEndsOn': result[key] = calendarDate(value, key); break;
@@ -204,10 +221,13 @@ export function normalizeObjectSetupFields(input: unknown): Partial<ObjectSetupD
 export function normalizeObjectSetup(input: unknown = {}): ObjectSetupData {
   const result: ObjectSetupData = {
     legalName: null, areaSqM: null, plannedLaunchDate: null,
+    interiorCleaning: null, exteriorCleaning: null, interiorAreaSqM: null, exteriorAreaSqM: null,
     contractStartsOn: null, contractEndsOn: null, contractMonthlyAmount: null,
     salesResponsibleUserId: null, coefficient: null, budgets: null,
     ...normalizeObjectSetupFields(input),
   };
+  if (result.interiorAreaSqM !== null && result.interiorCleaning !== true) invalid('interiorAreaSqM');
+  if (result.exteriorAreaSqM !== null && result.exteriorCleaning !== true) invalid('exteriorAreaSqM');
   if (result.contractStartsOn && result.contractEndsOn && result.contractStartsOn > result.contractEndsOn) invalid('contractEndsOn');
   return result;
 }

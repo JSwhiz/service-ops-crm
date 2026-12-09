@@ -20,6 +20,152 @@
   gap: 6px;
 }
 
+.chatImage .previewActionGroup {
+  top: 2px;
+  right: 2px;
+}
+
+.chatImage .previewActionGroup button[aria-haspopup='menu'] {
+  position: relative;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-text-inverse);
+  box-shadow: none;
+}
+
+.chatImage .previewActionGroup button[aria-haspopup='menu']::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 26px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-text) 86%, transparent);
+}
+
+.chatImage .previewActionGroup svg { position: relative; }
+
+.chatImage .attachmentPreviewSkeleton { color: var(--ui-text-secondary); }
+.chatImage .attachmentPreviewSkeleton svg { width: 24px; height: 24px; }
+.chatPreviewSpinner {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--ui-border);
+  border-top-color: var(--ui-accent);
+  border-radius: 50%;
+  animation: chat-preview-spin 800ms linear infinite;
+}
+@keyframes chat-preview-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .chatPreviewSpinner { animation: none; } }
+
+.chatFile.chatFile:global(.attachment-file-card) {
+  min-width: 0;
+  flex-flow: row nowrap;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  gap: var(--ui-space-1);
+}
+
+.chatFile.chatFile :global(.attachment-file-card__open) { flex: 1 1 0; }
+.chatFile :global(.attachment-file-card__body) { min-width: 0; overflow-wrap: anywhere; }
+.chatFile :global(.attachment-file-card__body) > span { font-weight: 400; }
+.chatFile.chatFile :global(.attachment-file-card__actions) { flex-wrap: nowrap; gap: var(--ui-space-1); }
+.chatFile :global(.ui-icon-button),
+.chatFile button[aria-haspopup='menu'] {
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  box-shadow: none;
+}
+.chatFile .attachmentFileCardIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--ui-accent);
+  background: var(--ui-accent-subtle);
+}
+
+.chatMessageAttachments.chatMessageAttachments { container-type: normal; }
+
+.chatMessageAttachments.chatMessageAttachments :global(.attachment-image-grid) {
+  --chat-album-radius: calc(var(--chat-bubble-radius, 16px) - 3px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.chatMessageAttachments.chatMessageAttachments :global(.attachment-image-grid--1) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A single photo sizes itself, while album rows supply each tile's width. */
+.chatMessageAttachments.chatMessageAttachments :global(.attachment-image-card-shell .attachment-image-card) {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: var(--chat-photo-ratio, 4 / 3);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.chatMessageAttachments :global(.attachment-image-grid--1 .attachment-image-card-shell[data-chat-original-ratio]) {
+  --chat-inline-photo-max-height: clamp(280px, 56dvh, 500px);
+  width: min(272px, 76cqi, calc(var(--chat-inline-photo-max-height) * var(--chat-photo-ratio)));
+}
+
+.chatMessageAttachments.chatMessageAttachments :global(.attachment-image-grid--1 .attachment-image-card) {
+  border-radius: var(--chat-album-radius);
+}
+
+.chatMessageAttachments.chatMessageAttachments .chatAlbum {
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: var(--chat-album-radius);
+  overflow: hidden;
+}
+.chatAlbumRow { min-width: 0; display: grid; gap: 2px; }
+.chatAlbumRow > :only-child :global(.attachment-image-card) { border-radius: var(--chat-album-radius); }
+:global([data-chat-tone='own']) .chatAlbumRow[data-chat-album-tall-row] { justify-content: end; }
+
+.chatMessageAttachments :global(.attachment-image-card):focus-visible {
+  outline-offset: -3px;
+}
+
+.chatMessageAttachments :global(.attachment-image-card) img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: contain;
+}
+
+.chatMessageAttachments :global(.attachment-image-card) img[data-chat-preview-loading] { opacity: 0; }
+.chatMessageAttachments :global(.attachment-image-card) .chatSoftPreview {
+  filter: blur(7px);
+  scale: 1.08;
+}
+
+
+.chatMessageAttachments .attachmentPreviewSkeleton {
+  position: absolute !important;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 12px;
+  color: var(--ui-text-secondary);
+  text-align: center;
+  white-space: normal;
+}
+
+.chatMessageAttachments :global(.attachment-file-list) { gap: 0; }
+.chatMessageAttachments :global(.attachment-image-grid) + :global(.attachment-file-list) { margin-top: var(--ui-space-1); }
+
+@media (hover: hover) and (pointer: fine) {
+  .chatImage:not(:hover):not(:focus-within) .previewActionGroup { opacity: 0; }
+}
+
 .pendingMediaList {
   display: grid;
   gap: 8px;

@@ -247,15 +247,27 @@ test('all six dashboard actions gate real HTTP DTOs without expanding source rig
     suite.after(reset);
     await rule('manager1', `dashboard.${variant}.view`);
     await isolatePreviews();
-    const initial = await read('manager1', variant);
-    assert.deepEqual(initial.tasks.items.map(({ id }) => id), [task.id]);
-    assert.equal(initial.tasks.totalRelevant, 1);
+    const readTaskProjection = async (expectedIds: string[]) => {
+      if (variant === 'leadership') {
+        const dashboard = await read('manager1', 'leadership', true);
+        assert.deepEqual(dashboard.attention.items.flatMap(({ taskId }) => taskId ? [taskId] : []), expectedIds);
+        assert.equal(dashboard.attention.overdueTasks, expectedIds.length);
+        assert.deepEqual(dashboard.tasks, { totalRelevant: 0, items: [] });
+        return dashboard;
+      }
+
+      const dashboard = await read('manager1', variant);
+      assert.deepEqual(dashboard.tasks.items.map(({ id }) => id), expectedIds);
+      assert.equal(dashboard.tasks.totalRelevant, expectedIds.length);
+      return dashboard;
+    };
+
+    await readTaskProjection([task.id]);
     const restoreTasks = await suppressSource('tasks.read');
-    const withoutTasks = await read('manager1', variant);
-    assert.deepEqual(withoutTasks.tasks, { totalRelevant: 0, items: [] });
+    const withoutTasks = await readTaskProjection([]);
     assert.equal(JSON.stringify(withoutTasks).includes(task.title), false, 'Attention must not retain denied task titles');
     await restoreTasks();
-    assert.deepEqual((await read('manager1', variant)).tasks.items.map(({ id }) => id), [task.id]);
+    await readTaskProjection([task.id]);
 
     if (variant === 'hr') {
       const allowed = await read('manager1', 'hr');

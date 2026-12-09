@@ -6,6 +6,7 @@ import { getPayContours, getShiftAttendance } from '@/entities/object/api/object
 import type { AdjustmentKind, CompensationAdjustmentInput, CompensationMutationResult } from '@/entities/object/model/object-compensation.types';
 import type { PayContour, ShiftAttendance } from '@/entities/object/model/object-scheduling.types';
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
+import { isSubstitutionForShift } from '@/entities/object/model/substitution-coverage';
 import { ApiError } from '@/shared/api/fetcher';
 import { getErrorMessage } from '@/shared/lib/error-message';
 import { Alert, Button, Field, LoadingState } from '@/shared/ui/foundation';
@@ -73,7 +74,7 @@ export function CompensationAdjustmentDialog({ objectId, kind, employees, initia
   }, [objectId, date, needsShift]);
   const fact = facts.find((f) => f.id === attendanceId);
   const primary = employees.find((e) => e.id === fact?.employeeId);
-  const substitutions = primary?.activeSubstitutions.filter((s) => s.role === 'primary' && ['planned', 'active'].includes(s.status) && s.startDate.slice(0, 10) <= date && (!s.endDate || s.endDate.slice(0, 10) >= date)) ?? [];
+  const substitutions = fact ? primary?.activeSubstitutions.filter((s) => isSubstitutionForShift(s, fact)) ?? [] : [];
   const substitution = substitutions.find((s) => s.id === substitutionId);
   const close = async (): Promise<void> => {
     if (lock.current) return;

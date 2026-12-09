@@ -83,7 +83,8 @@ test('object registry signals are batched and preserve object operational scope'
   });
 
   const today = moscowMidnightUtc();
-  await Promise.all([
+  const operationDate = new Date(today.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [assignedReport] = await Promise.all([
     prisma.objectDailyReport.create({
       data: {
         objectId: assignedObject.id,
@@ -105,7 +106,7 @@ test('object registry signals are batched and preserve object operational scope'
         objectId: assignedObject.id,
         actorUserId: manager.id,
         actionCode: 'attendance.submitted',
-        payload: { operationDate: today.toISOString().slice(0, 10), employeeCount: 0 },
+        payload: { operationDate, employeeCount: 0 },
       },
     }),
     prisma.objectAuditLog.create({
@@ -113,12 +114,13 @@ test('object registry signals are batched and preserve object operational scope'
         objectId: foreignObject.id,
         actorUserId: founder.id,
         actionCode: 'attendance.submitted',
-        payload: { operationDate: today.toISOString().slice(0, 10), employeeCount: 0 },
+        payload: { operationDate, employeeCount: 0 },
       },
     }),
   ]);
 
   t.after(async () => {
+    await prisma.userAccessRule.deleteMany({ where: { userId: manager.id } });
     await prisma.objectAuditLog.deleteMany({ where: { objectId: { in: [assignedObject.id, foreignObject.id] } } });
     await prisma.objectDailyReport.deleteMany({ where: { objectId: { in: [assignedObject.id, foreignObject.id] } } });
     await prisma.objectAssignment.deleteMany({ where: { objectId: { in: [assignedObject.id, foreignObject.id] } } });
@@ -140,17 +142,32 @@ test('object registry signals are batched and preserve object operational scope'
   );
   assert.equal(response.status, 200);
 
-  const body = (await response.json()) as Array<{
-    objectId: string;
-    attendanceSubmitted: boolean;
-    dailyReportSubmitted: boolean;
-  }>;
-
-  assert.deepEqual(body, [
+  assert.deepEqual(await response.json(), [
     {
       objectId: assignedObject.id,
       attendanceSubmitted: true,
-      dailyReportSubmitted: true,
+      attendanceRequired: true,
+      dailyReportSubmitted: false,
+      dailyReportState: 'draft',
     },
   ]);
+
+  await prisma.objectDailyReport.update({
+    where: { id: assignedReport.id },
+    data: { submittedRevision: assignedReport.revision },
+  });
+  await prisma.userAccessRule.create({ data: {
+    userId: manager.id, actionCode: 'objects.attendance.read', effect: 'deny',
+    scope: 'selected', selectedIds: [assignedObject.id],
+  } });
+  const restricted = await fetch(
+    `${baseUrl}/api/v1/objects/registry-signals?ids=${assignedObject.id}`,
+    { headers: { Cookie: managerCookie } },
+  );
+  assert.equal(restricted.status, 200);
+  assert.deepEqual(await restricted.json(), [{
+    objectId: assignedObject.id,
+    dailyReportSubmitted: true,
+    dailyReportState: 'submitted',
+  }]);
 });

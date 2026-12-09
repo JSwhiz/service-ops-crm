@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
+import { getMessageMenuPosition } from '../../../app/(app)/chats/chat-menu-position.ts';
 
 // Reuse the shell test's actual-TSX/controlled-hooks pattern. This is NOT a
 // React renderer or DOM: refs, effect commits, clocks, listeners and body are
@@ -69,7 +70,9 @@ function fixture(kind) {
     '@/shared/lib/cn': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/shared/auth/access-snapshot-boundary': { AccessSnapshotBlockedContext: {} },
     '@/shared/auth/use-access-revision': { useAccessRevision: () => revision },
+    './chat-menu-position': { getMessageMenuPosition },
     './chat-ui.module.css': { default: { messageMenu: 'synthetic-menu' } },
+    './chat-telegram-pilot.module.css': { default: { messageMenu: 'synthetic-glass-menu' } },
   };
   const path = kind === 'nav' ? '../nav-link/nav-link.tsx' : '../../../app/(app)/chats/chat-message-menu.tsx';
   const compiled = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
@@ -81,7 +84,7 @@ function fixture(kind) {
     return modules[name];
   }, exports, document, window, { escape: value => value }, setTimer, clearTimer);
   const props = kind === 'nav' ? { href: '/objects', label: 'Synthetic objects' }
-    : { messageId: 'synthetic-message-a', onClose: () => { closed += 1; }, children: 'Synthetic action' };
+    : { anchorId: 'synthetic-message-a', onClose: () => { closed += 1; }, children: 'Synthetic action' };
   return {
     portals, timers, frames, added, removed, focused, cancelledTimers, cancelledFrames, body,
     setBlocked(value) { blocked = value; }, setRevision(value) { revision = value; },
@@ -89,7 +92,7 @@ function fixture(kind) {
     render({ commit = true } = {}) {
       assert.equal(effects.length, 0, 'Commit the previous render before rendering again');
       cursor = 0; portals.length = 0;
-      const tree = kind === 'nav' ? exports.NavLink(props) : exports.ChatMessageMenu(props);
+      const tree = kind === 'nav' ? exports.NavLink(props) : exports.ChatContextMenu(props);
       if (commit) this.commit();
       return tree;
     },
@@ -151,7 +154,7 @@ test('NavLink unmount cancels the exact pending tooltip timer', () => {
   f.runTimers(); assertNoPortal(f);
 });
 
-test('ChatMessageMenu uses document.body and removes exact listeners and focus frame on unmount', () => {
+test('ChatContextMenu uses document.body and removes exact listeners and focus frame on unmount', () => {
   const f = fixture('chat'); f.render();
   assert.equal(f.portals.length, 1); assert.equal(f.portals[0].destination, f.body);
   assert.equal(f.portals[0].child.props.role, 'menu');
@@ -165,13 +168,13 @@ test('ChatMessageMenu uses document.body and removes exact listeners and focus f
   f.runFrames(); assert.deepEqual(f.focused, []);
 });
 
-test('ChatMessageMenu initially blocked creates no portal/listeners/frame and requests close', () => {
+test('ChatContextMenu initially blocked creates no portal/listeners/frame and requests close', () => {
   const f = fixture('chat'); f.setBlocked(true); f.render();
   assertNoPortal(f); assert.equal(f.closed, 1);
   assert.equal(f.listenerCount(), 0); assert.equal(f.frames.size, 0); f.unmount();
 });
 
-test('ChatMessageMenu revision invalidation conceals synchronously, cancels resources and rejects stale positioning after restore', () => {
+test('ChatContextMenu revision invalidation conceals synchronously, cancels resources and rejects stale positioning after restore', () => {
   const f = fixture('chat'); f.render();
   const stalePlace = f.added[0].callback, frame = [...f.frames.keys()][0];
   f.setRevision('synthetic-user:2'); f.render({ commit: false }); assertNoPortal(f);
@@ -185,7 +188,7 @@ test('ChatMessageMenu revision invalidation conceals synchronously, cancels reso
   assert.equal(f.listenerCount(), 0); assert.equal(f.frames.size, 0); f.unmount();
 });
 
-test('ChatMessageMenu block closes the mounted intent; parent-honoured close does not auto-mount on restore', () => {
+test('ChatContextMenu block closes the mounted intent; parent-honoured close does not auto-mount on restore', () => {
   const f = fixture('chat'); f.render();
   f.setBlocked(true); f.render({ commit: false }); assertNoPortal(f); f.commit();
   assert.equal(f.closed, 1); assert.equal(f.listenerCount(), 0); assert.equal(f.frames.size, 0);

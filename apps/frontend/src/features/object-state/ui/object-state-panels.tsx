@@ -18,14 +18,17 @@ export function ObjectPanelLoading({
 export function ObjectPanelError({
   title,
   message,
+  action,
 }: {
   title: string;
   message: string;
+  action?: React.ReactNode;
 }): React.JSX.Element {
   return (
     <div className={styles.surfaceCompact}>
       <div className={styles.recordTitle}>{title}</div>
       <div className={styles.error} role="alert">{message}</div>
+      {action ?? null}
     </div>
   );
 }

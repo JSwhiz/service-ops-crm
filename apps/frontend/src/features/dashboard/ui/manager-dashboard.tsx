@@ -1,5 +1,6 @@
 'use client';
 
+import { getObjectDayHref } from '@/entities/object/lib/object-day-navigation';
 import React, { useEffect, useState } from 'react';
 
 import { getManagerDashboard } from '@/entities/dashboard/api/dashboard-client';
@@ -7,9 +8,11 @@ import type { ManagerDashboardResponse, ManagerIssue } from '@/entities/dashboar
 import type { TaskItem } from '@/entities/task/model/task.types';
 import { useAuth } from '@/shared/auth/use-auth';
 import { getUserGreetingName } from '@/shared/lib/display-name';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 
 import {
   DashboardEmpty,
+  DashboardLoadState,
   DashboardMetric,
   DashboardPanel,
   DashboardRow,
@@ -50,39 +53,48 @@ function issueHref(issue: ManagerIssue, entityId?: string): string {
   if (issue.startsWith('order_')) {
     return entityId ? `/one-time-orders/${entityId}` : '/one-time-orders/attention';
   }
-  const regular = issue.replace('object_', '')
-    .replace('no_employees', 'no_employees')
-    .replace('attendance_missing', 'attendance_missing')
-    .replace('daily_report_missing', 'daily_report_missing');
-  return entityId ? `/objects/${entityId}` : `/objects?status=active&issue=${regular}`;
+  if (!entityId) return `/objects?status=active&issue=${issue.replace('object_', '')}`;
+  if (issue === 'object_attendance_missing') return getObjectDayHref(entityId, 'shifts');
+  if (issue === 'object_daily_report_missing') return getObjectDayHref(entityId, 'report');
+  return `/objects/${entityId}#team`;
 }
 
 export function ManagerDashboard(): React.JSX.Element {
   const { user } = useAuth();
+  const userId = user?.id;
   const [data, setData] = useState<ManagerDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [preview, setPreview] = useState<LeadershipPreviewTarget | null>(null);
 
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setFailed(false);
     setPreview(null);
     void getManagerDashboard()
       .then((response) => { if (!cancelled) setData(response); })
-      .catch(() => { if (!cancelled) { setData(null); setFailed(true); } })
+      .catch(() => { if (!cancelled) setData(null); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId, loadAttempt]);
+
+  if (!data) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
   const name = user ? getUserGreetingName(user) : '';
   const showRegular = data?.scope.mode === 'regular' || data?.scope.mode === 'hybrid';
   const showOneTime = data?.scope.mode === 'one_time' || data?.scope.mode === 'hybrid';
+  const today = moscowDateKey(new Date(data.generatedAt));
+  const assignedOrders = new URLSearchParams(userId ? { managerUserId: userId } : {}).toString();
+  const orderFilters = assignedOrders ? `${assignedOrders}&` : '';
+  const todayOrdersHref = `/one-time-orders?${orderFilters}activeOn=${today}`;
+  const ordersWithoutAttendanceHref = `/one-time-orders?${orderFilters}withoutAttendanceOn=${today}`;
+  const onlyOrders = showOneTime && !showRegular;
+  const missingAttendance = data.today.regularAttendanceMissing + data.today.oneTimeAttendanceMissing;
 
   return (
     <>
-      <div className={styles.root}>
+      <div className={`${styles.root} ${styles.manager}`}>
         <section className={styles.intro}>
           <div>
             <h1>{greeting()}{name ? `, ${name}` : ''}</h1>
@@ -91,19 +103,21 @@ export function ManagerDashboard(): React.JSX.Element {
           <span className={`${styles.health} ${data?.attention.total ? styles.healthAttention : ''}`}><i />{loading ? 'Обновление' : data?.attention.total ? 'Есть приоритеты' : 'Спокойный контур'}</span>
         </section>
 
-        {failed ? <div className={styles.notice}>Рабочую сводку не удалось обновить полностью. Повторите загрузку страницы.</div> : null}
-
-        <DashboardSummaryStrip label="Сегодня">
+        <DashboardSummaryStrip label="Сегодня" className={styles.managerSummary}>
           <DashboardMetric value={data?.today.regularObjects ?? '—'} label="моих объектов" href="/objects?status=active" />
-          <DashboardMetric value={data?.today.oneTimeOrders ?? '—'} label="разовых сегодня" href="/one-time-orders/attention" />
-          <DashboardMetric value={(data?.today.regularAttendanceMissing ?? 0) + (data?.today.oneTimeAttendanceMissing ?? 0)} label="без отметки" alert={Boolean((data?.today.regularAttendanceMissing ?? 0) + (data?.today.oneTimeAttendanceMissing ?? 0))} onClick={() => setPreview({ kind: 'summary', item: {
+          <DashboardMetric value={data.today.oneTimeOrders} label="разовых сегодня" href={todayOrdersHref} />
+          <DashboardMetric value={missingAttendance} label="без отметки" alert={missingAttendance > 0} onClick={() => setPreview({ kind: 'summary', item: {
             eyebrow: 'Сегодня', title: 'Нет отметки присутствия',
             facts: [
-              { label: 'Основные объекты', value: String(data?.today.regularAttendanceMissing ?? 0) },
-              { label: 'Разовые', value: String(data?.today.oneTimeAttendanceMissing ?? 0) },
-            ], href: '/objects?status=active&issue=attendance_missing', secondaryHref: '/one-time-orders/attention', secondaryLabel: 'Разовые заказы',
+              ...(showRegular ? [{ label: 'Основные объекты', value: String(data.today.regularAttendanceMissing) }] : []),
+              ...(showOneTime ? [{ label: 'Разовые заказы', value: String(data.today.oneTimeAttendanceMissing) }] : []),
+            ],
+            href: onlyOrders ? ordersWithoutAttendanceHref : '/objects?status=active&issue=attendance_missing',
+            actionLabel: onlyOrders ? 'Открыть заказы →' : 'Открыть объекты →',
+            secondaryHref: showRegular && showOneTime ? ordersWithoutAttendanceHref : undefined,
+            secondaryLabel: 'Разовые заказы без отметки',
           } })} />
-          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="моих задач" href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" />
+          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="задач со сроком сегодня" href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" />
         </DashboardSummaryStrip>
 
         <div className={styles.grid}>
@@ -112,7 +126,9 @@ export function ManagerDashboard(): React.JSX.Element {
               <DashboardPanel title="Требует внимания" count={data?.attention.total ?? 0}>
                 <DashboardRows>
                   {loading ? <DashboardEmpty>Загружаем сигналы…</DashboardEmpty> : (data?.attention.items ?? []).length === 0 ? <DashboardEmpty><strong>Нет срочных вопросов</strong></DashboardEmpty> : (data?.attention.items ?? []).map((item) => (
-                    <DashboardRow key={item.id} badge={item.badge} tone={item.tone} title={item.title} subtitle={item.subtitle} meta={item.meta} onClick={() => {
+                    <DashboardRow key={item.id} badge={item.badge} tone={item.tone} title={item.title} subtitle={item.subtitle} meta={item.meta}
+                      href={item.entityId && (item.issueCode === 'object_attendance_missing' || item.issueCode === 'object_daily_report_missing') ? issueHref(item.issueCode, item.entityId) : undefined}
+                      onClick={() => {
                       if (item.kind === 'task' && item.taskId) {
                         const task = data?.tasks.items.find((candidate) => candidate.id === item.taskId);
                         if (task) { setPreview({ kind: 'task', item: task }); return; }
@@ -122,7 +138,7 @@ export function ManagerDashboard(): React.JSX.Element {
                         title: item.title, subtitle: item.subtitle,
                         facts: [{ label: 'Состояние', value: item.meta }],
                         href: item.issueCode ? issueHref(item.issueCode, item.entityId) : '/tasks',
-                        actionLabel: 'Открыть →',
+                        actionLabel: item.issueCode === 'object_attendance_missing' ? 'К сменам →' : item.issueCode === 'object_daily_report_missing' ? 'К отчёту →' : 'Открыть →',
                       } });
                     }} />
                   ))}
@@ -170,8 +186,8 @@ export function ManagerDashboard(): React.JSX.Element {
 
             <DashboardPanel title="Склад" actionHref="/inventory" actionLabel="Открыть →">
               <DashboardRows>
-                <DashboardRow title="Расходники" subtitle="Каталог и текущие остатки доступны для просмотра" meta="read-only" href="/inventory" />
-                <DashboardRow title="Оборудование" subtitle="Свободное можно назначить только в свой рабочий scope" meta="scoped" href="/equipment" />
+                <DashboardRow title="Расходники" subtitle="Каталог и текущие остатки доступны для просмотра" meta="Просмотр" href="/inventory" />
+                <DashboardRow title="Оборудование" subtitle="Свободное можно назначить только на доступные объекты и заказы" meta="По назначению" href="/equipment" />
               </DashboardRows>
             </DashboardPanel>
           </div>

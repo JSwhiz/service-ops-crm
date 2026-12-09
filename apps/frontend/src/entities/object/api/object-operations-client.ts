@@ -32,6 +32,8 @@ export interface UpsertDailyReportPayload {
 
 export interface ObjectAttendanceToday {
   operationDate: string;
+  attendanceMode: 'scheduled' | 'manual';
+  needsAttendanceReconciliation: boolean;
   employeeIds: string[];
   suggestedEmployeeIds?: string[];
   prefillSourceDate?: string | null;

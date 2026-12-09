@@ -2,10 +2,25 @@
 
 import Link from 'next/link';
 import React from 'react';
+import { Alert, Button, LoadingState, PageHeader, Stack } from '@/shared/ui/foundation';
 
 import styles from './dashboard-primitives.module.css';
 
 export type DashboardTone = 'neutral' | 'warning' | 'danger';
+
+export function DashboardLoadState({ loading, onRetry }: { loading: boolean; onRetry: () => void }): React.JSX.Element {
+  return (
+    <Stack>
+      <PageHeader title="Рабочий стол" />
+      {loading ? <LoadingState label="Загружаем сводку…" /> : (
+        <Alert tone="warning" role="alert"
+          action={<Button onClick={onRetry}>Повторить загрузку</Button>}>
+          Сводка временно недоступна.
+        </Alert>
+      )}
+    </Stack>
+  );
+}
 
 export function DashboardPanel(props: {
   title: string;
@@ -68,8 +83,8 @@ export function DashboardEmpty({ children }: { children: React.ReactNode }): Rea
   return <div className={styles.empty}>{children}</div>;
 }
 
-export function DashboardSummaryStrip({ label, children }: { label: string; children: React.ReactNode }): React.JSX.Element {
-  return <section className={styles.summaryStrip}><div className={styles.summaryLabel}>{label}</div>{children}</section>;
+export function DashboardSummaryStrip({ label, children, className }: { label: string; children: React.ReactNode; className?: string }): React.JSX.Element {
+  return <section className={className ? `${styles.summaryStrip} ${className}` : styles.summaryStrip}><div className={styles.summaryLabel}>{label}</div>{children}</section>;
 }
 
 export function DashboardMetric(props: { value: React.ReactNode; label: string; alert?: boolean; onClick?: () => void; href?: string }): React.JSX.Element {

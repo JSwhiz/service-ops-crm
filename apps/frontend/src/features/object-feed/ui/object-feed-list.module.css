@@ -3,10 +3,6 @@
   gap: var(--ui-space-4);
 }
 
-.header {
-  margin-bottom: 0;
-}
-
 .filters {
   display: flex;
   align-items: flex-end;

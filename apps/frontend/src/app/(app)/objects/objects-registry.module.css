@@ -5,6 +5,16 @@
   gap: 14px;
 }
 
+.pageTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .panel {
   display: grid;
   min-width: 0;
@@ -15,4 +25,17 @@
    when the app-content overflow container becomes their scroll ancestor. */
 .tabs > [role='tablist'] {
   position: static;
+}
+
+.viewBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.viewBar button[aria-pressed='true'] {
+  color: var(--ui-accent);
+  background: var(--ui-accent-subtle);
 }

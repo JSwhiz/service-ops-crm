@@ -7,8 +7,8 @@ import styles from './login.module.css';
 export default function LoginPage(): React.JSX.Element {
   return (
     <main className={styles.page}>
-      <section className={styles.shell}>
-        <aside className={styles.brandPane}>
+      <div className={styles.shell}>
+        <div className={styles.brandPane}>
           <div className={styles.brand}>
             <span className={styles.brandMark} aria-hidden="true">
               SO
@@ -18,15 +18,13 @@ export default function LoginPage(): React.JSX.Element {
             </span>
           </div>
 
-          <div className={styles.brandCopy}>
-            <h1>Вся ежедневная работа — в одном пространстве.</h1>
-          </div>
-        </aside>
+          <p className={styles.brandCopy}>Вся ежедневная работа — в одном пространстве.</p>
+        </div>
 
         <div className={styles.formPane}>
           <LoginForm />
         </div>
-      </section>
+      </div>
     </main>
   );
 }

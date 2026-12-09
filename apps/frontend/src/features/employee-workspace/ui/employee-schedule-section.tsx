@@ -671,8 +671,8 @@ function SubstitutionDialog({
             onSaved(await addEmployeeSubstitution(employee.id, {
               substituteEmployeeId: form.substituteEmployeeId,
               objectId: form.objectId || undefined,
-              startDate: new Date(form.startDate).toISOString(),
-              endDate: form.endDate ? new Date(form.endDate).toISOString() : undefined,
+              startDate: form.startDate,
+              endDate: form.endDate || undefined,
               status: form.status,
               reason: form.reason.trim(),
               comment: form.comment.trim() || undefined,

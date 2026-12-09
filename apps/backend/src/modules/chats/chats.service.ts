@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { projectCommittedWrite } from '../../common/access/project-committed-write';
 import { loadAccessSubject } from '../../common/access/notification-access';
 import { applyMembershipOverrides, automaticRoomMembership, effectiveRoomMembership, resolveRoomMembership } from './utils/chat-membership.util';
+import { ChatAttachmentStagingService, type ChatUploadFile } from './chat-attachment-staging.service';
+import { chatHistoryStart } from './utils/chat-history-start';
+import { chatMentionLogins } from './utils/chat-mentions';
+import { avatarResponse, readAvatarUpload } from '../../common/images/avatar-image';
 import { lockActorAccessRevision } from '../../common/access/lock-actor-access-revision';
 import {chatMessageSourceWhere,hasChatSourceDeny} from '../../common/access/chat-message-source-access';
 import {
@@ -17,8 +21,9 @@ import { Prisma } from '@prisma/client';
 import { isDeepStrictEqual } from 'node:util';
 
 import { AuditService } from '../audit/audit.service';
-import { FileResponseDto } from '../files/dto/file-response.dto';
+import { IMAGE_THUMBNAIL_DERIVATIVE, INLINE_IMAGE_MIME_TYPES } from '../files/constants/file-preview.constants';
 import { FilesService } from '../files/files.service';
+import { normalizeChatAttachmentFilename } from '../files/utils/chat-attachment-filename';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { resourceAccessTarget } from '../../common/access/resource-access-context';
@@ -26,7 +31,9 @@ import { buildAccessWhere, decideAccess, type AccessContext } from '../users-acc
 
 import { AddChatParticipantsDto } from './dto/add-chat-participants.dto';
 import { CloseChatRoomDto } from './dto/close-chat-room.dto';
+import { ChatPersonalSettingsDto } from './dto/chat-personal-settings.dto';
 import {
+  ChatAttachmentResponseDto,
   ChatMessageResponseDto,
   ChatMessageWindowResponseDto,
   ChatRoomParticipantResponseDto,
@@ -67,12 +74,7 @@ import {
 
 const CHAT_MESSAGE_EDIT_WINDOW_MS = 30 * 60 * 1000;
 
-interface UploadedFilePayload {
-  originalname: string;
-  mimetype: string;
-  size: number;
-  buffer: Buffer;
-}
+
 
 type ChatRoomRecord = {
   id: string;
@@ -87,6 +89,7 @@ type ChatRoomRecord = {
   deleteReason: string | null;
   lastMessageAt: Date | null;
   lastMessagePreview: string | null;
+  avatarUpdatedAt?: Date | null;
 };
 
 type ChatParticipantRecord = {
@@ -97,6 +100,10 @@ type ChatParticipantRecord = {
   joinedAt: Date;
   lastReadAt: Date | null;
   hiddenAt: Date | null;
+  pinnedAt?: Date | null;
+  muted?: boolean;
+  historyClearedAt?: Date | null;
+  removedAt?: Date | null;
   leftAt: Date | null;
   membershipOverride: string | null;
 };
@@ -124,18 +131,24 @@ type ChatMessageRecord = {
   } | null;
 };
 
+const chatAttachmentDerivatives = {
+  where: { derivativeType: IMAGE_THUMBNAIL_DERIVATIVE },
+  select: { width: true, height: true },
+} satisfies Prisma.File$derivativesArgs;
+
 type ChatFileAttachmentRecord = Prisma.FileAttachmentGetPayload<{
   include: {
     file: {
       include: {
         attachments: true;
+        derivatives: typeof chatAttachmentDerivatives;
       };
     };
   };
 }>;
 
 type ChatMessageMapContext = {
-  attachmentsByMessageId: Map<string, FileResponseDto[]>;
+  attachmentsByMessageId: Map<string, ChatAttachmentResponseDto[]>;
   reactionsByMessageId: Map<
     string,
     Array<{
@@ -165,6 +178,7 @@ export class ChatsService implements OnModuleInit {
     private readonly auditService: AuditService,
     private readonly realtimeService: ChatRealtimeService,
     private readonly notificationsService: NotificationsService,
+    private readonly attachmentStaging: ChatAttachmentStagingService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -215,7 +229,10 @@ export class ChatsService implements OnModuleInit {
       visibleRooms.push(await this.mapRoom(currentUser, room, participant));
     }
 
-    return hasChatSourceDeny(currentUser) ? visibleRooms.sort((a,b)=>(b.lastMessageAt??'').localeCompare(a.lastMessageAt??'')) : visibleRooms;
+    return visibleRooms.sort((a, b) => {
+      const byPin = roomsView === 'active' ? (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '') : 0;
+      return byPin || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
+    });
   }
 
   async search(
@@ -249,6 +266,7 @@ export class ChatsService implements OnModuleInit {
           select: {
             chatRoomId: true,
             joinedAt: true,
+            historyClearedAt: true,
           },
         })
       : [];
@@ -292,7 +310,7 @@ export class ChatsService implements OnModuleInit {
 
     const accessClauses = currentParticipants.map((participant) => ({
       chatRoomId: participant.chatRoomId,
-      createdAt: { gte: participant.joinedAt },
+      createdAt: { gte: chatHistoryStart(participant) },
     }));
     const cursor =
       options.before && accessClauses.length
@@ -641,6 +659,73 @@ export class ChatsService implements OnModuleInit {
     return { success: true };
   }
 
+  async updatePersonalSettings(currentUser: CurrentAuthUser, roomId: string, dto: ChatPersonalSettingsDto): Promise<ChatRoomResponseDto> {
+    const room = await this.getRoomRecord(roomId);
+    if (!(await this.canAccessRoom(currentUser, room))) throw new ForbiddenException('Чат недоступен.');
+    const participant = await this.ensureParticipantForAccessibleRoom(currentUser, room);
+    const updated = await this.prisma.chatRoomParticipant.update({
+      where: { id: participant.id },
+      data: {
+        ...(dto.pinned === undefined ? {} : { pinnedAt: dto.pinned ? participant.pinnedAt ?? new Date() : null }),
+        ...(dto.muted === undefined ? {} : { muted: dto.muted }),
+      },
+    });
+    await this.publishRoomLifecycleEvent(room, 'chat.room_updated', [currentUser.id]);
+    return this.mapRoom(currentUser, room, updated);
+  }
+
+  async getRoomAvatar(currentUser: CurrentAuthUser, roomId: string) {
+    const room = await this.getRoomRecord(roomId);
+    if (!(await this.canAccessRoom(currentUser, room))) throw new ForbiddenException('Чат недоступен.');
+    return avatarResponse(await this.prisma.chatRoomAvatarImage.findUnique({ where: { roomId } }));
+  }
+
+  async getParticipantAvatar(currentUser: CurrentAuthUser, roomId: string, userId: string) {
+    const room = await this.getRoomRecord(roomId);
+    if (!(await this.canAccessRoom(currentUser, room))) throw new ForbiddenException('Чат недоступен.');
+    if (!(await this.loadRecipientUserIds(room)).includes(userId)) throw new NotFoundException('Участник не найден.');
+    return avatarResponse(await this.prisma.userAvatarImage.findUnique({ where: { userId } }));
+  }
+
+  async setRoomAvatar(currentUser: CurrentAuthUser, roomId: string, file?: { buffer: Buffer }): Promise<{ avatarUpdatedAt: string }> {
+    const image = readAvatarUpload(file);
+    const avatarUpdatedAt = new Date();
+    const updated = await this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "chat_rooms" WHERE "id" = ${roomId} FOR UPDATE`;
+      const room = await tx.chatRoom.findUnique({ where: { id: roomId } });
+      if (!room || room.roomType !== 'group') throw new NotFoundException('Группа не найдена.');
+      await lockActorAccessRevision(tx, currentUser);
+      this.assertRoomOpen(room);
+      await this.assertCanManageRoom(currentUser, room, tx);
+      if (!(await this.canAccessRoom(currentUser, room, tx))) throw new ForbiddenException('Чат недоступен.');
+      const changed = await tx.chatRoom.update({ where: { id: roomId }, data: { avatarUpdatedAt } });
+      await tx.chatRoomAvatarImage.upsert({ where: { roomId }, create: { roomId, ...image }, update: image });
+      await this.auditService.writeAuditEvent({ entityType: 'chat_room', entityId: roomId, actorUserId: currentUser.id, action: 'chat.room.avatar_updated' }, tx);
+      return changed;
+    });
+    await this.publishRoomUpdate(updated);
+    return { avatarUpdatedAt: avatarUpdatedAt.toISOString() };
+  }
+
+  async clearPersonalHistory(currentUser: CurrentAuthUser, roomId: string, remove: boolean): Promise<{ success: true }> {
+    const room = await this.getRoomRecord(roomId);
+    const participant = await this.assertCanReadRoom(currentUser, room);
+    if (remove) {
+      if (room.roomType !== 'direct') throw new BadRequestException('Удалить у себя можно только личный чат.');
+      await this.assertRoomAction(currentUser, room, 'chat.room.hide');
+    }
+    const now = new Date();
+    await this.prisma.chatRoomParticipant.updateMany({
+      where: { id: participant.id, OR: [{ historyClearedAt: null }, { historyClearedAt: { lt: now } }] },
+      data: {
+        historyClearedAt: now,
+        ...(remove ? { removedAt: now, pinnedAt: null, hiddenAt: null } : {}),
+      },
+    });
+    await this.publishRoomLifecycleEvent(room, remove ? 'chat.room_hidden' : 'chat.room_updated', [currentUser.id]);
+    return { success: true };
+  }
+
   async unhideRoom(
     currentUser: CurrentAuthUser,
     roomId: string,
@@ -786,7 +871,7 @@ export class ChatsService implements OnModuleInit {
     const automaticIds = new Set(await this.loadAutomaticRecipientUserIds(room));
     const candidateIds = [...new Set([...automaticIds, ...stored.map(row => row.userId)])];
     const users = await this.prisma.user.findMany({ where: { id: { in: candidateIds }, isActive: true, deletedAt: null },
-      select: { id: true, login: true, fullName: true }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }] });
+      select: { id: true, login: true, fullName: true, avatarUpdatedAt: true }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }] });
     const byUser = new Map(stored.map(row => [row.userId, row]));
     return users.flatMap(user => {
       const row = byUser.get(user.id) ?? null;
@@ -796,7 +881,9 @@ export class ChatsService implements OnModuleInit {
       const membershipSource: ChatRoomParticipantResponseDto['membershipSource'] = row?.membershipOverride === 'exclude' ? 'excluded' : row?.membershipOverride === 'include' || room.visibilityType === 'explicit_members' ? 'manual' : 'automatic';
       return [{ id: row?.id ?? `automatic:${room.id}:${user.id}`, roleInRoom: row?.roleInRoom ?? 'member',
         joinedAt: (row?.joinedAt ?? new Date(0)).toISOString(), lastReadAt: canReadMessages ? row?.lastReadAt?.toISOString() ?? null : null,
-        leftAt: row?.leftAt?.toISOString() ?? null, user, membershipSource, automaticEligible: automatic,
+        leftAt: row?.leftAt?.toISOString() ?? null,
+        user: { ...user, avatarUpdatedAt: included && canReadMessages ? user.avatarUpdatedAt?.toISOString() ?? null : null },
+        membershipSource, automaticEligible: automatic,
         canRemove: canManage && included && user.id !== currentUser.id,
         canRestoreAutomatic: canManage && room.roomType === 'system_default' && !!row?.membershipOverride,
       }];
@@ -819,7 +906,7 @@ export class ChatsService implements OnModuleInit {
           where: await chatMessageSourceWhere(this.prisma, currentUser, {
             id: options.before,
             chatRoomId: room.id,
-            createdAt: { gte: participant.joinedAt },
+            createdAt: { gte: chatHistoryStart(participant) },
           }),
           select: {
             id: true,
@@ -836,7 +923,7 @@ export class ChatsService implements OnModuleInit {
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         chatRoomId: room.id,
         createdAt: {
-          gte: participant.joinedAt,
+          gte: chatHistoryStart(participant),
         },
         ...(beforeMessage
           ? {
@@ -882,7 +969,7 @@ export class ChatsService implements OnModuleInit {
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         id: options.around,
         chatRoomId: room.id,
-        createdAt: { gte: participant.joinedAt },
+        createdAt: { gte: chatHistoryStart(participant) },
       }),
       include: {
         author: {
@@ -904,7 +991,7 @@ export class ChatsService implements OnModuleInit {
     const older = await this.prisma.chatMessage.findMany({
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         chatRoomId: room.id,
-        createdAt: { gte: participant.joinedAt },
+        createdAt: { gte: chatHistoryStart(participant) },
         OR: [
           { createdAt: { lt: anchor.createdAt } },
           { createdAt: anchor.createdAt, id: { lt: anchor.id } },
@@ -966,13 +1053,14 @@ export class ChatsService implements OnModuleInit {
   ): Promise<ChatMessageWindowResponseDto> {
     const room = await this.getRoomRecord(roomId);
     const participant = await this.assertCanReadRoom(currentUser, room);
-    const unreadThreshold = participant.lastReadAt ?? participant.joinedAt;
+    const historyStart = chatHistoryStart(participant);
+    const unreadThreshold = participant.lastReadAt && participant.lastReadAt > historyStart ? participant.lastReadAt : historyStart;
     const firstUnread = await this.prisma.chatMessage.findFirst({
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         chatRoomId: room.id,
         createdAt: {
           gt: unreadThreshold,
-          gte: participant.joinedAt,
+          gte: chatHistoryStart(participant),
         },
         OR: [{ authorUserId: { not: currentUser.id } }, { authorUserId: null }],
       }),
@@ -999,7 +1087,7 @@ export class ChatsService implements OnModuleInit {
     const totalVisibleMessages = await this.prisma.chatMessage.count({
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         chatRoomId: room.id,
-        createdAt: { gte: participant.joinedAt },
+        createdAt: { gte: chatHistoryStart(participant) },
       }),
     });
 
@@ -1040,25 +1128,40 @@ export class ChatsService implements OnModuleInit {
       message.chatRoom,
     );
 
-    if (message.createdAt < participant.joinedAt) {
+    if (message.createdAt < chatHistoryStart(participant)) {
       throw new ForbiddenException('Chat message is not available');
     }
 
     return this.mapMessage(currentUser, message);
   }
 
+  async stageMessageAttachment(
+    currentUser: CurrentAuthUser,
+    roomId: string,
+    uploadId: string,
+    file: ChatUploadFile,
+  ): Promise<void> {
+    const room = await this.getRoomRecord(roomId);
+    await this.assertCanWriteRoom(currentUser, room);
+    await this.attachmentStaging.save(currentUser.id, room.id, uploadId, file);
+  }
+
   async sendMessage(
     currentUser: CurrentAuthUser,
     roomId: string,
     dto: SendChatMessageDto,
-    files: UploadedFilePayload[] = [],
+    files: ChatUploadFile[] = [],
   ): Promise<ChatMessageResponseDto> {
     const room = await this.getRoomRecord(roomId);
     await this.assertCanWriteRoom(currentUser, room);
 
     const text = dto.text?.trim() || null;
 
-    if (!text && files.length === 0) {
+    if (dto.stagedUploadIds?.length && files.length) {
+      throw new BadRequestException('Use one attachment upload method per message');
+    }
+
+    if (!text && files.length === 0 && !dto.stagedUploadIds?.length) {
       throw new BadRequestException('Message text or attachment is required');
     }
 
@@ -1078,7 +1181,7 @@ export class ChatsService implements OnModuleInit {
         throw new BadRequestException('Reply target must belong to this room');
       }
 
-      if (replyTarget.createdAt < participant.joinedAt) {
+      if (replyTarget.createdAt < chatHistoryStart(participant)) {
         throw new ForbiddenException('Reply target is not available');
       }
 
@@ -1089,6 +1192,10 @@ export class ChatsService implements OnModuleInit {
       if (replyTarget.messageType !== 'user') {
         throw new ForbiddenException('System message cannot be replied to');
       }
+    }
+
+    if (dto.stagedUploadIds?.length) {
+      files = await this.attachmentStaging.take(currentUser.id, room.id, dto.stagedUploadIds);
     }
 
     const message = await this.prisma.chatMessage.create({
@@ -1125,33 +1232,50 @@ export class ChatsService implements OnModuleInit {
       room.id,
       this.buildMessagePreview(text, files),
     );
-    await this.revealHiddenActiveParticipants(room.id);
+    await this.revealHiddenActiveParticipants(room.id, message.createdAt);
 
     const mapped = await this.mapMessage(currentUser, message);
     await this.publishMessageEvent(room.id, 'chat.message_created', message.id);
 
     try {
-      const recipients = await this.prisma.chatRoomParticipant.findMany({
+      const mentions = chatMentionLogins(text);
+      const eligibleUserIds = (await this.loadRecipientUserIds(room)).filter(id => id !== currentUser.id);
+      const candidates = await this.prisma.user.findMany({
         where: {
-          chatRoomId: room.id,
-          userId: { not: currentUser.id },
-          joinedAt: { lte: message.createdAt },
-          leftAt: null,
-          hiddenAt: null,
-          user: { isActive: true, deletedAt: null },
+          id: { in: eligibleUserIds },
+          isActive: true,
+          deletedAt: null,
         },
-        select: { userId: true },
+        select: {
+          id: true,
+          login: true,
+          chatRoomParticipants: {
+            where: { chatRoomId: room.id },
+            select: { joinedAt: true, historyClearedAt: true, muted: true, hiddenAt: true, removedAt: true, leftAt: true },
+          },
+        },
       });
-      await this.notificationsService.createForRecipients({
-        recipientUserIds: recipients.map(({ userId }) => userId),
-        type: 'chat.message_received',
-        title: 'Новое сообщение в чате',
-        body: 'Откройте чат, чтобы прочитать сообщение.',
-        entityType: 'chat_room',
-        entityId: room.id,
-        targetUrl: `/chats?roomId=${encodeURIComponent(room.id)}`,
-        dedupeKey: `chat-message:${message.id}`,
+      const notificationRecipients = candidates.flatMap(candidate => {
+        const mentioned = mentions.has(candidate.login.toLowerCase());
+        const state = candidate.chatRoomParticipants[0];
+        if (!state && !mentioned) return [];
+        if (state && (state.muted || state.hiddenAt || state.removedAt || state.leftAt || message.createdAt < chatHistoryStart(state))) return [];
+        return [{ userId: candidate.id, mentioned }];
       });
+      for (const isMention of [true, false]) {
+        const recipientUserIds = notificationRecipients.filter(({ mentioned }) => mentioned === isMention).map(({ userId }) => userId);
+        if (!recipientUserIds.length) continue;
+        await this.notificationsService.createForRecipients({
+          recipientUserIds,
+          type: 'chat.message_received',
+          title: isMention ? 'Вас упомянули в чате' : 'Новое сообщение в чате',
+          body: 'Откройте чат, чтобы прочитать сообщение.',
+          entityType: 'chat_room',
+          entityId: room.id,
+          targetUrl: `/chats?roomId=${encodeURIComponent(room.id)}`,
+          dedupeKey: `chat-message:${message.id}`,
+        });
+      }
     } catch (error) {
       this.logger.warn(
         `Could not create chat message notifications: ${error instanceof Error ? error.message : 'unknown error'}`,
@@ -1365,7 +1489,7 @@ export class ChatsService implements OnModuleInit {
     );
     await this.assertRoomAction(currentUser, sourceMessage.chatRoom, 'chat.messages.forward');
 
-    if (sourceMessage.createdAt < sourceParticipant.joinedAt) {
+    if (sourceMessage.createdAt < chatHistoryStart(sourceParticipant)) {
       throw new ForbiddenException('Chat message is not available');
     }
 
@@ -1433,7 +1557,7 @@ export class ChatsService implements OnModuleInit {
         sourceAttachments.length,
       ),
     );
-    await this.revealHiddenActiveParticipants(targetRoom.id);
+    await this.revealHiddenActiveParticipants(targetRoom.id, forwardedMessage.createdAt);
 
     const mapped = await this.mapMessage(currentUser, forwardedMessage);
     await this.publishMessageEvent(
@@ -1474,7 +1598,7 @@ export class ChatsService implements OnModuleInit {
     await this.assertRoomAction(currentUser, message.chatRoom, 'chat.messages.react');
     this.assertRoomOpen(message.chatRoom);
 
-    if (message.createdAt < participant.joinedAt) {
+    if (message.createdAt < chatHistoryStart(participant)) {
       throw new ForbiddenException('Chat message is not available');
     }
 
@@ -1536,7 +1660,7 @@ export class ChatsService implements OnModuleInit {
         id: dto.lastReadMessageId,
         chatRoomId: room.id,
         createdAt: {
-          gte: participant.joinedAt,
+          gte: chatHistoryStart(participant),
         },
       },
       select: {
@@ -1704,7 +1828,7 @@ export class ChatsService implements OnModuleInit {
         message.chatRoom,
       );
 
-      return message.createdAt >= participant.joinedAt;
+      return message.createdAt >= chatHistoryStart(participant);
     }
 
     return (
@@ -1761,7 +1885,7 @@ export class ChatsService implements OnModuleInit {
     participant: ChatParticipantRecord,
     view: ChatRoomsView,
   ): boolean {
-    if (participant.leftAt) {
+    if (participant.leftAt || participant.removedAt) {
       return false;
     }
 
@@ -2099,7 +2223,8 @@ export class ChatsService implements OnModuleInit {
     const canAccess = await this.canAccessRoom(currentUser, room);
     const canWrite = await this.canWriteRoom(currentUser, room);
     const participantCount = (await this.loadRecipientUserIds(room)).length;
-    const unreadThreshold = participant.lastReadAt ?? participant.joinedAt;
+    const historyStart = chatHistoryStart(participant);
+    const unreadThreshold = participant.lastReadAt && participant.lastReadAt > historyStart ? participant.lastReadAt : historyStart;
     const unreadCount = await this.prisma.chatMessage.count({
       where: await chatMessageSourceWhere(this.prisma, currentUser, {
         chatRoomId: room.id,
@@ -2120,8 +2245,8 @@ export class ChatsService implements OnModuleInit {
     });
 
     let recipientLastAt=room.lastMessageAt,recipientPreview=room.lastMessagePreview;
-    if(hasChatSourceDeny(currentUser)){
-      const latest=await this.prisma.chatMessage.findFirst({where:await chatMessageSourceWhere(this.prisma,currentUser,{chatRoomId:room.id}),orderBy:[{createdAt:'desc'},{id:'desc'}]});
+    if (hasChatSourceDeny(currentUser) || participant.historyClearedAt) {
+      const latest=await this.prisma.chatMessage.findFirst({where:await chatMessageSourceWhere(this.prisma,currentUser,{chatRoomId:room.id, ...(participant.historyClearedAt ? { createdAt: { gte: chatHistoryStart(participant) } } : {})}),orderBy:[{createdAt:'desc'},{id:'desc'}]});
       recipientLastAt=latest?.createdAt??null;
       if(!latest)recipientPreview=null;
       else if(latest.deletedAt)recipientPreview=latest.deletedByKind==='author'?'Сообщение удалено автором':'Сообщение удалено администратором';
@@ -2140,6 +2265,10 @@ export class ChatsService implements OnModuleInit {
       lastReadAt: participant.lastReadAt?.toISOString() ?? null,
       unreadCount: canSeeMessages ? unreadCount : 0,
       participantCount,
+      pinnedAt: participant.pinnedAt?.toISOString() ?? null,
+      muted: participant.muted ?? false,
+      historyClearedAt: participant.historyClearedAt?.toISOString() ?? null,
+      avatarUpdatedAt: room.avatarUpdatedAt?.toISOString() ?? null,
       capabilities: {
         canWrite,
         canSearch: canAccess && canSeeMessages &&
@@ -2148,6 +2277,7 @@ export class ChatsService implements OnModuleInit {
           decideAccess(currentUser, 'chat.search', true, accessContext),
         canReadReceipts: canAccess && canSeeMessages &&
           decideAccess(currentUser, 'chat.read_receipts', true, accessContext),
+        canClearHistory: canAccess && canSeeMessages,
         canForwardToRoom: canWrite &&
           decideAccess(currentUser, 'chat.messages.forward', true, accessContext),
         canManage: await this.canManageRoom(currentUser, room),
@@ -2213,6 +2343,7 @@ export class ChatsService implements OnModuleInit {
           include: {
             file: {
               include: {
+                derivatives: chatAttachmentDerivatives,
                 attachments: {
                   orderBy: { createdAt: 'asc' },
                 },
@@ -2256,7 +2387,7 @@ export class ChatsService implements OnModuleInit {
           ),
         ),
       ]);
-    const attachmentsByMessageId = new Map<string, FileResponseDto[]>();
+    const attachmentsByMessageId = new Map<string, ChatAttachmentResponseDto[]>();
 
     for (const messageId of messageIds) {
       attachmentsByMessageId.set(messageId, []);
@@ -2320,9 +2451,9 @@ export class ChatsService implements OnModuleInit {
       referencesByMessageId: new Map(referenceEntries),
     };
 
-    return Promise.all(
-      messages.map((message) => this.mapMessage(currentUser, message, context)),
-    );
+    const mapped = await Promise.all(messages.map(message => this.mapMessage(currentUser, message, context)));
+    await this.fillMissingImageDimensions(mapped);
+    return mapped;
   }
 
   private async mapMessage(
@@ -2400,7 +2531,7 @@ export class ChatsService implements OnModuleInit {
           ? 'Сообщение удалено администратором'
           : 'Сообщение удалено';
 
-    return {
+    const mapped: ChatMessageResponseDto = {
       id: message.id,
       chatRoomId: message.chatRoomId,
       messageType: message.messageType,
@@ -2469,11 +2600,33 @@ export class ChatsService implements OnModuleInit {
         canReact: !isDeleted && message.messageType === 'user' && decideAccess(currentUser, 'chat.messages.react', true, accessContext),
       },
     };
+    if (!context) await this.fillMissingImageDimensions([mapped]);
+    return mapped;
+  }
+
+  private async fillMissingImageDimensions(messages: ChatMessageResponseDto[]): Promise<void> {
+    const missing = new Map<string, ChatAttachmentResponseDto>();
+    for (const { attachments } of messages) {
+      for (const file of attachments) {
+        if (!file.imageDimensions && INLINE_IMAGE_MIME_TYPES.has(file.mimeType)) missing.set(file.id, file);
+      }
+    }
+    if (!missing.size) return;
+
+    // Only attachments already included in the authorized DTO reach storage.
+    const dimensions = await this.filesService.resolveMissingChatImageDimensions([...missing.values()]);
+    if (!dimensions.size) return;
+    for (const message of messages) {
+      message.attachments = message.attachments.map(file => {
+        const size = dimensions.get(file.id);
+        return size ? { ...file, imageDimensions: size } : file;
+      });
+    }
   }
 
   private async loadMessageAttachments(
     messageId: string,
-  ): Promise<FileResponseDto[]> {
+  ): Promise<ChatAttachmentResponseDto[]> {
     const attachments = await this.prisma.fileAttachment.findMany({
       where: {
         entityType: CHAT_MESSAGE_FILE_ENTITY_TYPE,
@@ -2485,6 +2638,7 @@ export class ChatsService implements OnModuleInit {
       include: {
         file: {
           include: {
+            derivatives: chatAttachmentDerivatives,
             attachments: {
               orderBy: {
                 createdAt: 'asc',
@@ -2558,12 +2712,17 @@ export class ChatsService implements OnModuleInit {
 
   private mapChatFileAttachment(
     attachment: ChatFileAttachmentRecord,
-  ): FileResponseDto {
+  ): ChatAttachmentResponseDto {
+    const dimensions = attachment.file.derivatives[0];
+    const imageDimensions = dimensions?.width && dimensions.height && dimensions.width > 0 && dimensions.height > 0
+      ? { width: dimensions.width, height: dimensions.height }
+      : undefined;
     return {
+      ...(imageDimensions ? { imageDimensions } : {}),
       id: attachment.file.id,
       bucket: attachment.file.bucket,
       objectKey: attachment.file.objectKey,
-      originalName: attachment.file.originalName,
+      originalName: normalizeChatAttachmentFilename(attachment.file.originalName),
       mimeType: attachment.file.mimeType,
       sizeBytes: attachment.file.sizeBytes,
       uploadedByUserId: attachment.file.uploadedByUserId,
@@ -2620,7 +2779,7 @@ export class ChatsService implements OnModuleInit {
     const isAccessRestricted =
       !participant ||
       participant.leftAt !== null ||
-      message.createdAt < participant.joinedAt;
+      message.createdAt < chatHistoryStart(participant);
 
     if (isAccessRestricted) {
       return {
@@ -2749,7 +2908,7 @@ export class ChatsService implements OnModuleInit {
 
   private buildMessagePreview(
     text: string | null,
-    files: UploadedFilePayload[],
+    files: ChatUploadFile[],
   ): string {
     return this.buildMessagePreviewFromAttachmentCount(text, files.length);
   }
@@ -2850,22 +3009,21 @@ export class ChatsService implements OnModuleInit {
       update: {
         roleInRoom: 'member',
         leftAt: null,
-        ...(shouldUnhide ? { hiddenAt: null } : {}),
+        ...(shouldUnhide ? { hiddenAt: null, removedAt: null } : {}),
       },
     });
   }
 
-  private async revealHiddenActiveParticipants(roomId: string): Promise<void> {
+  private async revealHiddenActiveParticipants(roomId: string, messageCreatedAt: Date): Promise<void> {
     await this.prisma.chatRoomParticipant.updateMany({
       where: {
         chatRoomId: roomId,
-        hiddenAt: {
-          not: null,
-        },
+        OR: [{ hiddenAt: { lt: messageCreatedAt }, muted: false }, { removedAt: { lt: messageCreatedAt } }],
         leftAt: null,
       },
       data: {
         hiddenAt: null,
+        removedAt: null,
       },
     });
   }

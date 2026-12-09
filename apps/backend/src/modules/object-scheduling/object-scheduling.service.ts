@@ -302,6 +302,11 @@ export class ObjectSchedulingService {
       const sourcePosition = saved ? {...position, revisions: position.revisions.filter(r => r.id === saved.revisionId)} : position;
       const shift = calendarPreview([sourcePosition], input.operationDate, input.operationDate).shifts.find(s => s.revisionId === input.revisionId && s.groupKey === input.groupKey && s.timeRangeKey === input.timeRangeKey && s.employeeId === input.employeeId);
       if (!shift) conflict('SHIFT_NOT_EXPECTED', 'Смена не соответствует действующей версии графика');
+      const legacy = await tx.objectAttendanceFact.findFirst({
+        where: { objectId, source: { not: 'shifts' }, operationDate: legacyFactRange(input.operationDate) },
+        select: { id: true },
+      });
+      if (legacy) conflict('LEGACY_ATTENDANCE_CONFLICT', 'За этот день уже сохранены ручные отметки. Сначала сверьте их с руководителем, чтобы избежать повторного начисления.');
       if (input.replacementEmployeeId) {
         if (!input.substitutionId || input.replacementEmployeeId === input.employeeId) throw new BadRequestException('Выберите другого сменщика и кадровую подмену');
         const coverage = await tx.employeeSubstitution.findFirst({where: {id: input.substitutionId, objectId, employeeId: input.employeeId, substituteEmployeeId: input.replacementEmployeeId, status: {in: ['active', 'planned']}, startDate: {lte: new Date(shift.startsAt)}, OR: [{endDate: null}, {endDate: {gte: new Date(shift.endsAt)}}]}});
@@ -309,12 +314,22 @@ export class ObjectSchedulingService {
         const paidPrimary = await tx.objectShiftAttendance.findFirst({where: {objectId, employeeId: input.employeeId, contourId: shift.contourId, operationDate: dateOnly(input.operationDate), status: 'confirmed'}});
         if (paidPrimary || await tx.objectAttendanceFact.findFirst({where: {objectId, employeeId: input.employeeId, operationDate: legacyFactRange(input.operationDate)}})) conflict('PRIMARY_ALREADY_PAID', 'Основной сотрудник уже оплачен; используйте связанное исправление подмены с ожидаемой версией');
       } else if (input.substitutionId) throw new BadRequestException('Укажите сменщика');
+      const revision = position.revisions.find(r => r.id === shift.revisionId)!;
+      if (revision.requiredPerShift === 1) {
+        const occupied = await tx.objectShiftAttendance.findFirst({
+          where: {
+            objectId, operationDate: dateOnly(input.operationDate), status: 'confirmed',
+            revision: { positionId: input.positionId }, contourId: shift.contourId,
+            employeeId: { not: actualEmployeeId }, startsAt: new Date(shift.startsAt), endsAt: new Date(shift.endsAt),
+          },
+          select: { id: true },
+        });
+        if (occupied) conflict('PAY_SLOT_OCCUPIED', 'На это время уже подтверждён выход. Для второго сотрудника оформите допработу.');
+      }
       const employee = await tx.employee.findFirst({where: {id: actualEmployeeId, deletedAt: null, employmentStatus: 'active'}});
       if (!employee) throw new BadRequestException('Сотрудник неактивен');
       const warnings = await this.employeeWarnings(tx, objectId, employee.id, input.operationDate, new Date(shift.startsAt), new Date(shift.endsAt));
       if (warnings.length) conflict(warnings[0], 'Сотрудник вне состава объекта, недоступен или подменён');
-      const legacy = await tx.objectAttendanceFact.findFirst({where: {objectId, employeeId: employee.id, operationDate: legacyFactRange(input.operationDate)}});
-      if (legacy && legacy.source !== 'shifts') conflict('LEGACY_ATTENDANCE_CONFLICT', 'За эту дату уже есть дневной факт. Сначала снимите его через прежний attendance API');
       const peers = await tx.objectShiftAttendance.findMany({where: {objectId, employeeId: employee.id, operationDate: dateOnly(input.operationDate), status: 'confirmed'}, orderBy: [{createdAt: 'asc'}, {id: 'asc'}]});
       const sameContour = peers.find(p => p.contourId === shift.contourId);
       if (saved && peers.some(peer => peer.contourId === saved.contourId && (peer.dailyRateSnapshot !== saved.dailyRateSnapshot || !isDeepStrictEqual(peer.ratePolicySnapshot, saved.ratePolicySnapshot)))) {
@@ -327,7 +342,7 @@ export class ObjectSchedulingService {
       let policy = parseRatePolicySnapshot(sameContour?.ratePolicySnapshot) ?? parseRatePolicySnapshot(saved?.ratePolicySnapshot) ?? (input.replacementEmployeeId ? null : parseRatePolicySnapshot(substitution?.ratePolicySnapshot)) ?? (assignment?.ratePolicyUpdatedAt ? normalizeRatePolicy(assignment, profile.dailyRate) : buildObjectDefaultRatePolicy({paymentType: profile.paymentType as 'monthly' | 'daily', monthlySalary: profile.monthlySalary, dailyRate: profile.dailyRate, scheduleCode: profile.paymentScheduleCode, scheduleWeekdays: profile.paymentScheduleWeekdays, scheduleCycleStartDate: profile.paymentScheduleCycleStartDate}));
       let amount = sameContour?.dailyRateSnapshot ?? saved?.dailyRateSnapshot ?? policy.baseAmount;
       if (!sameContour && !saved) {
-        const datedPolicy = await this.compensation.resolvePolicy(tx, objectId, input.operationDate, input.replacementEmployeeId ? input.employeeId : employee.id, shift.contourId, position.revisions.find(r => r.id === input.revisionId), input.positionId);
+        const datedPolicy = await this.compensation.resolvePolicy(tx, objectId, input.operationDate, input.replacementEmployeeId ? input.employeeId : employee.id, shift.contourId, revision, input.positionId, shift.groupKey);
         if (datedPolicy) {
           policy = datedPolicy;
           const occupied = policy.poolKey ? await tx.objectShiftAttendance.findMany({where: {objectId, operationDate: dateOnly(input.operationDate), contourId: shift.contourId, employeeId: {not: employee.id}, status: 'confirmed', revision: {positionId: input.positionId}}, select: {employeeId: true}, distinct: ['employeeId']}) : [];

@@ -93,6 +93,77 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     assert.equal(templatePreview.shifts.length, 0); assert.ok(templatePreview.warnings.some(w => w.code === 'ANCHOR_REQUIRED'));
   });
 
+  await t.test('2/2 crosses the month boundary and a future rate applies only to confirmed shifts from its date', async scenario => {
+    const firstDate = '2026-11-30';
+    const effectiveFrom = '2026-12-01';
+    const secondGroupDate = '2026-12-02';
+    const anchorDate = '2026-11-02';
+    const noon = (date: string) => Date.parse(`${date}T12:00:00+03:00`);
+    const previousCookie = cookies.founder;
+    scenario.mock.timers.enable({apis: ['Date'], now: noon(firstDate)});
+    const advanceClock = async (date: string) => {
+      scenario.mock.timers.setTime(noon(date));
+      cookies.founder = await loginAndGetCookieHeader({baseUrl, login: 'founder', password: 'founder123'});
+    };
+
+    try {
+      await advanceClock(firstDate);
+      const input = plan();
+      input.effectiveFrom = firstDate;
+      input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate};
+      input.groups[0].assignments = [{employeeId, from: firstDate}];
+      input.groups.push({...input.groups[0], key: 'B', name: 'Смена Б', offsetDays: 2,
+        assignments: [{employeeId: SEEDED_EMPLOYEE_IDS.sergey, from: firstDate}]});
+      const {id: objectId} = await request<{id: string}>('/objects', 'POST', {
+        name: 'Контроль начислений 2/2', address: 'Учебная улица', status: 'active',
+        paymentType: 'monthly', monthlySalary: 20000, dailyRate: 0,
+        paymentScheduleCode: '2/2', paymentScheduleCycleStartDate: anchorDate, staffingPositions: [input],
+      }, 201);
+      objects.push(objectId);
+      await request(`${path(objectId)}/compensation/versions`, 'POST', {
+        scope: 'defaults', effectiveFrom, expectedVersion: 1, requestKey: randomUUID(),
+        terms: {ratePolicyType: 'monthly_fixed', baseAmount: 24000, scheduleCode: '2/2',
+          scheduleWeekdays: [], scheduleCycleStartDate: anchorDate, paidHolidays: false},
+      }, 201);
+      const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {
+        from: firstDate, to: '2026-12-04',
+      }, 201);
+      assert.deepEqual(preview.shifts.map(shift => [shift.operationDate, shift.groupKey]),
+        [[firstDate, 'A'], [effectiveFrom, 'A'], [secondGroupDate, 'B'], ['2026-12-03', 'B'], ['2026-12-04', 'A']]);
+      const confirmAt = (date: string, status = 201) => {
+        const shift = preview.shifts.find(item => item.operationDate === date)!;
+        return request<{code: string; error?: {code: string}; dailyRateSnapshot: number; status: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {
+          requestKey: randomUUID(), positionId: shift.positionId, revisionId: shift.revisionId,
+          groupKey: shift.groupKey, timeRangeKey: shift.timeRangeKey, employeeId: shift.employeeId, operationDate: date,
+        }, status);
+      };
+      const readMonth = (month: number) => request<{monthTotal: number; rows: {employeeId: string; advanceTotal: number}[]}>(
+        `/timesheets?objectId=${objectId}&year=2026&month=${month}`,
+      );
+      const rejected = await confirmAt(effectiveFrom, 409);
+      assert.equal(rejected.code ?? rejected.error?.code, 'FUTURE_ATTENDANCE');
+      assert.equal((await readMonth(12)).monthTotal, 0);
+      assert.equal((await confirmAt(firstDate)).dailyRateSnapshot, 1429);
+      assert.equal((await readMonth(11)).monthTotal, 1429);
+
+      await advanceClock(effectiveFrom);
+      assert.equal((await readMonth(12)).monthTotal, 0, 'The effective date alone does not confirm attendance');
+      assert.equal((await confirmAt(effectiveFrom)).dailyRateSnapshot, 1714);
+
+      await advanceClock(secondGroupDate);
+      assert.equal((await confirmAt(secondGroupDate)).dailyRateSnapshot, 1500);
+      const december = await readMonth(12);
+      const advances = new Map(december.rows.map(row => [row.employeeId, row.advanceTotal]));
+      assert.equal(advances.get(employeeId), 1714);
+      assert.equal(advances.get(SEEDED_EMPLOYEE_IDS.sergey), 1500);
+      assert.equal(december.monthTotal, 3214);
+      assert.equal((await readMonth(11)).monthTotal, 1429, 'The future version preserves the November snapshot');
+    } finally {
+      cookies.founder = previousCookie;
+      scenario.mock.timers.reset();
+    }
+  });
+
   await t.test('default contour deduplicates across groups, time ranges, positions and concurrent retries', async () => {
     const objectId = await fixture(); const input = plan();
     input.groups[0].timeRanges.push({key: 'evening', start: '16:00', end: '20:00', endDayOffset: 0});
@@ -258,7 +329,108 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     for (const fact of facts) assert.deepEqual((await prisma.objectShiftAttendance.findUniqueOrThrow({where: {id: fact.id}})).ratePolicySnapshot, fact.ratePolicySnapshot);
   });
 
-  await t.test('ACL, availability, legacy, closed and future day protection are enforced before writes', async () => {
+  const registrySignal = async (objectId: string) => {
+    const [signal] = await request<Array<{
+      objectId: string; attendanceRequired: boolean; attendanceSubmitted: boolean;
+    }>>(`/objects/registry-signals?ids=${objectId}`);
+    assert.equal(signal.objectId, objectId);
+    return {required: signal.attendanceRequired, submitted: signal.attendanceSubmitted};
+  };
+
+  await t.test('a 2/2 day has one attendance source regardless of write ordering or concurrency', async () => {
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const [year, month] = today.split('-').map(Number);
+    for (const order of ['manual-first', 'shift-first', 'concurrent'] as const) {
+      const objectId = await fixture();
+      const input = plan();
+      input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+      input.groups.push({...input.groups[0], key: 'B', name: 'Другая фаза', offsetDays: 2, assignments: [{employeeId: alternateId, from: today}]});
+      const positionView = await position(objectId, input);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: false});
+      const legacy = () => request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {
+        operationDate: today, employeeIds: [alternateId],
+      }, 409);
+      const shift = () => confirm(objectId, positionView);
+      let blocked: {code: string};
+      let saved: Attendance;
+      if (order === 'manual-first') { blocked = await legacy(); saved = await shift(); }
+      else if (order === 'shift-first') { saved = await shift(); blocked = await legacy(); }
+      else [blocked, saved] = await Promise.all([legacy(), shift()]);
+      assert.equal(blocked.code, 'SCHEDULED_ATTENDANCE_REQUIRED');
+      assert.equal(saved.status, 'confirmed');
+      assert.deepEqual(await prisma.objectAttendanceFact.findMany({where: {objectId}, select: {employeeId: true, source: true}}), [
+        {employeeId, source: 'shifts'},
+      ]);
+      const day = await request<{attendanceMode: string; employeeIds: string[]; needsAttendanceReconciliation: boolean}>(`/objects/${objectId}/attendance/today`);
+      assert.equal(day.attendanceMode, 'scheduled');
+      assert.equal(day.needsAttendanceReconciliation, false);
+      assert.deepEqual(day.employeeIds, [employeeId]);
+      const timesheet = await request<{rows: Array<{employeeId: string; entries: Array<{dayOfMonth: number; finalValue: number}>}>}>(`/timesheets?year=${year}&month=${month}&objectId=${objectId}`);
+      const totals = timesheet.rows.map(row => row.entries.find(entry => entry.dayOfMonth === Number(today.slice(8)))?.finalValue ?? 0);
+      assert.equal(totals.reduce((sum, amount) => sum + amount, 0), saved.dailyRateSnapshot);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: true});
+      await request(`${path(objectId)}/attendance/${saved.id}/cancel`, 'POST', {
+        expectedVersion: 1, reason: 'Проверка сигнала после отмены выхода',
+      }, 201);
+      assert.deepEqual(await registrySignal(objectId), {required: true, submitted: false});
+    }
+  });
+
+  await t.test('two staff members cannot both confirm the same one-person slot', async () => {
+    const objectId = await fixture();
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const input = plan();
+    input.groups[0].assignments.push({employeeId: alternateId, from: today});
+    const p = await position(objectId, input);
+    const first = await confirm(objectId, p);
+    const second = await request<{code: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {
+      requestKey: randomUUID(), positionId: p.id, revisionId: p.revisions[0].id, groupKey: 'A',
+      timeRangeKey: 'day', employeeId: alternateId, operationDate: today,
+    }, 409);
+    assert.equal(second.code, 'PAY_SLOT_OCCUPIED');
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId, status: 'confirmed'}}), 1);
+    assert.equal((await entry(objectId)).autoValue, first.dailyRateSnapshot);
+  });
+
+  await t.test('manual attendance remains available before a schedule takes effect, and is preserved when the schedule starts', async () => {
+    const objectId = await fixture();
+    const alternateId = SEEDED_EMPLOYEE_IDS.sergey;
+    const input = plan();
+    input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+    input.groups.push({...input.groups[0], key: 'B', name: 'Другая фаза', offsetDays: 2, assignments: [{employeeId: alternateId, from: today}]});
+    // The future version adds the second employee to the roster today.
+    await position(objectId, {...input, effectiveFrom: tomorrow});
+    const dayPath = `/objects/${objectId}/attendance/today`;
+    assert.equal((await request<{attendanceMode: string}>(dayPath)).attendanceMode, 'manual');
+    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [alternateId]}, 201);
+    const prior = await prisma.objectAttendanceFact.findMany({where: {objectId}});
+    const current = await position(objectId, {...input, clientKey: randomUUID()});
+    const day = await request<{attendanceMode: string; employeeIds: string[]; needsAttendanceReconciliation: boolean}>(dayPath);
+    assert.equal(day.attendanceMode, 'scheduled');
+    assert.equal(day.needsAttendanceReconciliation, true);
+    assert.deepEqual(day.employeeIds, [alternateId]);
+    const rejected = await confirm(objectId, current, {}, 409) as unknown as {code: string};
+    assert.equal(rejected.code, 'LEGACY_ATTENDANCE_CONFLICT');
+    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: []}, 409);
+    assert.deepEqual(await prisma.objectAttendanceFact.findMany({where: {objectId}}), prior);
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+  });
+
+  await t.test('a scheduled day off does not fall back to manual attendance', async () => {
+    const objectId = await fixture();
+    const input = plan();
+    input.template = {kind: 'cycle', sequence: [true, true, false, false], anchorDate: today};
+    input.groups[0].offsetDays = 2;
+    await position(objectId, input);
+    const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
+    assert.equal(preview.shifts.length, 0);
+    assert.deepEqual(await registrySignal(objectId), {required: false, submitted: false});
+    const blocked = await request<{code: string}>(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [employeeId]}, 409);
+    assert.equal(blocked.code, 'SCHEDULED_ATTENDANCE_REQUIRED');
+    assert.equal(await prisma.objectAttendanceFact.count({where: {objectId}}), 0);
+  });
+
+  await t.test('ACL, availability, closed and future day protection are enforced before writes', async () => {
     const objectId = await fixture(); const p = await position(objectId);
     await request(`${path(objectId)}/contours`, 'POST', {code: 'forbidden', name: 'Запрещено', dailyRate: 1}, 403, 'manager');
     const contour = await request<Contour>(`${path(objectId)}/contours`, 'POST', {code: 'valid', name: 'Разрешено', dailyRate: 1000}, 201);
@@ -274,11 +446,8 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
     const unavailable = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
     assert.ok(unavailable.warnings.some(w => w.code === 'UNAVAILABLE'));
     await confirm(objectId, p, {}, 409); await prisma.employeeAvailabilityWindow.delete({where: {id: window.id}});
-    await request(`/objects/${objectId}/attendance`, 'POST', {operationDate: today, employeeIds: [employeeId]}, 201);
-    const conflict = await request<{code: string}>(`${path(objectId)}/attendance/confirm`, 'POST', {requestKey: randomUUID(), positionId: p.id, revisionId: p.revisions[0].id, groupKey: 'A', timeRangeKey: 'day', employeeId, operationDate: today}, 409);
-    assert.equal(conflict.code, 'LEGACY_ATTENDANCE_CONFLICT');
     const [year, month] = today.split('-').map(Number);
-    await prisma.timesheetMonth.update({where: {objectId_year_month: {objectId, year, month}}, data: {status: 'closed'}});
+    await prisma.timesheetMonth.create({data: {objectId, year, month, status: 'closed', createdByUserId: founder.id}});
     await confirm(objectId, p, {}, 409);
     assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
   });

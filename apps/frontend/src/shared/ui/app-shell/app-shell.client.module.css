@@ -11,6 +11,110 @@
   z-index: 1;
 }
 
+.skipLink {
+  position: fixed;
+  inset-block-start: var(--ui-space-3);
+  inset-inline-start: var(--ui-space-3);
+  z-index: 61;
+}
+
+.skipLink:not(:focus) {
+  clip-path: inset(50%);
+}
+
 .dashboardWide {
   width: 100%;
+}
+
+.mobileMenuTrigger.mobileMenuTrigger {
+  display: none;
+}
+
+.mobileMenu.mobileMenu {
+  inset: 0 auto auto 0;
+  width: min(340px, calc(100vw - 32px));
+  margin: 0;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  padding-inline-start: env(safe-area-inset-left);
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--ui-border);
+}
+
+.mobileMenu.mobileMenu[data-motion='pointer'][open] {
+  transition: opacity var(--ui-duration-normal) var(--ui-ease-standard),
+    transform var(--ui-duration-normal) var(--ui-ease-standard);
+}
+
+@starting-style {
+  .mobileMenu.mobileMenu[data-motion='pointer'][open] {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobileMenu.mobileMenu[data-motion='pointer'][open] {
+    transition: none;
+  }
+}
+
+.mobileNavigation :global(.app-sidebar__link) {
+  min-height: 44px;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.mobileNavigation :global(.app-sidebar__link-label) {
+  overflow: visible;
+  opacity: 1;
+  transform: none;
+  overflow-wrap: anywhere;
+}
+
+.mobileNavigation :global(.app-sidebar__nav-bottom:empty) {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mobileMenuTrigger.mobileMenuTrigger {
+    display: inline-grid;
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .topbarAnchor :global(.app-header) {
+    padding-inline: 8px;
+  }
+
+  .topbarAnchor :global(.app-header__context) {
+    align-items: center;
+    gap: var(--ui-space-1);
+  }
+
+  .topbarAnchor :global(.app-header__title) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 350px) {
+  .topbarAnchor :global(.app-header) {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: var(--ui-space-1) var(--ui-space-2);
+  }
+
+  .topbarAnchor :global(.app-header__context) {
+    display: contents;
+  }
+
+  .topbarAnchor :global(.app-header__title) {
+    flex: 0 0 100%;
+    order: 1;
+    padding-inline: var(--ui-space-2);
+  }
 }

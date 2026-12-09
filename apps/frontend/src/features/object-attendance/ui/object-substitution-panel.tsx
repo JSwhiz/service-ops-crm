@@ -1,75 +1,128 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createObjectSubstitution, listObjectCompensationRates, searchEmployeeDirectory, type ObjectCompensationRate } from '@/entities/object/api/object-operations-client';
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
-import { Button, Field } from '@/shared/ui/foundation';
-import { Select } from '@/shared/ui/searchable-select/select';
+import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
+import { captureObjectWriteFence } from '@/features/object-shared-ui/object-write-fence';
+import { Alert, Button, Field } from '@/shared/ui/foundation';
+import { SelectField } from '@/shared/ui/searchable-select/select-field';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
 
-export function ObjectSubstitutionPanel({ objectId, employees, operationDate, onSaved }: {
-  objectId: string; employees: ObjectEmployeeOption[]; operationDate: string; onSaved: () => Promise<void>;
+export function ObjectSubstitutionPanel({ objectId, employees, operationDate, employee, onSaved, onNotice }: {
+  objectId: string;
+  employees: ObjectEmployeeOption[];
+  operationDate: string;
+  employee?: ObjectEmployeeOption;
+  onSaved: () => Promise<void>;
+  onNotice?: (message: string | null) => void;
 }): React.JSX.Element {
+  const blocked = useContext(AccessSnapshotBlockedContext);
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [directory, setDirectory] = useState<ObjectEmployeeOption[]>([]);
+  const [advanced, setAdvanced] = useState(false);
   const [rates, setRates] = useState<ObjectCompensationRate[]>([]);
-  const [employeeId, setEmployeeId] = useState('');
-  const [substituteEmployeeId, setSubstituteEmployeeId] = useState('');
+  const [ratesError, setRatesError] = useState(false);
+  const [employeeId, setEmployeeId] = useState(employee?.id ?? '');
+  const [replacement, setReplacement] = useState<{ value: string; label: string } | null>(null);
   const [rateOptionId, setRateOptionId] = useState('');
   const [startDate, setStartDate] = useState(operationDate);
-  const [endDate, setEndDate] = useState(operationDate);
+  const [endDate, setEndDate] = useState<string | null>(operationDate);
   const [reason, setReason] = useState('');
   const [pending, setPending] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const showNotice = onNotice ?? setSavedNotice;
+  const candidates = useRef(new Map<string, { value: string; label: string }>());
+  const busy = useRef(false);
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !advanced || blocked) return;
     let cancelled = false;
-    setLoading(true);
-    const timer = setTimeout(() => {
-      void Promise.all([searchEmployeeDirectory(objectId, search), listObjectCompensationRates(objectId)])
-        .then(([people, options]) => { if (!cancelled) { setDirectory(people); setRates(options.filter((option) => option.category === 'substitution' && option.isActive)); setError(null); } })
-        .catch(() => { if (!cancelled) setError('Не удалось загрузить сотрудников и ставки.'); })
-        .finally(() => { if (!cancelled) setLoading(false); });
-    }, 300);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [open, objectId, search]);
+    void listObjectCompensationRates(objectId).then(options => {
+      if (!cancelled) {
+        setRates(options.filter(option => option.category === 'substitution' && option.isActive));
+        setRatesError(false);
+      }
+    }).catch(() => { if (!cancelled) setRatesError(true); });
+    return () => { cancelled = true; };
+  }, [open, advanced, blocked, objectId]);
+
+  const valid = Boolean(employeeId && replacement && replacement.value !== employeeId && startDate &&
+    (!endDate || endDate >= startDate) && reason.trim().length >= 2);
 
   const save = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    setPending(true); setError(null);
+    if (busy.current || blocked || !valid || !replacement) return;
+    const fence = captureObjectWriteFence(() => active.current);
+    busy.current = true;
+    setPending(true);
+    setError(null);
     try {
-      await createObjectSubstitution(objectId, { employeeId, substituteEmployeeId, ...(rateOptionId ? { rateOptionId } : {}), startDate, ...(endDate ? { endDate } : {}), reason: reason.trim() });
-      await onSaved();
-      setOpen(false); setEmployeeId(''); setSubstituteEmployeeId(''); setReason('');
-    } catch (caughtError) { setError(caughtError instanceof Error ? caughtError.message : 'Не удалось назначить подмену.'); }
-    finally { setPending(false); }
+      await createObjectSubstitution(objectId, { employeeId, substituteEmployeeId: replacement.value,
+        ...(rateOptionId ? { rateOptionId } : {}), startDate, ...(endDate ? { endDate } : {}), reason: reason.trim() });
+      if (!fence.sameTarget()) return;
+      setOpen(false);
+      setReplacement(null);
+      setRateOptionId('');
+      setStartDate(operationDate);
+      setEndDate(operationDate);
+      setAdvanced(false);
+      setReason('');
+      setEmployeeId(employee?.id ?? '');
+      showNotice('Подмена назначена. Фактический выход подтверждается отдельно.');
+      if (fence.current()) {
+        try { await onSaved(); }
+        catch { if (fence.current()) showNotice('Подмена назначена. Обновите сведения объекта.'); }
+      }
+    } catch (caughtError) {
+      if (fence.current()) setError(caughtError instanceof Error ? caughtError.message : 'Не удалось назначить подмену.');
+    } finally {
+      busy.current = false;
+      if (fence.sameTarget()) setPending(false);
+    }
   };
 
-  return <div>
-    <Button type="button" disabled={pending} onClick={() => setOpen((value) => !value)}>{open ? 'Скрыть подмену' : 'Назначить подмену'}</Button>
-    {open ? <form className={styles.panelForm} onSubmit={save}>
-      <Field label="Кого заменить" required><Select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} required disabled={pending}>
-        <option value="">Выберите сотрудника объекта</option>
-        {employees.filter((employee) => employee.isAssignedToObject).map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}
-      </Select></Field>
-      <Field label="Поиск заменяющего"><input value={search} onChange={(event) => { setSearch(event.target.value); setSubstituteEmployeeId(''); }} disabled={pending} /></Field>
-      <Field label="Заменяющий сотрудник" required><Select value={substituteEmployeeId} onChange={(event) => setSubstituteEmployeeId(event.target.value)} required disabled={pending || loading}>
-        <option value="">{loading ? 'Загрузка…' : 'Выберите сотрудника'}</option>
-        {directory.filter((employee) => employee.id !== employeeId).map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}
-      </Select></Field>
-      <Field label="Ставка подмены"><Select value={rateOptionId} onChange={(event) => setRateOptionId(event.target.value)} disabled={pending || loading}>
-        <option value="">По действующим правилам объекта</option>
-        {rates.map((rate) => <option key={rate.id} value={rate.id}>{rate.name} · {rate.baseAmount.toLocaleString('ru-RU')} ₽{rate.ratePolicyType === 'monthly_fixed' ? ' / месяц' : ' / выход'}</option>)}
-      </Select></Field>
-      <Field label="Начало" required><DatePicker value={startDate} onChange={setStartDate} required disabled={pending} /></Field>
-      <Field label="Окончание"><DatePicker value={endDate} onChange={setEndDate} min={startDate} disabled={pending} /></Field>
-      <Field label="Причина" required><input value={reason} onChange={(event) => setReason(event.target.value)} minLength={2} maxLength={1000} required disabled={pending} /></Field>
-      {error ? <div className={styles.error} role="alert">{error}</div> : null}
-      <Button type="submit" disabled={pending || loading || !!error || !employeeId || !substituteEmployeeId || !startDate || reason.trim().length < 2}>{pending ? 'Назначаем…' : 'Сохранить подмену'}</Button>
+  const disabled = pending || blocked;
+  return <div data-expanded={open}>
+    <Button size="sm" type="button" variant={employee ? 'ghost' : undefined} aria-label={employee && !open ? 'Назначить подмену' : undefined} aria-expanded={open} disabled={disabled} onClick={() => {
+      setOpen(value => !value);
+      showNotice(null);
+    }}>{open ? 'Скрыть подмену' : employee ? 'Подмена' : 'Назначить подмену'}</Button>
+    {savedNotice ? <p role="status" className="ui-text-muted">{savedNotice}</p> : null}
+    {open ? <form className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
+      {employee ? <p className="ui-text-muted">{employee.fullName} · {operationDate.split('-').reverse().join('.')}</p> : (
+        <SelectField label="Кого заменить" value={employeeId} disabled={disabled} required clearable={false}
+          options={employees.filter(item => item.isAssignedToObject).map(item => ({ value: item.id, label: item.fullName }))}
+          onChange={value => { setEmployeeId(value); setError(null); if (replacement?.value === value) setReplacement(null); }} />
+      )}
+      <SelectField label="Заменяющий сотрудник" value={replacement?.value ?? ''} options={[]} selectedOption={replacement}
+        disabled={disabled} required searchPlaceholder="Поиск по имени" emptyText="Подходящие сотрудники не найдены"
+        asyncSearch={async query => {
+          const options = (await searchEmployeeDirectory(objectId, query)).filter(item => item.id !== employeeId)
+            .map(item => ({ value: item.id, label: item.fullName, description: item.position ?? undefined }));
+          for (const option of options) candidates.current.set(option.value, option);
+          return options;
+        }}
+        onChange={value => { setReplacement(candidates.current.get(value) ?? null); setError(null); }} />
+      <Field label="Причина" required>
+        <input value={reason} onChange={event => setReason(event.target.value)} minLength={2} maxLength={1000} required disabled={disabled} />
+      </Field>
+      <details onToggle={event => setAdvanced(event.currentTarget.open)}>
+        <summary>Период и условия оплаты</summary>
+        <div className={styles.panelForm}>
+          <Field label="Начало" required><DatePicker value={startDate} onChange={value => { if (endDate === startDate) setEndDate(value); setStartDate(value); setError(null); }} required disabled={disabled} /></Field>
+          <Field label="Окончание"><DatePicker value={endDate ?? ''} onChange={value => { setEndDate(value); setError(null); }} min={startDate} disabled={disabled} /></Field>
+          <SelectField label="Ставка подмены" value={rateOptionId} disabled={disabled || ratesError} placeholder="По действующим правилам объекта"
+            options={rates.map(rate => ({ value: rate.id, label: `${rate.name} · ${rate.baseAmount.toLocaleString('ru-RU')} ₽${rate.ratePolicyType === 'monthly_fixed' ? ' / месяц' : ' / выход'}` }))}
+            onChange={value => { setRateOptionId(value); setError(null); }} />
+          {ratesError ? <Alert tone="warning">Ставки недоступны. Можно назначить подмену по действующим правилам объекта.</Alert> : null}
+        </div>
+      </details>
+      {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
+      <div><Button variant="primary" type="submit" disabled={disabled || !valid} pending={pending}>Сохранить подмену</Button></div>
     </form> : null}
   </div>;
 }

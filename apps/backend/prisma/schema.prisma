@@ -18,6 +18,8 @@ model User {
   updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
   accessVersion Int @default(0)
+  avatarUpdatedAt DateTime?
+  avatar UserAvatarImage?
   accessRules UserAccessRule[]
   accessHistory UserAccessAudit[] @relation("AccessAuditTarget")
   authoredAccessHistory UserAccessAudit[] @relation("AccessAuditActor")
@@ -356,6 +358,7 @@ model ChatRoom {
   deleteReason       String?
   lastMessageAt      DateTime?
   lastMessagePreview String?
+  avatarUpdatedAt    DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -363,6 +366,7 @@ model ChatRoom {
   deletedBy    User?                 @relation("ChatRoomDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull)
   participants ChatRoomParticipant[]
   messages     ChatMessage[]
+  avatar       ChatRoomAvatarImage?
 
   @@index([roomType])
   @@index([visibilityType])
@@ -371,6 +375,24 @@ model ChatRoom {
   @@index([deletedByUserId])
   @@index([deletedAt])
   @@map("chat_rooms")
+}
+
+model UserAvatarImage {
+  userId String @id
+  mimeType String
+  content Bytes
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_avatar_images")
+}
+
+model ChatRoomAvatarImage {
+  roomId String @id
+  mimeType String
+  content Bytes
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@map("chat_room_avatar_images")
 }
 
 model ChatRoomParticipant {
@@ -382,6 +404,10 @@ model ChatRoomParticipant {
   joinedAt   DateTime  @default(now())
   lastReadAt DateTime?
   hiddenAt   DateTime?
+  pinnedAt   DateTime?
+  muted      Boolean   @default(false)
+  historyClearedAt DateTime?
+  removedAt  DateTime?
   leftAt     DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

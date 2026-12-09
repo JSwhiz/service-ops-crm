@@ -22,8 +22,10 @@ export function getFloatingPosition(
   anchor: FloatingAnchorRect,
   content: FloatingSize,
   viewport: FloatingSize,
+  align: 'start' | 'end' = 'start',
 ): FloatingPosition {
-  const left = Math.min(Math.max(VIEWPORT_GAP, anchor.left), Math.max(VIEWPORT_GAP, viewport.width - content.width - VIEWPORT_GAP));
+  const preferredLeft = align === 'end' ? anchor.right - content.width : anchor.left;
+  const left = Math.min(Math.max(VIEWPORT_GAP, preferredLeft), Math.max(VIEWPORT_GAP, viewport.width - content.width - VIEWPORT_GAP));
   const above = Math.max(0, anchor.top - TRIGGER_GAP - VIEWPORT_GAP);
   const below = Math.max(0, viewport.height - VIEWPORT_GAP - anchor.bottom - TRIGGER_GAP);
   const placement = below >= content.height || below >= above ? 'below' : 'above';

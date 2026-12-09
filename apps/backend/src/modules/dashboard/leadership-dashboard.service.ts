@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 
+import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
 import { AccountabilityService } from '../accountability/accountability.service';
 import { ApprovalRequestResponseDto } from '../approvals/dto/approval-request-response.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -7,7 +8,7 @@ import { CandidatesService } from '../candidates/candidates.service';
 import { EmployeesService } from '../employees/employees.service';
 import { ObjectResponseDto } from '../objects/dto/object-response.dto';
 import { ObjectsService } from '../objects/objects.service';
-import { OneTimeOrdersService } from '../one-time-orders/one-time-orders.service';
+import { OneTimeOrderAttentionService } from '../one-time-orders/one-time-order-attention.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TaskListResponseDto, TaskResponseDto } from '../tasks/dto/task-response.dto';
 import { TasksService } from '../tasks/tasks.service';
@@ -35,7 +36,7 @@ type AttentionTone = 'danger' | 'warning' | 'neutral';
 
 export interface LeadershipAttentionItem {
   id: string;
-  kind: 'object_issue' | 'task' | 'approval';
+  kind: 'object_issue' | 'task' | 'approval' | 'overdue_orders';
   badge: string;
   tone: AttentionTone;
   title: string;
@@ -105,6 +106,8 @@ export interface LeadershipDashboardResponse {
       status: string;
       executionAddress: string;
       executionStartDate: string | null;
+      deadlineAt: string | null;
+      isOverdue: boolean;
       linkedObject: { id: string; name: string } | null;
     }>;
   };
@@ -127,6 +130,7 @@ const LEADERSHIP_DASHBOARD_ROLE_CODES = new Set([
 ]);
 const PREVIEW_LIMIT = 5;
 const EXPANDED_LIMIT = 14;
+const orderCountForms = new Intl.PluralRules('ru');
 
 function getRoleCodes(user: CurrentAuthUser): string[] {
   return user.roleCodes?.length ? user.roleCodes : [user.roleCode];
@@ -170,20 +174,15 @@ function taskIsMine(task: TaskResponseDto, userId: string): boolean {
 }
 
 function rankTasks(items: TaskResponseDto[], userId: string, today: string): TaskResponseDto[] {
+  const rank = (task: TaskResponseDto): number => {
+    if (dateKey(task.dueAt) === today) return 0;
+    if (dateKey(task.createdAt) === today) return 1;
+    return task.dueAt ? 2 : 3;
+  };
   return items
     .filter((task) => !['completed', 'cancelled'].includes(task.status))
-    .filter((task) => taskIsMine(task, userId) || task.isOverdue)
+    .filter((task) => taskIsMine(task, userId))
     .sort((a, b) => {
-      const rank = (task: TaskResponseDto): number => {
-        const mine = taskIsMine(task, userId);
-        if (mine && task.isOverdue) return 0;
-        if (mine && dateKey(task.dueAt) === today) return 1;
-        if (mine && dateKey(task.createdAt) === today) return 2;
-        if (mine && task.dueAt) return 3;
-        if (mine) return 4;
-        if (task.isOverdue) return 5;
-        return 6;
-      };
       const byRank = rank(a) - rank(b);
       if (byRank !== 0) return byRank;
       const aDue = a.dueAt ? new Date(a.dueAt).getTime() : Number.MAX_SAFE_INTEGER;
@@ -232,7 +231,7 @@ export class LeadershipDashboardService {
     private readonly prisma: PrismaService,
     private readonly objectsService: ObjectsService,
     private readonly tasksService: TasksService,
-    private readonly oneTimeOrdersService: OneTimeOrdersService,
+    private readonly orderAttention: OneTimeOrderAttentionService,
     private readonly approvalsService: ApprovalsService,
     private readonly accountabilityService: AccountabilityService,
     private readonly employeesService: EmployeesService,
@@ -245,7 +244,8 @@ export class LeadershipDashboardService {
   ): Promise<LeadershipDashboardResponse> {
     assertDashboardAccess(user,'leadership',getRoleCodes(user).some(code=>LEADERSHIP_DASHBOARD_ROLE_CODES.has(code)));
 
-    const clock = getMoscowClock();
+    const now = new Date();
+    const clock = getMoscowClock(now);
     const [objectsResult, tasksResult, ordersResult, approvals] = await Promise.all([
       dashboardSection(()=>this.objectsService.listObjects(user, { status: 'active' }), []),
       dashboardSection(()=>this.tasksService.listTasks(user, {
@@ -254,12 +254,10 @@ export class LeadershipDashboardService {
         sortBy: 'dueAt',
         sortDirection: 'asc',
       }), []),
-      dashboardSection(()=>this.oneTimeOrdersService.listOrders(user, {
-        page: 1,
-        limit: 100,
-        sortBy: 'executionStartDate',
-        sortDirection: 'asc',
-      }),{items:[],total:0,page:1,limit:100,totalPages:0}),
+      dashboardSection(
+        () => this.orderAttention.getDashboardSummary(user, now, clock.date),
+        { items: [], totalAccessible: 0, overdueTotal: 0, startingToday: 0 },
+      ),
       dashboardSection(()=>this.approvalsService.listRequests(user, { status: 'pending' }), []),
     ]);
 
@@ -269,8 +267,9 @@ export class LeadershipDashboardService {
     const taskItems = Array.isArray(tasksResult)
       ? tasksResult
       : (tasksResult as TaskListResponseDto).items;
-    const rankedTasks = rankTasks(taskItems, user.id, clock.date);
-    const accessibleOrders = ordersResult.items;
+    const actionableApprovals = approvals.filter(({ capabilities }) =>
+      capabilities.canApprove || capabilities.canReject,
+    );
     const signalMap = await this.loadObjectSignals(activeObjects, clock,user);
     const mappedObjects = activeObjects.map((object) =>
       this.mapObjectPreview(object, signalMap.get(object.id)),
@@ -284,25 +283,6 @@ export class LeadershipDashboardService {
     const uniqueEmployees = new Set(
       activeObjects.flatMap((object) => object.employees.map((employee) => employee.id)),
     );
-    const todayOrders = accessibleOrders.filter(
-      (order) =>
-        dateKey(order.executionStartDate) === clock.date &&
-        !['completed', 'cancelled'].includes(order.status),
-    );
-    const rankedOrders = [...accessibleOrders]
-      .filter((order) => !['completed', 'cancelled'].includes(order.status))
-      .sort((a, b) => {
-        const aDate = dateKey(a.executionStartDate);
-        const bDate = dateKey(b.executionStartDate);
-        const group = (date: string | null): number =>
-          date === null ? 3 : date < clock.date ? 0 : date === clock.date ? 1 : 2;
-        const byGroup = group(aDate) - group(bDate);
-        return byGroup !== 0
-          ? byGroup
-          : (aDate ?? '9999-12-31').localeCompare(bDate ?? '9999-12-31');
-      })
-      .slice(0, 3);
-
     const [money, people] = await Promise.all([
       this.loadMoney(user),
       this.loadPeople(user),
@@ -315,7 +295,7 @@ export class LeadershipDashboardService {
     const attendanceMissing = countIssue('attendance_missing');
     const dailyReportMissing = countIssue('daily_report_missing');
     const overdueTasks = taskItems.filter(
-      (task) => task.isOverdue && task.status !== 'completed',
+      (task) => task.isOverdue && !['completed', 'cancelled'].includes(task.status),
     );
     const confirmationTasks = taskItems.filter(
       (task) => task.status === 'awaiting_confirmation' && !task.isOverdue,
@@ -326,15 +306,18 @@ export class LeadershipDashboardService {
       noEmployees,
       attendanceMissing,
       dailyReportMissing,
+      overdueOrders: ordersResult.overdueTotal,
       overdueTasks,
       confirmationTasks,
-      approvals,
+      approvals: actionableApprovals,
       today: clock.date,
     });
+    const attentionTaskIds = new Set(attentionItems.flatMap(item => item.taskId ? [item.taskId] : []));
+    const rankedTasks = rankTasks(taskItems.filter(task => !attentionTaskIds.has(task.id)), user.id, clock.date);
     const itemLimit = expanded ? EXPANDED_LIMIT : PREVIEW_LIMIT;
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
       timeZone: 'Europe/Moscow',
       attention: {
         total: attentionItems.length,
@@ -353,8 +336,8 @@ export class LeadershipDashboardService {
         activeObjects: activeObjects.length,
         employeesOnObjects: uniqueEmployees.size,
         objectsWithoutAttendanceMark: attendanceMissing,
-        oneTimeOrders: todayOrders.length,
-        decisionsRequired: approvals.length,
+        oneTimeOrders: ordersResult.startingToday,
+        decisionsRequired: actionableApprovals.length,
       },
       tasks: {
         totalRelevant: rankedTasks.length,
@@ -367,15 +350,8 @@ export class LeadershipDashboardService {
         items: objectPreview,
       },
       orders: {
-        totalAccessible: ordersResult.total,
-        items: rankedOrders.map((order) => ({
-          id: order.id,
-          title: order.title,
-          status: order.status,
-          executionAddress: order.executionAddress,
-          executionStartDate: order.executionStartDate,
-          linkedObject: order.linkedObject,
-        })),
+        totalAccessible: ordersResult.totalAccessible,
+        items: ordersResult.items,
       },
       people,
     };
@@ -386,6 +362,7 @@ export class LeadershipDashboardService {
     noEmployees: number;
     attendanceMissing: number;
     dailyReportMissing: number;
+    overdueOrders: number;
     overdueTasks: TaskResponseDto[];
     confirmationTasks: TaskResponseDto[];
     approvals: ApprovalRequestResponseDto[];
@@ -429,6 +406,19 @@ export class LeadershipDashboardService {
       `${params.dailyReportMissing} объектов без отчёта после 17:00`,
       'Сегодня',
     );
+    if (params.overdueOrders > 0) {
+      const form = orderCountForms.select(params.overdueOrders);
+      const label = form === 'one' ? 'заказ' : form === 'few' ? 'заказа' : 'заказов';
+      rows.push({
+        id: 'one-time-orders-overdue',
+        kind: 'overdue_orders',
+        badge: 'Заказы',
+        tone: 'danger',
+        title: 'Просроченные разовые заказы',
+        subtitle: '',
+        meta: `${params.overdueOrders} ${label}`,
+      });
+    }
     addObjectIssue(
       params.noResponsible,
       'no_responsible',
@@ -491,18 +481,10 @@ export class LeadershipDashboardService {
 
     const attendanceRequired = clock.minutes >= 8 * 60 + 30;
     const reportRequired = clock.minutes >= 17 * 60;
-    const [submissions, reports] = await Promise.all([
+    const [attendance, reports] = await Promise.all([
       attendanceRequired
-        ? this.prisma.objectAuditLog.findMany({
-            where: {
-              objectId: { in: ids }, object:dashboardObjectWhere(user,'objects.attendance.read'),
-              actionCode: 'attendance.submitted',
-              createdAt: { gte: clock.dayStartUtc, lt: clock.nextDayStartUtc },
-            },
-            select: { objectId: true },
-            distinct: ['objectId'],
-          })
-        : Promise.resolve([]),
+        ? loadAttendanceDaySignals(this.prisma, [...attendanceAllowed], clock.date)
+        : Promise.resolve(null),
       reportRequired
         ? this.prisma.objectDailyReport.findMany({
             where: {
@@ -513,11 +495,11 @@ export class LeadershipDashboardService {
           })
         : Promise.resolve([]),
     ]);
-    const submittedIds = new Set(submissions.map((item) => item.objectId));
     const reportIds = new Set(reports.map((item) => item.objectId));
     for (const object of objects) {
+      const day = attendance?.get(object.id);
       result.set(object.id, {
-        attendanceMissing: attendanceAllowed.has(object.id)&&attendanceRequired && !submittedIds.has(object.id),
+        attendanceMissing: day?.required === true && !day.submitted,
         dailyReportMissing: reportsAllowed.has(object.id)&&reportRequired && !reportIds.has(object.id),
       });
     }

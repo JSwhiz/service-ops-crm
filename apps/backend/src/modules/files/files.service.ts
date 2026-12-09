@@ -1,3 +1,4 @@
+import { chatHistoryStart } from '../chats/utils/chat-history-start';
 import { projectCommittedWrite, type SavedWithoutAccess } from '../../common/access/project-committed-write';
 import { isChatMessageSourceAllowed } from '../../common/access/chat-message-source-access';
 import { resolveRoomMembership } from '../chats/utils/chat-membership.util';
@@ -11,6 +12,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import type { Prisma } from '@prisma/client';
 import type { ObjectPlanningService } from '../objects/object-planning.service';
 import { ModuleRef } from '@nestjs/core';
@@ -73,6 +75,8 @@ import {
 } from './constants/file-preview.constants';
 import { FilePreviewService } from './file-preview.service';
 import { mapSafeFileResponse } from './utils/safe-file-response.mapper';
+import { IMAGE_PREVIEW_INPUT_OPTIONS, readImagePreviewDimensions } from './utils/image-preview-dimensions';
+import { normalizeChatAttachmentFilename } from './utils/chat-attachment-filename';
 import { resourceAccessTarget } from '../../common/access/resource-access-context';
 import { decideAccess, hasModuleDeny, type AccessSubject, type AccessContext } from '../users-access/utils/access-policy.util';
 
@@ -90,8 +94,16 @@ interface UploadedFilePayload {
   buffer: Buffer;
 }
 
+const CHAT_IMAGE_HEADER_BYTES = 256 * 1024;
+const CHAT_IMAGE_SOURCE_LIMIT_BYTES = 25 * 1024 * 1024;
+const CHAT_IMAGE_LOOKUP_DEADLINE_MS = 2500;
+const CHAT_IMAGE_LOOKUP_BATCH_SIZE = 4;
+type ImageDimensions = NonNullable<Awaited<ReturnType<typeof readImagePreviewDimensions>>>;
+type MissingChatImage = { id: string; objectKey: string; sizeBytes: number };
+
 @Injectable()
 export class FilesService {
+  private readonly chatImageLookups = new Map<string, Promise<ImageDimensions | null>>();
   private readonly logger = new Logger(FilesService.name);
 
   constructor(
@@ -101,6 +113,55 @@ export class FilesService {
     private readonly filePreviewService: FilePreviewService,
     private readonly moduleRef: ModuleRef,
   ) {}
+
+  async resolveMissingChatImageDimensions(files: MissingChatImage[]): Promise<Map<string, ImageDimensions>> {
+    const dimensions = new Map<string, ImageDimensions>();
+    const signal = AbortSignal.timeout(CHAT_IMAGE_LOOKUP_DEADLINE_MS);
+    for (let offset = 0; offset < files.length && !signal.aborted; offset += CHAT_IMAGE_LOOKUP_BATCH_SIZE) {
+      await Promise.all(files.slice(offset, offset + CHAT_IMAGE_LOOKUP_BATCH_SIZE).map(async file => {
+        let lookup = this.chatImageLookups.get(file.id);
+        if (!lookup) {
+          lookup = this.readAndSaveChatImageDimensions(file, signal)
+            .catch(error => {
+              this.logger.debug(`Could not resolve chat image dimensions for ${file.id}: ${error instanceof Error ? error.name : 'unknown error'}`);
+              return null;
+            })
+            .finally(() => this.chatImageLookups.delete(file.id));
+          this.chatImageLookups.set(file.id, lookup);
+        }
+        const size = await lookup;
+        if (size) dimensions.set(file.id, size);
+      }));
+    }
+    return dimensions;
+  }
+
+  private async readAndSaveChatImageDimensions(file: MissingChatImage, signal: AbortSignal): Promise<ImageDimensions | null> {
+    const prefix = await this.storageService.downloadObject(file.objectKey, {
+      range: `bytes=0-${CHAT_IMAGE_HEADER_BYTES - 1}`,
+      signal,
+    });
+    let dimensions = await readImagePreviewDimensions(sharp(prefix.body, IMAGE_PREVIEW_INPUT_OPTIONS)).catch(() => null);
+    // Some formats need metadata past the first range.
+    if (!dimensions && prefix.body.length < file.sizeBytes && file.sizeBytes <= CHAT_IMAGE_SOURCE_LIMIT_BYTES) {
+      const source = await this.storageService.downloadObject(file.objectKey, { signal });
+      dimensions = await readImagePreviewDimensions(sharp(source.body, IMAGE_PREVIEW_INPUT_OPTIONS)).catch(() => null);
+    }
+    if (!dimensions || signal.aborted) return null;
+
+    const derivative = { fileId: file.id, derivativeType: IMAGE_THUMBNAIL_DERIVATIVE };
+    await this.prisma.$transaction([
+      this.prisma.fileDerivative.createMany({
+        data: { ...derivative, status: 'pending', ...dimensions },
+        skipDuplicates: true,
+      }),
+      this.prisma.fileDerivative.updateMany({
+        where: { ...derivative, OR: [{ width: null }, { height: null }, { width: { lte: 0 } }, { height: { lte: 0 } }] },
+        data: dimensions,
+      }),
+    ]);
+    return dimensions;
+  }
 
   async upload(
     currentUser: CurrentAuthUser,
@@ -136,7 +197,10 @@ export class FilesService {
       });
     }
 
-    const originalName = Array.from(body.originalName ?? file.originalname)
+    const uploadedName = entityType === 'chat_message'
+      ? normalizeChatAttachmentFilename(file.originalname)
+      : file.originalname;
+    const originalName = Array.from(body.originalName ?? uploadedName)
       .map((character) => {
         const code = character.charCodeAt(0);
         return character === '/' || character === '\\' || code < 32 || code === 127
@@ -149,6 +213,9 @@ export class FilesService {
 
     const verifiedMimeType = this.detectMimeType(file.buffer, file.mimetype);
     await this.assertStandalonePhotoType(currentUser, entityType, body.entityId, verifiedMimeType);
+    const imageDimensions = entityType === 'chat_message' && INLINE_IMAGE_MIME_TYPES.has(verifiedMimeType)
+      ? await readImagePreviewDimensions(sharp(file.buffer, IMAGE_PREVIEW_INPUT_OPTIONS)).catch(() => null)
+      : null;
     const objectKey = this.buildObjectKey(entityType, originalName);
     const storageResult = await this.storageService.uploadObject({
       objectKey,
@@ -215,6 +282,12 @@ export class FilesService {
           mimeType: verifiedMimeType,
           sizeBytes: file.size,
           uploadedByUserId: currentUser.id,
+          // Dimensions are available to chat history before the thumbnail job runs.
+          derivatives: imageDimensions ? { create: {
+            derivativeType: IMAGE_THUMBNAIL_DERIVATIVE,
+            status: 'pending',
+            ...imageDimensions,
+          } } : undefined,
         },
       });
 
@@ -335,6 +408,10 @@ export class FilesService {
       throw new NotFoundException('Stored file not found after upload');
     }
 
+    if (imageDimensions && uploadResult.file.objectKey === storageResult.objectKey) {
+      await this.filePreviewService.storeChatImagePlaceholder(uploadResult.file.id, file.buffer).catch(() => undefined);
+    }
+
     await this.filePreviewService.ensurePreview(uploadResult.file).catch((error) => {
       this.logger.warn(
         `Unable to enqueue preview for file ${uploadResult.file?.id ?? 'unknown'}: ${error instanceof Error ? error.message : 'unknown error'}`,
@@ -440,10 +517,12 @@ export class FilesService {
   ): Promise<FileViewResponseDto> {
     const file = await this.getReadableFile(currentUser, id);
     const contexts: AccessContext[] = [];
+    let readableChatAttachment = false;
     for (const attachment of file.attachments) {
         const type = this.parseEntityType(attachment.entityType);
         if (!(await this.canReadEntity(currentUser, type, attachment.entityId))) continue;
-        const target = await resourceAccessTarget(this.prisma, type, attachment.entityId);
+        readableChatAttachment ||= type === 'chat_message';
+      const target = await resourceAccessTarget(this.prisma, type, attachment.entityId);
         contexts.push({
           resourceType: 'file', resourceId: file.id, ownerUserId: file.uploadedByUserId ?? undefined,
           assignedUserIds: target?.context.assignedUserIds, parents: target ? [target] : [],
@@ -461,6 +540,14 @@ export class FilesService {
       result.thumbnailUrl = null;
       result.previewStatus = 'failed';
       result.errorMessage = 'Предпросмотр ограничен настройками доступа.';
+    }
+    if (canPreview && readableChatAttachment && result.previewType === 'image') {
+      const thumbnailKey = derivative?.status === 'ready' ? derivative.objectKey : null;
+      const placeholder = await this.filePreviewService.getChatImagePlaceholder(file.id, thumbnailKey).catch(() => null);
+      if (placeholder) {
+        await this.assertCurrentPreviewRead(currentUser, id);
+        result.imagePlaceholderWebp = placeholder;
+      }
     }
     return result;
   }
@@ -803,7 +890,11 @@ export class FilesService {
 
     await this.assertFileReadable(currentUser, file.attachments, file, actionCode);
 
-    return file;
+    // The first attachment identifies where the file was originally uploaded.
+    // Keep older broken names readable without rewriting records or object keys.
+    return file.attachments[0]?.entityType === 'chat_message'
+      ? { ...file, originalName: normalizeChatAttachmentFilename(file.originalName) }
+      : file;
   }
 
   private mapFileView(
@@ -2043,6 +2134,7 @@ export class FilesService {
       },
       select: {
         joinedAt: true,
+        historyClearedAt: true,
         leftAt: true,
       },
     });
@@ -2051,12 +2143,12 @@ export class FilesService {
       const canReadMessage =
         !!participant &&
         participant.leftAt === null &&
-        message.createdAt >= participant.joinedAt;
+        message.createdAt >= chatHistoryStart(participant);
 
       if (!canReadMessage) {
         return false;
       }
-    } else if (participant && message.createdAt < participant.joinedAt) {
+    } else if (participant && message.createdAt < chatHistoryStart(participant)) {
       return false;
     }
 

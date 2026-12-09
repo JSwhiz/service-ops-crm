@@ -1,2 +1,55 @@
-.roster { display: grid; gap: var(--ui-space-4); min-width: 0; }
-.row { display: grid; gap: var(--ui-space-2); padding-block: var(--ui-space-3); border-bottom: 1px solid var(--ui-border); min-width: 0; overflow-wrap: anywhere; }
+.drawer.drawer { width: min(440px, 100vw); }
+.drawer > div:first-child {
+  min-height: 60px;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  align-items: center;
+}
+.drawer > div:first-child button { border-radius: var(--ui-radius-pill); }
+.drawer > div:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.controls {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
+.toolbar strong > span { margin-inline-start: var(--ui-space-1); color: var(--ui-text-secondary); font-size: var(--ui-text-xs); }
+.toolbar button { color: var(--ui-accent); border-radius: var(--ui-radius-pill); }
+.toolbar svg { width: 16px; height: 16px; }
+.add { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ui-space-2); }
+.add button[type='submit'] { border-radius: var(--ui-radius-pill); }
+.roster {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--ui-space-4) var(--ui-space-3);
+}
+.roster ul { margin: 0; padding: 0; list-style: none; }
+.row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-1);
+  border-bottom: 1px solid var(--ui-border);
+}
+.row > :global(.user-avatar) { width: 32px; height: 32px; }
+.row button[aria-haspopup='menu'] { border: 0; border-radius: var(--ui-radius-pill); box-shadow: none; }
+.person { min-width: 0; overflow-wrap: anywhere; }
+.person > strong { display: block; font-size: var(--ui-text-sm); }
+.person > small { display: block; color: var(--ui-text-secondary); font-size: var(--ui-text-xs); }
+.empty { color: var(--ui-text-secondary); font-size: var(--ui-text-sm); }
+.exclusions summary { padding-block: var(--ui-space-3); font-size: var(--ui-text-sm); color: var(--ui-text-secondary); cursor: pointer; }
+
+@media (pointer: coarse) {
+  .row button[aria-haspopup='menu'] { min-width: 44px; min-height: 44px; }
+}

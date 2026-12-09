@@ -1,5 +1,6 @@
 import {
   TIMESHEET_RATE_POLICY_TYPES,
+  TIMESHEET_RATE_SCHEDULE_CODES,
   TimesheetRatePolicySnapshot,
   TimesheetRatePolicyType,
 } from '../types/timesheet-rate-policy.type';
@@ -185,7 +186,7 @@ export function parseRatePolicySnapshot(
     scheduleWeekdays,
     // Old snapshots were calculated using Monday-based weekdays and carry no
     // version. Keep that exact behavior when recalculating historical facts.
-    scheduleCycleStartDate: scheduleCycleStartDate ?? (isCycleScheduleCode(scheduleCode) ? '2000-01-03' : null),
+    scheduleCycleStartDate: scheduleCycleStartDate ?? (scheduleCode !== '2/2' && isCycleScheduleCode(scheduleCode) ? '2000-01-03' : null),
     productionCalendarVersion: typeof record.productionCalendarVersion === 'string'
       ? record.productionCalendarVersion
       : scheduleCode === '5/2' && scheduleWeekdays.length === 0
@@ -480,15 +481,15 @@ export function getPlannedWorkingDays(
     if (!anchor) {
       throw new Error(`Для циклического графика ${normalizedSchedule} укажите дату начала цикла.`);
     }
-    const workDaysPerCycle = Number(normalizedSchedule!.split('/')[0]);
+    const [workDaysPerCycle, restDaysPerCycle] = normalizedSchedule!.split('/').map(Number);
+    const cycleLength = workDaysPerCycle + restDaysPerCycle;
     const [anchorYear, anchorMonth, anchorDay] = anchor.split('-').map(Number);
     const anchorUtc = Date.UTC(anchorYear, anchorMonth - 1, anchorDay);
     return Array.from({ length: daysInMonth }, (_, index) => index + 1).filter((dayOfMonth) => {
       const dateUtc = Date.UTC(year, month - 1, dayOfMonth);
       const offset = Math.floor((dateUtc - anchorUtc) / 86_400_000);
       if (offset < 0) return false;
-      const position = ((offset % 7) + 7) % 7;
-      return position < workDaysPerCycle;
+      return offset % cycleLength < workDaysPerCycle;
     });
   }
   const workDaysPerWeek = Number(normalizedSchedule?.split('/')[0] ?? 5);
@@ -582,11 +583,7 @@ function isRatePolicyType(value: string): value is TimesheetRatePolicyType {
 }
 
 function normalizeScheduleCode(value: string | null | undefined) {
-  return ['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'].includes(
-    value ?? '',
-  )
-    ? (value as TimesheetRatePolicySnapshot['scheduleCode'])
-    : null;
+  return TIMESHEET_RATE_SCHEDULE_CODES.find(code => code === value) ?? null;
 }
 
 function normalizeScheduleWeekdays(value: unknown): string[] {

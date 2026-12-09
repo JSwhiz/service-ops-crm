@@ -80,6 +80,26 @@ test('substitutions reject double booking and can be completed; availability can
   });
   assert.equal(nowFree.status, 201);
 
+  const dateOnly = await request(`/${second!.id}/substitutions`, 'POST', {
+    substituteEmployeeId: substitute!.id,
+    startDate: '2026-11-18',
+    endDate: '2026-11-18',
+    reason: 'Подмена на целый день',
+  });
+  assert.equal(dateOnly.status, 201, await dateOnly.clone().text());
+  const fullDay = await prisma.employeeSubstitution.findFirstOrThrow({
+    where: { employeeId: second!.id, reason: 'Подмена на целый день' },
+  });
+  assert.equal(fullDay.startDate.toISOString(), '2026-11-17T21:00:00.000Z');
+  assert.equal(fullDay.endDate?.toISOString(), '2026-11-18T20:59:59.999Z');
+
+  const timedEnd = await request(`/${second!.id}/substitutions/${fullDay.id}`, 'PATCH', {
+    endDate: '2026-11-18T11:30:00+03:00',
+  });
+  assert.equal(timedEnd.status, 200, await timedEnd.clone().text());
+  const edited = (await timedEnd.json()) as Detail;
+  assert.equal(edited.substitutions.find(row => row.id === fullDay.id)?.endDate, '2026-11-18T08:30:00.000Z');
+
   const windowId = ((await window.json()) as Detail).availabilityWindows[0]!.id;
   const shortened = await request(`/${substitute!.id}/availability/${windowId}`, 'PATCH', { endDate: '2026-11-22' });
   assert.equal(shortened.status, 200);

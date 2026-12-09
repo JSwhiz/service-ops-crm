@@ -1,12 +1,16 @@
 /** Contract: backend object-scheduling/compensation.dto.ts and compensation service. */
-export interface CompensationTerms {
+export interface CompensationRateProfile {
   ratePolicyType: 'daily_rate' | 'monthly_fixed';
   baseAmount: number;
-  summerAmount?: number | null;
-  winterAmount?: number | null;
   scheduleCode?: string | null;
   scheduleWeekdays?: string[];
   scheduleCycleStartDate?: string | null;
+}
+export interface CompensationTerms extends CompensationRateProfile {
+  summerAmount?: number | null;
+  winterAmount?: number | null;
+  summerProfile?: CompensationRateProfile | null;
+  winterProfile?: CompensationRateProfile | null;
   paidHolidays?: boolean;
   notes?: string;
 }

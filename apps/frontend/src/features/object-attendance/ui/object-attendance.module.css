@@ -6,6 +6,11 @@
   min-width: 0;
 }
 
+.savedAttendance > summary {
+  cursor: pointer;
+  padding-block: var(--ui-space-2);
+}
+
 .attendanceList {
   max-height: 284px;
   min-width: 0;

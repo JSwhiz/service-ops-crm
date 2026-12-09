@@ -470,7 +470,7 @@ function chatFixture() {
   for (const id of ['room-a', 'room-control']) f.data.chatRoom.push({
     id, createdByUserId: 'other', deletedAt: null, visibilityType: 'explicit_members',
     participants: [{ id: `member-${id}-reader`, chatRoomId: id, userId: 'reader', membershipOverride: null,
-      leftAt: null, joinedAt: new Date('2026-01-01T00:00:00Z') }],
+      leftAt: null, joinedAt: new Date('2026-01-01T00:00:00Z'), historyClearedAt: null }],
   });
   f.syncNotifications();
   return f;
@@ -492,7 +492,9 @@ test('stored chat room notification is revoked after leave with the same subject
   assert.equal(matches(await notificationSourceVisibilityWhere(f.db, subject), row), false, 'Grants cannot invent active membership');
   const query = f.queries.find((entry) => entry.model === 'chatRoom')!;
   assert.deepEqual(query.where, { id: { in: ['room-a', 'room-control'] } });
-  assert.deepEqual(query.select?.participants, { where: { leftAt: null }, select: { userId: true, joinedAt: true } });
+  assert.deepEqual(query.select?.participants, {
+    where: { leftAt: null }, select: { userId: true, joinedAt: true, historyClearedAt: true },
+  });
 });
 
 test('chat rejoin boundary hides older message events, includes exact joinedAt and retains other room events', async () => {
@@ -514,6 +516,20 @@ test('chat rejoin boundary hides older message events, includes exact joinedAt a
   assert.equal(matches(where, notification('chat_room', 'room-a', { type: 'chat.room_updated', createdAt: oldMessage.createdAt })), true);
   assert.equal(matches(where, notification('chat_room', 'room-control', { type: 'chat.message_received' })), true,
     'A different room retains its own membership boundary');
+});
+
+test('clearing chat history hides earlier message notifications and preserves other room events', async () => {
+  const f = chatFixture();
+  const subject = (await loadAccessSubject(f.db, 'reader'))!;
+  const cutoff = new Date('2026-11-07T01:00:00Z');
+  (f.data.chatRoom[0].participants as Row[])[0].historyClearedAt = cutoff;
+  const where = await notificationSourceVisibilityWhere(f.db, subject);
+  for (const offset of [-1, 0, 1]) {
+    const createdAt = new Date(cutoff.getTime() + offset);
+    assert.equal(matches(where, notification('chat_room', 'room-a', { type: 'chat.message_received', createdAt })), offset > 0);
+  }
+  assert.equal(matches(where, notification('chat_room', 'room-a', { type: 'chat.room_updated', createdAt: cutoff })), true);
+  assert.equal(matches(where, notification('chat_room', 'room-control', { type: 'chat.message_received', createdAt: cutoff })), true);
 });
 
 test('chat message leaf deny hides message_received only; room/root deny hides all room events', async () => {

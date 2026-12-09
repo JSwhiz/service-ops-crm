@@ -48,6 +48,14 @@ export function SearchIcon(props: IconProps): React.JSX.Element {
   return <Icon {...props}><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></Icon>;
 }
 
+export function PhotoZoomIcon({ direction, ...props }: IconProps & { direction: 'in' | 'out' }): React.JSX.Element {
+  return <Icon {...props}><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.7 12.7 3.8 3.8M6 8.5h5" />{direction === 'in' ? <path d="M8.5 6v5" /> : null}</Icon>;
+}
+
+export function RotatePhotoIcon(props: IconProps): React.JSX.Element {
+  return <Icon {...props}><path d="M4 8V4m0 4h4m-4 0a6 6 0 0 1 11-2" /><rect x="7" y="9" width="9" height="7" rx="1" /></Icon>;
+}
+
 export function FitToScreenIcon(props: IconProps): React.JSX.Element {
   return <Icon {...props}><path d="M7 3.5H3.5V7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13" /><path d="m3.5 3.5 4 4m9-4-4 4m4 9-4-4m-9 4 4-4" /></Icon>;
 }

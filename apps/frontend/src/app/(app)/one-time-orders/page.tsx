@@ -15,6 +15,7 @@ import { OneTimeOrderListTable } from '@/features/one-time-order-list/ui/one-tim
 import { useAuth } from '@/shared/auth/use-auth';
 import { isLeadershipCircle } from '@/shared/lib/access';
 import { getOneTimeOrderStatusLabel, ONE_TIME_ORDER_STATUS_OPTIONS } from '@/shared/lib/one-time-order-presentation';
+import { calendarDate } from '@/shared/ui/date-picker/date-input';
 import { PageTitle } from '@/shared/ui/page-title/page-title';
 import { SearchableSelect, type SearchableSelectOption } from '@/shared/ui/searchable-select/searchable-select';
 import { RegistryDateRange, RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
@@ -44,7 +45,7 @@ function parseSortBy(value: string | null): OneTimeOrderSortField {
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return 'Не указана';
+  if (!value || !calendarDate(value)) return 'Не указана';
   return new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' }).format(new Date(`${value}T00:00:00.000Z`));
 }
 
@@ -59,6 +60,8 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
   const linkedObjectId = searchParams.get('linkedObjectId') ?? '';
   const dateFrom = searchParams.get('dateFrom') ?? '';
   const dateTo = searchParams.get('dateTo') ?? '';
+  const activeOn = searchParams.get('activeOn') ?? '';
+  const withoutAttendanceOn = searchParams.get('withoutAttendanceOn') ?? '';
   const rawReviewStatus = searchParams.get('reviewStatus');
   const reviewStatus =
     rawReviewStatus === 'missing' || rawReviewStatus === 'present'
@@ -133,7 +136,14 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
       ? listOneTimeOrderReviews({ q: query || undefined, status: status || undefined, managerUserId: managerUserId || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, page, limit: pageSize }).then((next) => {
           if (requestSequenceRef.current === requestSequence) setReviews(next);
         })
-      : listOneTimeOrders({ q: query || undefined, status: status || undefined, managerUserId: managerUserId || undefined, linkedObjectId: linkedObjectId || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, reviewStatus: reviewStatus || undefined, withoutDate: withoutDate || undefined, withoutActiveManager: withoutActiveManager || undefined, page, limit: pageSize, sortBy, sortDirection }).then((next) => {
+      : listOneTimeOrders({
+          q: query || undefined, status: status || undefined,
+          managerUserId: managerUserId || undefined, linkedObjectId: linkedObjectId || undefined,
+          dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
+          activeOn: activeOn || undefined, withoutAttendanceOn: withoutAttendanceOn || undefined,
+          reviewStatus: reviewStatus || undefined, withoutDate: withoutDate || undefined,
+          withoutActiveManager: withoutActiveManager || undefined, page, limit: pageSize, sortBy, sortDirection,
+        }).then((next) => {
           if (requestSequenceRef.current === requestSequence) setResult(next);
         });
     void request.catch(() => {
@@ -141,7 +151,7 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
     }).finally(() => {
       if (requestSequenceRef.current === requestSequence) setIsLoading(false);
     });
-  }, [canAccess, canViewReviews, dateFrom, dateTo, linkedObjectId, managerUserId, page, pageSize, query, reviewOnly, reviewStatus, sortBy, sortDirection, status, withoutActiveManager, withoutDate]);
+  }, [activeOn, canAccess, canViewReviews, dateFrom, dateTo, linkedObjectId, managerUserId, page, pageSize, query, reviewOnly, reviewStatus, sortBy, sortDirection, status, withoutActiveManager, withoutAttendanceOn, withoutDate]);
 
   const total = reviewOnly ? reviews.total : result.total;
   const totalPages = reviewOnly ? reviews.totalPages : result.totalPages;
@@ -198,10 +208,12 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
 
   return <div className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
     {!reviewOnly ? <div className={orderStyles.quickFilters} aria-label="Быстрые фильтры заказов">
+      {activeOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ activeOn: null, page: null })}>Заказы на {formatDate(activeOn)}</Button> : null}
+      {withoutAttendanceOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ withoutAttendanceOn: null, page: null })}>Без отметки за {formatDate(withoutAttendanceOn)}</Button> : null}
       <Button variant={withoutDate ? 'primary' : 'ghost'} aria-pressed={withoutDate} onClick={() => replaceQuery({ withoutDate: withoutDate ? null : 'true', page: null })}>Без даты</Button>
       <Button variant={withoutActiveManager ? 'primary' : 'ghost'} aria-pressed={withoutActiveManager} onClick={() => replaceQuery({ withoutActiveManager: withoutActiveManager ? null : 'true', page: null })}>Без менеджера</Button>
       <Button variant={status === 'in_progress' ? 'primary' : 'ghost'} aria-pressed={status === 'in_progress'} onClick={() => replaceQuery({ status: status === 'in_progress' ? null : 'in_progress', page: null })}>В работе</Button>
-      {(withoutDate || withoutActiveManager || status) ? <Button variant="ghost" onClick={() => replaceQuery({ withoutDate: null, withoutActiveManager: null, status: null, page: null })}>Сбросить</Button> : null}
+      {(activeOn || withoutAttendanceOn || withoutDate || withoutActiveManager || status) ? <Button variant="ghost" onClick={() => replaceQuery({ activeOn: null, withoutAttendanceOn: null, withoutDate: null, withoutActiveManager: null, status: null, page: null })}>Сбросить</Button> : null}
     </div> : null}
     <RegistryToolbar searchValue={searchInput} searchLabel="Поиск по разовым заказам" searchPlaceholder={reviewOnly ? 'Заказ, менеджер или текст отзыва' : 'Заказ, адрес, контакт, объект, менеджер, отзыв'} onSearchChange={setSearchInput} activeFilters={registryFilters} availableFilters={reviewOnly ? availableRegistryFilters.filter((filter) => filter.id === 'status' || filter.id === 'manager' || filter.id === 'period') : availableRegistryFilters} actions={!reviewOnly ? <>{canManageSpecificationCatalog ? <ButtonLink href="/one-time-orders/specification-catalog">Каталог ТЗ</ButtonLink> : null}{canViewCalendar ? <ButtonLink icon={<CalendarIcon />} href="/one-time-orders/calendar">Календарь</ButtonLink> : null}{canCreate ? <CreateNavigationLink className="ui-button ui-button--primary" href="/one-time-orders/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать заказ</CreateNavigationLink> : null}</> : null} />
     {isLoading ? <div className="ui-empty-state">Загрузка...</div> : error ? <Alert tone="warning">{error}</Alert> : reviewOnly ? <ReviewTable reviews={reviews} /> : <OneTimeOrderListTable items={result.items} sortBy={sortBy} sortDirection={sortDirection} onSort={(field) => replaceQuery({ sortBy: field, sortDirection: field === sortBy ? (sortDirection === 'asc' ? 'desc' : 'asc') : field === 'title' ? 'asc' : 'desc', page: null })} />}

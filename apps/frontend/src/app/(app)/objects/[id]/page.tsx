@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { objectDayFocusIds, readObjectDayFocus } from '@/entities/object/lib/object-day-navigation';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { useAuth } from '@/shared/auth/use-auth';
 import { getAccessSessionGeneration } from '@/shared/auth/access-generation';
@@ -69,7 +71,7 @@ import { EquipmentScopePanel } from '@/features/equipment-scope/ui/equipment-sco
 import { LinkedOneTimeOrdersPanel } from '@/features/linked-one-time-orders/ui/linked-one-time-orders-panel';
 import { ObjectArrivalPanel } from '@/features/object-arrival/ui/object-arrival-panel';
 import { ObjectAttendancePanel } from '@/features/object-attendance/ui/object-attendance-panel';
-import { ObjectSummaryCard } from '@/features/object-card/ui/object-summary-card';
+import { ObjectSummaryCard, ObjectSummaryDetails } from '@/features/object-card/ui/object-summary-card';
 import { ObjectContactsPanel } from '@/features/object-contacts/ui/object-contacts-panel';
 import { ObjectPlanningPanel } from '@/features/object-planning/ui/object-planning-panel';
 import { ObjectSchedulingPanel } from '@/features/object-scheduling/ui/object-scheduling-panel';
@@ -89,7 +91,7 @@ import {
 } from '@/features/object-state/ui/object-state-panels';
 import { ObjectStatusControlPanel } from '@/features/object-status-control/ui/object-status-control-panel';
 import { ObjectTeamPanel } from '@/features/object-team/ui/object-team-panel';
-import { TaskListTable } from '@/features/task-list/ui/task-list-table';
+import { ObjectTaskList } from '@/features/task-list/ui/task-list-table';
 import { EntityFilesPanel } from '@/shared/ui/entity-files/entity-files-panel';
 
 import styles from './object-detail-workspace.module.css';
@@ -120,19 +122,90 @@ function todayAsBusinessDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+const sectionLabels = {
+  overview: 'Обзор',
+  today: 'Сегодня',
+  team: 'Команда',
+  contacts: 'Контакты',
+  planning: 'Бюджет и сезоны',
+  reports: 'Отчёты',
+  tasks: 'Задачи',
+  inventory: 'Склад',
+  equipment: 'Оборудование',
+  'rubber-mats': 'Ковры',
+  files: 'Файлы',
+  history: 'Лента объекта',
+} as const;
+
+type ObjectSection = keyof typeof sectionLabels;
+const primarySections: ObjectSection[] = ['overview', 'today', 'team'];
+const secondarySections: Array<{ label: string; links: ObjectSection[] }> = [
+  { label: 'Работа', links: ['contacts', 'reports', 'tasks'] },
+  { label: 'Ресурсы', links: ['inventory', 'equipment', 'rubber-mats'] },
+  { label: 'Сведения', links: ['planning', 'files', 'history'] },
+];
+const ObjectSectionContext = createContext<ObjectSection>('overview');
+
+function subscribeToSection(onChange: () => void): () => void {
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  let pending = false;
+  let active = true;
+  function onEntryChange(): void {
+    if (pending) return;
+    pending = true;
+    // Next.js writes router history in useInsertionEffect. Notify React after that commit.
+    queueMicrotask(() => {
+      pending = false;
+      if (active) onChange();
+    });
+  }
+  navigation?.addEventListener('currententrychange', onEntryChange);
+  window.addEventListener('hashchange', onEntryChange);
+  window.addEventListener('popstate', onEntryChange);
+  return () => {
+    active = false;
+    navigation?.removeEventListener('currententrychange', onEntryChange);
+    window.removeEventListener('hashchange', onEntryChange);
+    window.removeEventListener('popstate', onEntryChange);
+  };
+}
+
+function getObjectSection(): ObjectSection {
+  const section = window.location.hash.slice(1);
+  if (section === 'compensation-versions') return 'planning';
+  if (Object.values(objectDayFocusIds).includes(section as typeof objectDayFocusIds[keyof typeof objectDayFocusIds])) return 'today';
+  return Object.hasOwn(sectionLabels, section) ? section as ObjectSection : 'overview';
+}
+
+function moveToDayBlock(id: string): void {
+  const target = document.getElementById(id);
+  target?.scrollIntoView({ block: 'start' });
+  target?.focus({ preventScroll: true });
+}
+
 function WorkspaceSection({
   id,
   title,
+  showTitle = false,
+  titleAction,
   children,
 }: {
-  id: string;
+  id: ObjectSection;
   title: string;
+  showTitle?: boolean;
+  titleAction?: React.ReactNode;
   children: React.ReactNode;
 }): React.JSX.Element {
+  const selected = useContext(ObjectSectionContext) === id;
+  const [visited, setVisited] = useState(selected);
+  useEffect(() => { if (selected) setVisited(true); }, [selected]);
+
   return (
-    <section id={id} className={styles.section} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={styles.visuallyHidden}>{title}</h2>
-      {children}
+    <section id={id} tabIndex={id === 'today' ? -1 : undefined} className={styles.section} data-active={selected ? true : undefined} aria-labelledby={`${id}-title`}>
+      {showTitle ? <div className={styles.sectionTitle}>
+        <h2 id={`${id}-title`}>{title}</h2>{titleAction}
+      </div> : <h2 id={`${id}-title`} className={styles.visuallyHidden}>{title}</h2>}
+      {selected || visited ? children : null}
     </section>
   );
 }
@@ -143,6 +216,10 @@ export default function ObjectDetailPage({
   params: Promise<{ id: string }>;
 }): React.JSX.Element {
   const accessRevision = useAccessRevision();
+  const searchParams = useSearchParams();
+  const activeSection = useSyncExternalStore(subscribeToSection, getObjectSection, () => 'overview' as ObjectSection);
+  const dayFocus = readObjectDayFocus(searchParams.get('focus'));
+  const loadSection = useRef<((section: ObjectSection) => void) | null>(null);
   const surfaceMounted = useRef(true);
   useEffect(() => { surfaceMounted.current = true; return () => { surfaceMounted.current = false; }; }, []);
   const { user, capabilitiesRefreshError, refreshUser } = useAuth();
@@ -153,6 +230,18 @@ export default function ObjectDetailPage({
   const [writeAcknowledged, setWriteAcknowledged] = useState<{ objectId: string; actorId: string | undefined; kind: 'arrival' | 'report' | 'comment' | 'workflow' } | null>(null);
   const [checkingWrite, setCheckingWrite] = useState(false);
   const [item, setItem] = useState<ServiceObject | null>(null);
+  const visibleSections: ObjectSection[] = ['overview'];
+  if (item) {
+    if (item.capabilities.canViewOperationalSections) visibleSections.push('today');
+    visibleSections.push('team');
+    if (item.capabilities.canReadContacts !== false) visibleSections.push('contacts');
+    visibleSections.push('planning');
+    if (item.capabilities.canViewReportsHistory) visibleSections.push('reports');
+    if (item.capabilities.canViewOperationalSections) visibleSections.push('tasks', 'inventory', 'equipment', 'rubber-mats');
+    if (item.capabilities.canReadMaterials ?? item.capabilities.canViewOperationalSections) visibleSections.push('files');
+    if (item.capabilities.canViewOperationalSections || item.capabilities.canViewReportsHistory) visibleSections.push('history');
+  }
+  const visibleSection = visibleSections.includes(activeSection) ? activeSection : 'overview';
   const [coreLoading, setCoreLoading] = useState(true);
   const [coreError, setCoreError] = useState<string | null>(null);
   const [coreRetry, setCoreRetry] = useState(0);
@@ -167,11 +256,11 @@ export default function ObjectDetailPage({
   useEffect(() => {
     // Sections arrive after the initial document; resolve a deep link only
     // once their anchors exist (including links from budget notifications).
-    if (!capabilitiesRefreshError && !coreLoading && !coreError && loadedAccessRevision === accessRevision && loadedParams === params && window.location.hash) {
-      const anchor = document.getElementById(window.location.hash.slice(1));
-      if (anchor) window.location.replace(window.location.hash);
+    if (!capabilitiesRefreshError && !coreLoading && !coreError && loadedAccessRevision === accessRevision && loadedParams === params &&
+        window.location.hash && getObjectSection() === visibleSection && !(visibleSection === 'today' && dayFocus)) {
+      (document.getElementById(window.location.hash.slice(1)) ?? document.getElementById(visibleSection))?.scrollIntoView({ block: 'start' });
     }
-  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError]);
+  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError, dayFocus, visibleSection]);
 
   const [responsibleCandidates, setResponsibleCandidates] = useState<SystemUserOption[]>([]);
   const [managerCandidates, setManagerCandidates] = useState<SystemUserOption[]>([]);
@@ -182,11 +271,13 @@ export default function ObjectDetailPage({
   const [assignedEmployeesLoading, setAssignedEmployeesLoading] = useState(true);
   const [assignedEmployeesError, setAssignedEmployeesError] = useState<string | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const [scheduleOpenedFor, setScheduleOpenedFor] = useState<string | null>(null);
   const [directoryEmployees, setDirectoryEmployees] = useState<ObjectEmployeeOption[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
 
   const [attendanceEmployeeIds, setAttendanceEmployeeIds] = useState<string[]>([]);
+  const [attendancePolicy, setAttendancePolicy] = useState<Pick<ObjectAttendanceToday, 'attendanceMode' | 'needsAttendanceReconciliation'> | null>(null);
   const [attendanceEmployeeFacts, setAttendanceEmployeeFacts] = useState<ObjectAttendanceToday['employeeFacts']>([]);
   const [attendanceEmployees, setAttendanceEmployees] = useState<ObjectEmployeeOption[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(true);
@@ -196,18 +287,17 @@ export default function ObjectDetailPage({
     setShiftDayState({ ...state, objectId });
   }, [objectId]);
   const currentShiftDay = shiftDayState?.objectId === objectId ? shiftDayState : null;
-  const legacyAttendanceReadOnlyReason = currentShiftDay?.owned
-    ? 'Посещаемость за сегодня ведётся по подтверждённым сменам. Состав ниже показан только для чтения. Изменяйте или отменяйте выходы в блоке «Смены сегодня»; повторное дневное сохранение недоступно.'
-    : !currentShiftDay?.checked || currentShiftDay.pending
-      ? 'Проверяем сменные факты за сегодня. Дневная форма станет доступна после проверки, если за день нет подтверждённых смен. При ошибке обновите блок «Смены сегодня».'
-      : undefined;
+  const scheduledAttendance = attendancePolicy?.attendanceMode === 'scheduled' || currentShiftDay?.owned === true;
+  const legacyAttendanceReadOnlyReason = !scheduledAttendance && (!currentShiftDay?.checked || currentShiftDay.pending)
+    ? 'Проверяем отметки за сегодня. Если проверка не завершится, обновите блок «Смены сегодня».'
+    : undefined;
 
   const [arrival, setArrival] = useState<ObjectArrivalPhoto | null>(null);
   const [arrivalLoading, setArrivalLoading] = useState(true);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const [report, setReport] = useState<ObjectDailyReport | null>(null);
   const [reportLoading, setReportLoading] = useState(true);
-  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<{ message: string; denied: boolean } | null>(null);
   const [comments, setComments] = useState<ObjectComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(true);
   const [commentsError, setCommentsError] = useState<string | null>(null);
@@ -303,7 +393,12 @@ export default function ObjectDetailPage({
     if (isCancelled()) return;
     setReportLoading(true); setReportError(null);
     try { const response = await getTodayDailyReport(id); if (!isCancelled()) setReport(response); }
-    catch (error) { if (!isCancelled()) setReportError(getErrorMessage(error, 'Не удалось загрузить отчет дня.')); }
+    catch (error) {
+      if (!isCancelled()) setReportError({
+        message: getSectionReadError(error, 'Ежедневный отчёт', 'Не удалось загрузить отчёт дня.'),
+        denied: error instanceof ApiError && error.statusCode === 403,
+      });
+    }
     finally { if (!isCancelled()) setReportLoading(false); }
   };
   const loadComments = async (id: string, isCancelled: () => boolean = () => !isCurrentObjectRead(id)): Promise<void> => {
@@ -376,7 +471,8 @@ export default function ObjectDetailPage({
     try {
       const response = await getTodayObjectAttendance(id);
       if (!isCancelled()) {
-        setAttendanceEmployeeIds(response.submittedAt ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? response.employeeIds ?? []);
+        setAttendancePolicy({ attendanceMode: response.attendanceMode, needsAttendanceReconciliation: response.needsAttendanceReconciliation });
+        setAttendanceEmployeeIds(response.attendanceMode === 'scheduled' || response.submittedAt || response.employeeIds?.length ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? []);
         setAttendanceEmployeeFacts(response.employeeFacts ?? []);
         setAttendanceEmployees(Array.isArray(response.employees) ? response.employees : []);
       }
@@ -392,6 +488,7 @@ export default function ObjectDetailPage({
     const isRequestCurrent = (): boolean => !cancelled && latestCoreRequest.current.params === params &&
       !latestCoreRequest.current.capabilitiesRefreshError &&
       latestCoreRequest.current.accessRevision === accessRevision && latestCoreRequest.current.coreRetry === coreRetry;
+    loadSection.current = null;
     setLoadedAccessRevision(null);
     if (capabilitiesRefreshError) return;
     setCoreLoading(true);
@@ -408,21 +505,44 @@ export default function ObjectDetailPage({
       const core = await loadCore(resolved.id, isCancelled, false);
       if (!core || isCancelled()) return;
 
-      const employeeLoads = core.capabilities.canViewEmployees === false ? [] : [loadAssignedEmployees(resolved.id, isCancelled)];
-      if (core.capabilities.canManageEmployees) employeeLoads.push(loadDirectory(resolved.id, '', isCancelled));
-      const operationalLoads = core.capabilities.canViewOperationalSections
-        ? [
-            loadArrival(resolved.id, isCancelled), loadReport(resolved.id, isCancelled),
-            loadComments(resolved.id, isCancelled), loadFeed(resolved.id, isCancelled),
-            loadLinkedOrders(resolved.id, isCancelled), loadObjectInventory(resolved.id, isCancelled),
-            loadObjectEquipment(resolved.id, isCancelled),
-            loadTasks(resolved.id, isCancelled),
-            ...(core.capabilities.canViewOperationalSections ? [loadAttendance(resolved.id, isCancelled)] : []),
-          ]
-        : core.capabilities.canViewReportsHistory ? [loadReport(resolved.id, isCancelled)] : [];
-      const materialLoads = (core.capabilities.canReadMaterials ?? core.capabilities.canViewOperationalSections) ? [loadObjectFiles(resolved.id, isCancelled)] : [];
-      await Promise.all([...employeeLoads, ...operationalLoads, ...materialLoads]);
-      if (!isCancelled()) { setItem(core); setLoadedAccessRevision(accessRevision); setLoadedParams(params); }
+      setTeamUsersLoading(core.capabilities.canManageResponsibles || core.capabilities.canManageManagers);
+      setTeamUsersError(null);
+      setAssignedEmployees([]); setAssignedEmployeesLoading(true); setAssignedEmployeesError(null);
+      setDirectoryLoading(true); setDirectoryError(null);
+      setArrivalLoading(true); setArrivalError(null);
+      setAttendanceLoading(true); setAttendanceError(null); setAttendancePolicy(null);
+      setReportLoading(true); setReportError(null);
+      setCommentsLoading(true); setCommentsError(null);
+      setFeedLoading(true); setFeedError(null);
+      setLinkedOrdersLoading(true); setLinkedOrdersError(null);
+      setObjectInventoryLoading(true); setObjectInventoryError(null);
+      setObjectEquipmentLoading(true); setObjectEquipmentError(null);
+      setObjectFilesLoading(true); setObjectFilesError(null);
+      setTasksLoading(true); setTasksError(null);
+
+      const readEmployees = core.capabilities.canViewEmployees !== false ? [loadAssignedEmployees] : [];
+      const reads: Partial<Record<ObjectSection, typeof readEmployees>> = core.capabilities.canViewOperationalSections ? {
+        overview: [loadLinkedOrders],
+        today: [...readEmployees, loadArrival, loadAttendance, ...(core.capabilities.canViewReportsHistory ? [loadReport] : []), loadComments],
+        team: readEmployees,
+        tasks: [loadTasks],
+        inventory: [loadObjectInventory],
+        equipment: [loadObjectEquipment],
+        history: [loadFeed],
+      } : { team: readEmployees };
+      if (core.capabilities.canReadMaterials ?? core.capabilities.canViewOperationalSections) reads.files = [loadObjectFiles];
+      const requested = new Set<typeof loadAssignedEmployees>();
+      loadSection.current = section => {
+        if (isCancelled()) return;
+        for (const read of reads[section] ?? []) {
+          if (requested.has(read)) continue;
+          requested.add(read);
+          void read(resolved.id, isCancelled);
+        }
+      };
+      setItem(core);
+      setLoadedAccessRevision(accessRevision);
+      setLoadedParams(params);
     })().catch((error) => {
       if (!isRequestCurrent()) return;
       setCoreError(getErrorMessage(error, 'Не удалось загрузить объект. Повторите попытку.'));
@@ -431,8 +551,33 @@ export default function ObjectDetailPage({
     return () => { cancelled = true; };
   }, [params, coreRetry, accessRevision, capabilitiesRefreshError]);
 
+  const accessReady = !capabilitiesRefreshError && !coreLoading && !coreError && loadedAccessRevision === accessRevision && loadedParams === params;
   useEffect(() => {
-    if (!objectId || !item) return;
+    if (accessReady) loadSection.current?.(visibleSection);
+  }, [accessReady, visibleSection, accessRevision, params, coreRetry]);
+
+  const lastDayFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!accessReady || activeSection !== 'today' || !dayFocus) {
+      lastDayFocus.current = null;
+      return;
+    }
+    if ((dayFocus === 'attendance' && attendanceLoading)
+      || (dayFocus === 'arrival' && arrivalLoading)
+      || (dayFocus === 'report' && item?.capabilities.canViewReportsHistory && reportLoading)) return;
+    const key = `${objectId}:${dayFocus}`;
+    if (lastDayFocus.current === key) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(objectDayFocusIds[dayFocus]) ?? document.getElementById('today');
+      if (!target) return;
+      lastDayFocus.current = key;
+      moveToDayBlock(target.id);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [accessReady, activeSection, dayFocus, objectId, attendanceLoading, arrivalLoading, reportLoading, item?.capabilities.canViewReportsHistory]);
+
+  useEffect(() => {
+    if (!accessReady || visibleSection !== 'overview' || !objectId || !item) return;
     if (!canManageResponsibles && !canManageManagers) {
       setResponsibleCandidates([]); setManagerCandidates([]); setTeamUsersError(null); setTeamUsersLoading(false); return;
     }
@@ -450,18 +595,31 @@ export default function ObjectDetailPage({
       } finally { if (!cancelled) setTeamUsersLoading(false); }
     })();
     return () => { cancelled = true; };
-  }, [objectId, item, canManageResponsibles, canManageManagers]);
+  }, [objectId, item, accessReady, visibleSection, canManageResponsibles, canManageManagers]);
 
   useEffect(() => {
-    if (!objectId || !item?.capabilities.canManageEmployees) return;
+    if (!accessReady || activeSection !== 'team' || !objectId || !item?.capabilities.canManageEmployees) return;
     let cancelled = false;
     const timeout = window.setTimeout(() => void loadDirectory(objectId, employeeSearch, () => cancelled), 250);
     return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [objectId, employeeSearch, item?.capabilities.canManageEmployees, accessRevision]);
+  }, [objectId, employeeSearch, item?.capabilities.canManageEmployees, accessRevision, activeSection, accessReady]);
 
   if (financialAcknowledgement?.params === params && financialAcknowledgement.actorId === user?.id && financialAcknowledgement.sessionGeneration === getAccessSessionGeneration()) {
     return <div className="ui-page"><Alert tone="success" role="status">Изменение сохранено. Подробности сейчас недоступны.</Alert><Link href="/objects">К объектам</Link></div>;
   }
+
+  const renderSectionLinks = (sections: ObjectSection[]) => sections.map(section => (
+    <a key={section} href={`#${section}`} aria-current={section === visibleSection ? 'location' : undefined}
+      onClick={event => {
+        const menu = event.currentTarget.closest('details');
+        if (menu) {
+          menu.open = false;
+          menu.querySelector('summary')?.focus({ preventScroll: true });
+        }
+      }}>
+      {section === 'history' && !item?.capabilities.canViewOperationalSections ? 'Журнал изменений' : sectionLabels[section]}
+    </a>
+  ));
 
   return (
     <div className={`ui-page object-detail-page ${styles.fullWidth}`}>
@@ -501,37 +659,48 @@ export default function ObjectDetailPage({
       </Alert> : null}
       <AccessSnapshotBoundary blocked={(writeAcknowledged?.objectId === objectId && writeAcknowledged.actorId === user?.id) || !!capabilitiesRefreshError || coreLoading || !!coreError || loadedAccessRevision !== accessRevision || loadedParams !== params}>
       {item ? (
+        <ObjectSectionContext.Provider value={visibleSection}>
         <div key={item.id} className={styles.workspace}>
           <ObjectSummaryCard item={item} />
-
+          <div className={styles.sectionDock}>
           <nav className={styles.navigation} aria-label="Разделы объекта">
-            <a href="#overview">Обзор</a>
-            {item.capabilities.canViewOperationalSections ? <a href="#today">Сегодня</a> : null}
-            <a href="#team">Команда</a>
-            <a href="#contacts">Контакты</a>
-            <a href="#planning">Бюджет и сезоны</a>
-            {item.capabilities.canViewReportsHistory ? <a href="#reports">Отчёты</a> : null}
-            {!item.capabilities.canViewOperationalSections && item.capabilities.canViewReportsHistory ? <>
-              <a href="#history">История</a>
-            </> : null}
-            {item.capabilities.canViewOperationalSections ? <>
-              <a href="#tasks">Задачи</a>
-              <a href="#inventory">Склад</a>
-              <a href="#equipment">Оборудование</a>
-              <a href="#rubber-mats">Ковры</a>
-              <a href="#files">Файлы</a>
-              <a href="#history">История</a>
-            </> : null}
+            <div className={styles.sectionLinks}>{renderSectionLinks(visibleSections)}</div>
+            <div className={styles.primarySections}>{renderSectionLinks(primarySections.filter(section => visibleSections.includes(section)))}</div>
+            <details className={styles.sectionMenu}>
+              <summary aria-label="Другие разделы объекта" data-current={!primarySections.includes(visibleSection)}>Ещё</summary>
+              <div>{secondarySections.map(({ label, links }) => {
+                const allowed = links.filter(section => visibleSections.includes(section));
+                return allowed.length ? <div className={styles.sectionGroup} key={label}>
+                  <span>{label}</span>{renderSectionLinks(allowed)}
+                </div> : null;
+              })}</div>
+            </details>
           </nav>
+          {visibleSection === 'today' ? <div className={styles.dayActions} role="group" aria-label="Действия на сегодня">
+            <Button size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
+              {scheduledAttendance || attendanceLoading ? 'Смены' : 'Отметить присутствие'}
+            </Button>
+            {item.capabilities.canViewReportsHistory && !reportError?.denied ? <Button size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.report)}>
+              {reportLoading || reportError || !item.capabilities.canEditDailyReport ? 'Отчёт' : !report ? 'Заполнить отчёт' : report.publicationState === 'submitted' ? 'Отчёт отправлен' : 'Продолжить отчёт'}
+            </Button> : null}
+            <Button size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.arrival)}>Фото прибытия</Button>
+          </div> : null}
+          </div>
 
           <WorkspaceSection id="overview" title="Обзор">
-            <ObjectSetupPanel key={objectId} objectId={objectId} />
+            <ObjectSummaryDetails item={item} />
             {item.capabilities.canViewOperationalSections ? (
               <Surface padding="md" className={`${styles.quickAction}`}>
                 <div className="ui-section-title">Рабочий чат</div>
-                <Link href="/chats?room=objects">Открыть</Link>
+                <Link href="/chats?room=objects">Открыть чат «Объекты»</Link>
               </Surface>
             ) : null}
+            {item.capabilities.canEdit ? <ObjectSetupPanel key={objectId} objectId={objectId} /> : (
+              <details className={styles.disclosure}>
+                <summary>Договор и плановые показатели</summary>
+                <ObjectSetupPanel key={objectId} objectId={objectId} />
+              </details>
+            )}
 
             {canManageObjectStatus ? (
               <ObjectStatusControlPanel
@@ -552,12 +721,13 @@ export default function ObjectDetailPage({
             ) : null}
 
             {(canManageResponsibles || canManageManagers) ? (
-              <div className={styles.twoColumn}>
+              <div>
                 {teamUsersLoading ? <ObjectPanelLoading title="Ответственные и менеджеры объекта" /> : null}
                 {teamUsersError ? (
                   <ObjectPanelError title="Ответственные и менеджеры объекта" message={teamUsersError} />
                 ) : null}
                 <AccessSnapshotBoundary blocked={teamUsersLoading || !!teamUsersError}>
+                  <div className={styles.twoColumn}>
                   {canManageResponsibles ? (
                     <ObjectTeamPanel
                       key={`${user?.id}:${objectId}:responsible`}
@@ -589,6 +759,7 @@ export default function ObjectDetailPage({
                       onRemove={(userId) => saveTeamChange(() => removeManagerFromObject(objectId, userId))}
                     />
                   ) : null}
+                  </div>
                 </AccessSnapshotBoundary>
               </div>
             ) : null}
@@ -602,11 +773,16 @@ export default function ObjectDetailPage({
 
           {item.capabilities.canViewOperationalSections ? (
             <WorkspaceSection id="today" title="Сегодня">
-              <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees} onDayStateChange={onShiftDayStateChange} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={async () => { setFinancialRevision((value) => value + 1); await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }} />
-              <>
+              <div className={styles.todayGrid}>
+              <div className={styles.todayColumn}>
+              <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees}
+                onSubstitutionSaved={async () => { await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }}
+                attendanceReadBlocked={attendanceLoading || !!attendanceError}
+                attendanceReconciliationNeeded={attendancePolicy?.needsAttendanceReconciliation === true} onDayStateChange={onShiftDayStateChange} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={async () => { setFinancialRevision((value) => value + 1); await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }} />
+              <div id={objectDayFocusIds.attendance} className={styles.dayTarget} tabIndex={-1} aria-label="Присутствие">
               {attendanceLoading ? <ObjectPanelLoading title="Кто был сегодня на объекте" /> : null}
               {attendanceError ? (
-                <ObjectPanelError title="Кто был сегодня на объекте" message={attendanceError} />
+                <ObjectPanelError title="Кто был сегодня на объекте" message={attendanceError} action={<Button size="sm" onClick={() => void loadAttendance(objectId)}>Повторить</Button>} />
               ) : null}
               <AccessSnapshotBoundary blocked={attendanceLoading || !!attendanceError}>
                 <ObjectAttendancePanel
@@ -616,6 +792,7 @@ export default function ObjectDetailPage({
                   employees={attendanceEmployees}
                   initialEmployeeIds={currentShiftDay?.owned ? [...new Set([...attendanceEmployeeFacts.map((fact) => fact.employeeId), ...currentShiftDay.confirmedEmployeeIds])] : attendanceEmployeeIds}
                   initialEmployeeFacts={attendanceEmployeeFacts}
+                  scheduledAttendanceHref={scheduledAttendance ? '#object-today-shifts' : undefined}
                   readOnlyReason={item.capabilities.canOperateAttendance === false ? 'Право отмечать выходы недоступно. Черновик сохранён; отправка заблокирована до возврата права.' : legacyAttendanceReadOnlyReason}
                   canEditRates={item.capabilities.canEditDailyRate}
                   canAddExtraShift={item.capabilities.canAddExtraShift ?? false}
@@ -627,39 +804,22 @@ export default function ObjectDetailPage({
                   }}
                 />
               </AccessSnapshotBoundary>
-              </>
-              <div className={styles.todayGrid}>
-              {arrivalLoading ? <ObjectPanelLoading title="Фото прибытия сегодня" /> : null}
-              {arrivalError ? (
-                  <ObjectPanelError title="Фото прибытия сегодня" message={arrivalError} />
-              ) : null}
-              <AccessSnapshotBoundary blocked={arrivalLoading || !!arrivalError}>
-                  <ObjectArrivalPanel key={`${user?.id}:${objectId}`} objectId={objectId} item={arrival} canSave={item.capabilities.canCreateArrivalPhoto === true} onSave={async (payload) => {
-                    const operation = captureOperation();
-                    if (!operation.current()) throw new Error('Доступ изменился. Черновик сохранён.');
-                    const saved = await upsertTodayArrivalPhoto(operation.targetId, { photoUrl: payload.photoUrl, photoType: payload.photoType ?? 'other', comment: payload.comment });
-                    if (isSavedWithoutAccess(saved) || !operation.current() || saved.objectId !== operation.targetId) return operation.acknowledge('arrival');
-                    try {
-                      for (const [index, file] of payload.files.entries()) {
-                        if (!operation.current()) return operation.acknowledge('arrival');
-                        const uploaded = await uploadFileToEntity({ entityType: 'object_arrival_photo', entityId: saved.id, file, originalName: payload.fileNames[index] ?? file.name });
-                        if (isSavedWithoutAccess(uploaded) || !operation.current()) return operation.acknowledge('arrival');
-                      }
-                      await loadArrival(operation.targetId, () => !operation.current());
-                      if (!operation.current()) return operation.acknowledge('arrival');
-                      await loadFeed(operation.targetId, () => !operation.current());
-                      if (!operation.current()) return operation.acknowledge('arrival');
-                    } catch { return operation.acknowledge('arrival'); }
-                  }} />
-              </AccessSnapshotBoundary>
-
+              </div>
+              </div>
+              <div className={styles.todayColumn}>
+                {item.capabilities.canViewReportsHistory ? <div id={objectDayFocusIds.report} className={styles.dayTarget} tabIndex={-1} aria-label="Ежедневный отчёт">
                 {reportLoading ? <ObjectPanelLoading title="Ежедневный отчет" /> : null}
                 {reportError ? (
-                  <ObjectPanelError title="Ежедневный отчет" message={reportError} />
+                  <ObjectPanelError title="Ежедневный отчёт" message={reportError.message} action={reportError.denied ? undefined : <Button size="sm" onClick={() => void loadReport(objectId)}>Повторить</Button>} />
                 ) : null}
                 <AccessSnapshotBoundary blocked={reportLoading || !!reportError}>
                   <ObjectDailyReportPanel key={`${user?.id}:${objectId}`} objectId={objectId} item={report} canSave={item.capabilities.canEditDailyReport === true} canSubmit={item.capabilities.canSubmitDailyReport === true}
                     onSavedWithoutAccess={() => { const operation = captureOperation(); operation.acknowledge('report'); }}
+                    onPublished={published => {
+                      setReport(published);
+                      const operation = captureOperation();
+                      void loadFeed(operation.targetId, () => !operation.current());
+                    }}
                     onAttachmentsUpdated={async () => {
                       const operation = captureOperation();
                       if (!operation.current()) return null;
@@ -682,11 +842,40 @@ export default function ObjectDetailPage({
                     }} />
                 </AccessSnapshotBoundary>
 
+                </div> : null}
+              <div id={objectDayFocusIds.arrival} className={styles.dayTarget} tabIndex={-1} aria-label="Фото прибытия">
+              {arrivalLoading ? <ObjectPanelLoading title="Фото прибытия сегодня" /> : null}
+              {arrivalError ? (
+                  <ObjectPanelError title="Фото прибытия сегодня" message={arrivalError} action={<Button size="sm" onClick={() => void loadArrival(objectId)}>Повторить</Button>} />
+              ) : null}
+              <AccessSnapshotBoundary blocked={arrivalLoading || !!arrivalError}>
+                  <ObjectArrivalPanel key={`${user?.id}:${objectId}`} objectId={objectId} item={arrival} canSave={item.capabilities.canCreateArrivalPhoto === true} onSave={async (payload) => {
+                    const operation = captureOperation();
+                    if (!operation.current()) throw new Error('Доступ изменился. Черновик сохранён.');
+                    const saved = await upsertTodayArrivalPhoto(operation.targetId, { photoUrl: payload.photoUrl, photoType: payload.photoType ?? 'other', comment: payload.comment });
+                    if (isSavedWithoutAccess(saved) || !operation.current() || saved.objectId !== operation.targetId) return operation.acknowledge('arrival');
+                    try {
+                      for (const [index, file] of payload.files.entries()) {
+                        if (!operation.current()) return operation.acknowledge('arrival');
+                        const uploaded = await uploadFileToEntity({ entityType: 'object_arrival_photo', entityId: saved.id, file, originalName: payload.fileNames[index] ?? file.name });
+                        if (isSavedWithoutAccess(uploaded) || !operation.current()) return operation.acknowledge('arrival');
+                      }
+                      await loadArrival(operation.targetId, () => !operation.current());
+                      if (!operation.current()) return operation.acknowledge('arrival');
+                      await loadFeed(operation.targetId, () => !operation.current());
+                      if (!operation.current()) return operation.acknowledge('arrival');
+                    } catch { return operation.acknowledge('arrival'); }
+                  }} />
+              </AccessSnapshotBoundary>
+
+              </div>
+
+              </div>
               </div>
 
               {commentsLoading ? <ObjectPanelLoading title="Оперативный комментарий" /> : null}
               {commentsError ? (
-                <ObjectPanelError title="Оперативный комментарий" message={commentsError} />
+                <ObjectPanelError title="Оперативный комментарий" message={commentsError} action={<Button size="sm" onClick={() => void loadComments(objectId)}>Повторить</Button>} />
               ) : null}
               <AccessSnapshotBoundary blocked={commentsLoading || !!commentsError}>
                 <ObjectCommentsPanel key={`${user?.id}:${objectId}`} objectId={objectId} items={comments} canCreate={item.capabilities.canCreateComment === true} onCreate={async (payload) => {
@@ -717,7 +906,6 @@ export default function ObjectDetailPage({
           ) : null}
 
           <WorkspaceSection id="team" title="Команда">
-            {item.capabilities.canViewOperationalSections ? <ObjectSchedulingPanel key={objectId} objectId={objectId} canSelectEmployees={item.capabilities.canManageEmployees} employees={assignedEmployees} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={() => { void loadAssignedEmployees(objectId); }} /> : null}
             {item.capabilities.canViewEmployees === false ? null : <>
             {assignedEmployeesLoading ? <ObjectPanelLoading title="Состав сотрудников объекта" /> : null}
             {assignedEmployeesError ? (
@@ -754,6 +942,12 @@ export default function ObjectDetailPage({
               />
             </AccessSnapshotBoundary>
             </>}
+            {item.capabilities.canViewOperationalSections ? <details className={styles.disclosure} onToggle={event => {
+              if (event.currentTarget.open) setScheduleOpenedFor(objectId);
+            }}>
+              <summary>Штатные позиции и графики</summary>
+              {scheduleOpenedFor === objectId ? <ObjectSchedulingPanel key={objectId} objectId={objectId} canSelectEmployees={item.capabilities.canManageEmployees} employees={assignedEmployees} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} onChanged={() => { void loadAssignedEmployees(objectId); }} /> : null}
+            </details> : null}
           </WorkspaceSection>
 
           {item.capabilities.canReadContacts !== false ? <WorkspaceSection id="contacts" title="Контакты">
@@ -764,20 +958,20 @@ export default function ObjectDetailPage({
               }}
             />
           </WorkspaceSection> : null}
-          {item.capabilities.canViewReportsHistory ? <WorkspaceSection id="reports" title="Ежедневные отчёты"><ObjectReportsPanel objectId={objectId} /></WorkspaceSection> : null}
+          {item.capabilities.canViewReportsHistory ? <WorkspaceSection id="reports" title="Ежедневные отчёты"><ObjectReportsPanel objectId={objectId} canOpenToday={item.capabilities.canViewOperationalSections} /></WorkspaceSection> : null}
           {!item.capabilities.canViewOperationalSections && item.capabilities.canViewReportsHistory ? <>
-            <WorkspaceSection id="history" title="История">
-              <Link href={`/objects/${objectId}/history`}>Открыть историю объекта</Link>
+            <WorkspaceSection id="history" title="Лента объекта">
+              <Link href={`/objects/${objectId}/history`}>Открыть журнал изменений</Link>
             </WorkspaceSection>
           </> : null}
           <WorkspaceSection id="planning" title="Бюджет и сезоны">
             <ObjectPlanningPanel objectId={objectId} item={item} financialRevision={financialRevision} onChanged={() => { void loadCore(objectId); }} onSavedWithoutAccess={() => setFinancialAcknowledgement({ params, actorId: user?.id, sessionGeneration: financialAcknowledgementSession })} />
           </WorkspaceSection>
           {item.capabilities.canViewOperationalSections ? <>
-            <WorkspaceSection id="tasks" title="Задачи">
+            <WorkspaceSection id="tasks" title="Задачи" showTitle>
               {tasksLoading ? <ObjectPanelLoading title="Задачи объекта" /> : tasksError ? (
-                <ObjectPanelError title="Задачи объекта" message={tasksError} />
-              ) : <TaskListTable items={tasks} emptyText="На объект пока не назначены задачи." />}
+                <ObjectPanelError title="Задачи объекта" message={tasksError} action={<Button size="sm" onClick={() => void loadTasks(objectId)}>Повторить</Button>} />
+              ) : <ObjectTaskList items={tasks} />}
             </WorkspaceSection>
 
             <WorkspaceSection id="inventory" title="Склад">
@@ -826,9 +1020,10 @@ export default function ObjectDetailPage({
                 <ObjectPanelError title="Материалы об объекте" message={objectFilesError} />
               ) : null}
               <AccessSnapshotBoundary blocked={objectFilesLoading || !!objectFilesError}>
+                {item.capabilities.canViewReportsHistory ? <p className="ui-text-muted">Вложения дневных отчётов доступны в разделе «Отчёты».</p> : null}
                 <EntityFilesPanel
                   key={objectId}
-                  title="Материалы об объекте"
+                  title="Постоянные материалы объекта"
                   iconOnlyMediaActions
                   files={objectFiles}
                   canUpload={canUploadFile && (item.capabilities.canManageMaterials ?? item.capabilities.canEdit)}
@@ -845,17 +1040,14 @@ export default function ObjectDetailPage({
             </WorkspaceSection> : null}
 
           {item.capabilities.canViewOperationalSections ? <>
-            <WorkspaceSection id="history" title="История">
-              <Surface padding="md" className={`${styles.quickAction}`}>
-                <div className="ui-section-title">История изменений</div>
-                <Link href={`/objects/${objectId}/history`}>Открыть</Link>
-              </Surface>
+            <WorkspaceSection id="history" title="Лента объекта" showTitle titleAction={<Link href={`/objects/${objectId}/history`}>Журнал изменений</Link>}>
               {feedLoading ? <ObjectPanelLoading title="Лента событий" /> : feedError ? (
-                <ObjectPanelError title="Лента событий" message={feedError} />
+                <ObjectPanelError title="Лента событий" message={feedError} action={<Button size="sm" onClick={() => void loadFeed(objectId)}>Повторить</Button>} />
               ) : <ObjectFeedList items={feed} />}
             </WorkspaceSection>
           </> : null}
         </div>
+        </ObjectSectionContext.Provider>
       ) : (
         <div className="ui-empty-state">Объект не найден.</div>
       )}

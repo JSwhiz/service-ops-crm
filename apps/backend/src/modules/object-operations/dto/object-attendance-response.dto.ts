@@ -21,6 +21,8 @@ export class ObjectAttendanceSubmittedByResponseDto {
 
 export class ObjectAttendanceResponseDto {
   operationDate!: string;
+  attendanceMode!: 'scheduled' | 'manual';
+  needsAttendanceReconciliation!: boolean;
   suggestedEmployeeIds!: string[];
   prefillSourceDate!: string | null;
   employeeIds!: string[];

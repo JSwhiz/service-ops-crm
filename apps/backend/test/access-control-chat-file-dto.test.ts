@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ChatsService } from '../src/modules/chats/chats.service';
+import type { ChatAttachmentResponseDto } from '../src/modules/chats/dto/chat-response.dto';
 import type { FileResponseDto } from '../src/modules/files/dto/file-response.dto';
 import type { AccessRule, AccessSubject } from '../src/modules/users-access/types/access-policy.type';
 
@@ -10,10 +11,10 @@ import type { AccessRule, AccessSubject } from '../src/modules/users-access/type
 const now = new Date('2026-11-08T00:00:00Z');
 const roomId = 'room-a';
 const messageId = 'message-a';
-const service = new ChatsService({} as never, {} as never, {} as never, {} as never, {} as never);
+const service = new ChatsService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 const mapper = service as unknown as {
   mapMessage(user: AccessSubject, message: unknown, context: unknown): Promise<{ attachments: FileResponseDto[]; text: string }>;
-  mapChatFileAttachment(attachment: unknown): FileResponseDto;
+  mapChatFileAttachment(attachment: unknown): ChatAttachmentResponseDto;
 };
 const file = (id: string, uploader: string): FileResponseDto => ({
   id, uploadedByUserId: uploader, bucket: 'controlled', objectKey: `controlled/${id}`,
@@ -73,9 +74,10 @@ test('a chat file DTO exposes only this message attachment, never unrelated poly
   const current = { id: 'link-a', entityType: 'chat_message', entityId: messageId, fieldCode: null,
     uploadedByUserId: 'other', createdAt: now };
   const hidden = { ...current, id: 'link-b', entityType: 'object', entityId: 'hidden-object' };
-  const attachment = { ...current, file: { ...files[1], createdAt: now, attachments: [current, hidden] } };
+  const attachment = { ...current, file: { ...files[1], createdAt: now, attachments: [current, hidden], derivatives: [{ width: 720, height: 2160 }] } };
   const dto = mapper.mapChatFileAttachment(attachment);
   assert.deepEqual(dto.attachments.map(entry => entry.id), ['link-a']);
+  assert.deepEqual(dto.imageDimensions, { width: 720, height: 2160 });
   assert.equal(JSON.stringify(dto).includes('hidden-object'), false);
   assert.equal(attachment.file.attachments.length, 2, 'Filtering the response must not detach the stored file');
 });

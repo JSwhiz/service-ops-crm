@@ -15,3 +15,14 @@ test('calendar clamps horizontally at the right viewport edge', () => {
   assert.equal(position.left, 82);
   assert.ok(position.top >= 12);
 });
+
+test('end-aligned calendar opens by its icon and stays inside the viewport', () => {
+  const content = { width: 296, height: 302 };
+  const viewport = { width: 920, height: 720 };
+  const position = getFloatingPosition({ left: 180, right: 680, top: 100, bottom: 140 }, content, viewport, 'end');
+  assert.equal(position.left + content.width, 680);
+  assert.equal(position.placement, 'below');
+  const edge = getFloatingPosition({ left: 12, right: 160, top: 440, bottom: 480 }, content, viewport, 'end');
+  assert.equal(edge.left, 12);
+  assert.equal(edge.placement, 'above');
+});

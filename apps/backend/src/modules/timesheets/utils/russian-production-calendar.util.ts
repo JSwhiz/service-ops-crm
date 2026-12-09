@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-const SCHEDULE_CODES = ['1/6', '2/5', '3/4', '4/3', '5/2', '6/1', '7/0'] as const;
+import { TIMESHEET_RATE_SCHEDULE_CODES } from '../types/timesheet-rate-policy.type';
 
 type CalendarDefinition = {
   version: string;
@@ -65,7 +65,7 @@ export function getRussianProductionWorkingDays(year: number, month: number): nu
 }
 
 export function isCycleScheduleCode(value: string | null): boolean {
-  return value !== null && value !== '5/2' && SCHEDULE_CODES.includes(value as (typeof SCHEDULE_CODES)[number]);
+  return value !== null && value !== '5/2' && TIMESHEET_RATE_SCHEDULE_CODES.some(code => code === value);
 }
 
 export function getScheduleConfigurationError(params: {

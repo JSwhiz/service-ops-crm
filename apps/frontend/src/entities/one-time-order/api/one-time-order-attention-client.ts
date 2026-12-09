@@ -6,6 +6,8 @@ export interface OneTimeOrderAttentionItem {
   status: string;
   executionStartDate: string | null;
   executionEndDate: string | null;
+  deadlineAt: string | null;
+  isOverdue: boolean;
   executionAddress: string;
   linkedObject: { id: string; name: string } | null;
   managers: Array<{ userId: string; login: string; fullName: string }>;
@@ -23,6 +25,7 @@ export async function listOneTimeOrderAttention(params: {
   q?: string;
   managerUserId?: string;
   linkedObjectId?: string;
+  overdue?: boolean;
   page?: number;
   limit?: number;
 } = {}): Promise<OneTimeOrderAttentionResponse> {

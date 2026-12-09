@@ -1,12 +1,17 @@
 .page {
-  min-height: calc(100vh - 120px);
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: max(360px, calc(100dvh - 120px));
   overflow: hidden;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-surface-muted);
+  color: var(--ui-text-inverse);
+  border-radius: var(--ui-radius-lg);
+  background: color-mix(in srgb, var(--ui-text) 86%, black);
 }
+.pageHeader { min-width: 0; padding: var(--ui-space-3) var(--ui-space-4); }
+.pageHeader h1, .pageHeader p { color: inherit; margin: 0; }
+.pageHeader p { margin-top: 2px; opacity: .8; font-size: var(--ui-text-sm); }
+.page.photoViewer { grid-template-rows: minmax(0, 1fr); }
 
 .dialog {
   width: min(1100px, calc(100vw - 32px));
@@ -23,37 +28,50 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.header,
-.galleryToolbar {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-3);
-  padding: var(--ui-space-3) var(--ui-space-4);
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-surface);
+.dialog.mediaViewer {
+  color: var(--ui-text-inverse);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--ui-radius-lg);
 }
 
-.galleryToolbar:empty { display: none; }
-
-.header h1,
-.header p,
-.metadata strong,
-.metadata span {
-  display: block;
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dialog.mediaViewer::backdrop {
+  background: rgb(9 15 22 / 72%);
+  backdrop-filter: blur(3px);
 }
-
-.header h1 { max-width: min(70vw, 840px); font-size: var(--ui-text-lg); }
-.header p,
-.metadata span { margin-top: 3px; color: var(--ui-text-tertiary); font-size: var(--ui-text-sm); }
-.metadata { min-width: 0; }
-.metadata strong { max-width: min(60vw, 720px); }
-
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dialog.mediaViewer::backdrop { background: rgb(9 15 22 / 92%); backdrop-filter: none; }
+}
+.dialog.mediaViewer > div:first-child { border-color: rgb(255 255 255 / 13%); background: transparent; }
+.dialog.mediaViewer > div:first-child :is(h2, p) { color: var(--ui-text-inverse); }
+.dialog.mediaViewer > div:first-child p { opacity: 0.8; }
+.filename { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dialog.mediaViewer > div:first-child > :first-child { min-width: 0; }
+.mediaViewer .viewerState > svg { width: 40px; height: 40px; opacity: 0.75; }
+.mediaViewer .viewerState > a:not(.downloadAction) { color: inherit; }
+.dialog.mediaViewer > div:nth-child(2) { padding: 0; overflow: hidden; }
+.mediaViewer .gallery { grid-template-rows: minmax(0, 1fr) auto; }
+.mediaViewer .stage { color: var(--ui-text-inverse); }
+.mediaViewer .imageStage { min-height: 0; }
+.mediaViewer .imageStage:not(.imageStageOneToOne) :is(.viewerImage, .chatImagePlaceholder) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+.chatImagePlaceholder { filter: blur(7px); pointer-events: none; }
+.mediaViewer .imageStageOneToOne .viewerImage { width: auto; height: auto; max-height: none; }
+.mediaViewer .viewerState { color: inherit; }
+.mediaViewer :global(.ui-icon-button) {
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+  box-shadow: none;
+}
+.mediaViewer :global(.ui-icon-button):hover:not(:disabled) { background: rgb(255 255 255 / 21%); }
 .toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -222,27 +240,6 @@
 
 .downloadAction { flex: 0 0 auto; }
 
-.galleryNav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ui-space-4);
-  padding: var(--ui-space-2);
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-surface);
-}
-
-.galleryNav span { color: var(--ui-text-secondary); font-size: var(--ui-text-sm); }
-
-@media (pointer: fine) {
-  .lensToggle { display: inline-flex; }
-}
-
-@media (pointer: coarse) {
-  .lensToggle,
-  .lens { display: none; }
-}
-
 @media (max-width: 760px) {
   .dialog {
     width: 100vw;
@@ -253,12 +250,362 @@
     border-radius: 0;
   }
 
-  .header { align-items: flex-start; flex-direction: column; }
-  .header h1 { max-width: 86vw; }
-  .galleryToolbar { padding: var(--ui-space-2); }
   .toolbar { gap: 4px; }
   .stage { padding: var(--ui-space-2); }
   .viewerImage { max-height: calc(100dvh - 190px); }
   .imageStage { min-height: 180px; }
 }
 
+
+.photoViewer { --photo-chrome: color-mix(in srgb, var(--ui-text-inverse) 4%, transparent); }
+.dialog.photoViewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dialog.documentViewer {
+  width: min(1040px, calc(100vw - 32px));
+  height: min(900px, calc(100dvh - 32px));
+  max-width: 100%;
+  border: 0;
+}
+.dialog.documentViewer[data-document-layout='slides'] { width: min(1320px, calc(100vw - 32px)); }
+.dialog.documentViewer[data-document-layout='word'] { width: min(940px, calc(100vw - 32px)); }
+.dialog.documentViewer > div:first-child {
+  align-items: center;
+  padding: max(var(--ui-space-2), env(safe-area-inset-top)) max(var(--ui-space-3), env(safe-area-inset-right)) var(--ui-space-2) max(var(--ui-space-3), env(safe-area-inset-left));
+  border-bottom: 0;
+}
+.documentViewer .filename { font-size: var(--ui-text-md); }
+.documentViewer .stage { padding: 0 var(--ui-space-2); }
+.documentViewer .stage:has(.pdfDocument) { overflow: hidden; }
+.documentViewer .text { color: var(--ui-text); }
+.documentViewer .text pre { margin: 0; border: 0; border-radius: var(--ui-radius-sm); }
+.documentViewer .viewerState { min-height: 100%; }
+
+.pdfDocument[data-compact-reader] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--ui-space-1);
+  height: 100%;
+  min-height: 0;
+}
+.pdfDocument[data-compact-reader] .pdfPage {
+  min-height: 0;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text-inverse) 7%, transparent);
+  overscroll-behavior: contain;
+}
+.pdfDocument[data-compact-reader] .pdfPage:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+.pdfDocument[data-compact-reader] .pdfPage canvas { box-shadow: none; }
+.pdfDocument[data-compact-reader] .pdfRenderError { color: inherit; }
+.pdfControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  padding-block: var(--ui-space-1);
+}
+.pdfControls :is(.pdfToolbar, .pdfPagination) { color: inherit; gap: var(--ui-space-1); padding: 0; }
+.pdfControls .pdfPagination span { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
+.pdfControls .pdfToolbar button { color: inherit; }
+
+.pdfReadingPane {
+  display: grid;
+  grid-template: 'body' minmax(0, 1fr) 'toggle' auto / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  gap: var(--ui-space-1);
+}
+.pdfReadingScroll {
+  grid-area: body;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-text-inverse) 6%, transparent);
+}
+.pdfReadingScroll:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+.pdfReadingPages {
+  position: relative;
+  display: grid;
+  min-width: max-content;
+  justify-items: center;
+  gap: var(--ui-space-2);
+  padding: 12px;
+}
+.pdfReadingPane[data-layout='slides'] .pdfReadingPages { min-height: 100%; align-content: center; }
+.pdfReadingPage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: white;
+  color: var(--ui-text);
+}
+.pdfReadingPage canvas, .pdfThumbnailImage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.pdfReadingPage canvas[hidden], .pdfThumbnailImage canvas[hidden] { display: none; }
+.pdfRetryPage { margin: var(--ui-space-2); }
+.pdfRailToggle {
+  grid-area: toggle;
+  display: flex;
+  justify-self: center;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  color: inherit;
+  background: rgb(255 255 255 / 10%);
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+.pdfRailToggle span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdfReadingRail {
+  grid-area: thumbs;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pdfReadingThumbs { display: grid; align-content: start; gap: var(--ui-space-1); padding: 2px; }
+.pdfThumbnail {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+.pdfReadingRail .pdfThumbnail:is(:hover, [aria-current='page']) { color: inherit; background: rgb(255 255 255 / 11%); }
+.pdfThumbnail[aria-current='page'] { border-color: var(--ui-text-inverse); }
+.pdfThumbnailImage {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-height: 156px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ui-text-inverse) 86%, transparent);
+}
+@media (min-width: 761px) {
+  .pdfReadingPane:has(.pdfReadingRail) {
+    grid-template: 'body toggle' auto 'body thumbs' minmax(0, 1fr) / minmax(0, 1fr) 120px;
+  }
+  .pdfReadingPane[data-layout='slides']:has(.pdfReadingRail) {
+    grid-template: 'toggle body' auto 'thumbs body' minmax(0, 1fr) / 132px minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .pdfReadingPane:has(.pdfReadingRail) { grid-template: 'body' minmax(0, 1fr) 'toggle' auto 'thumbs' auto / minmax(0, 1fr); }
+  .pdfReadingThumbs { display: flex; width: max-content; }
+  .pdfThumbnail { flex: 0 0 68px; width: 68px; }
+  .pdfThumbnailImage { max-height: 60px; }
+}
+
+.documentControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  padding: var(--ui-space-2) max(var(--ui-space-3), env(safe-area-inset-right)) max(var(--ui-space-2), env(safe-area-inset-bottom)) max(var(--ui-space-3), env(safe-area-inset-left));
+}
+.documentControls:empty { display: none; }
+.documentControls .toolbar { margin-inline-start: auto; }
+.mediaViewer .viewerReaction[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+.dialog.photoViewer > div:first-child {
+  align-items: center;
+  justify-content: flex-end;
+  padding: max(var(--ui-space-2), env(safe-area-inset-top)) max(var(--ui-space-4), env(safe-area-inset-right)) var(--ui-space-2) max(var(--ui-space-4), env(safe-area-inset-left));
+  border: 0;
+}
+
+/* Keep the dialog labelled without a visible filename in the photo stage. */
+.dialog.photoViewer > div:first-child > div:first-child,
+.page.photoViewer .pageHeader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.photoViewer .stage { container-type: size; padding: var(--ui-space-2) var(--ui-space-3); }
+.photoViewer .stage[data-photo-fit] { overflow: hidden; }
+.photoViewer .imageStage { user-select: none; }
+.photoViewer .imageStageOneToOne { display: grid; place-items: center; }
+.photoViewer .imageStage:not(.imageStageOneToOne) { touch-action: pan-y pinch-zoom; }
+.photoViewer .imageStage[data-photo-pinch] { touch-action: pan-x pan-y; }
+.photoViewer .imageStage[data-photo-pinch]:not(.imageStageOneToOne) { touch-action: pan-y; }
+.imageContents { display: contents; }
+.photoViewer .photoCanvas { min-height: 100%; }
+.photoSurface {
+  --photo-fit-width: min(100cqw, calc(100cqh * var(--photo-ratio)), var(--photo-native-width));
+  --photo-width: calc(var(--photo-fit-width) * var(--photo-scale));
+  position: relative;
+  width: var(--photo-width);
+  aspect-ratio: var(--photo-ratio);
+}
+.photoCanvas[data-native-scale] .photoSurface { --photo-width: var(--photo-native-width); }
+.photoViewer .imageStage .photoSurface :is(.viewerImage, .chatImagePlaceholder) {
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  translate: -50% -50%;
+  rotate: var(--photo-rotation);
+}
+.photoViewer .imageStage .photoSurface[data-turned] :is(.viewerImage, .chatImagePlaceholder) {
+  width: calc(var(--photo-width) / var(--photo-ratio));
+  height: var(--photo-width);
+}
+
+/* The control rows retain their size when the viewer is in photo-only mode. */
+.photoViewer[data-photo-chrome-hidden] .photoControls:not(:focus-within),
+.photoViewer[data-photo-chrome-hidden] :is(.photoPrevious, .photoNext):not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.photoViewer .photoControls,
+.photoViewer :is(.photoPrevious, .photoNext) { transition: opacity var(--ui-duration-fast) var(--ui-ease-standard); }
+
+.photoControls {
+  display: grid;
+  grid-template-areas: 'source frames tools';
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) max(var(--ui-space-4), env(safe-area-inset-right)) max(var(--ui-space-2), env(safe-area-inset-bottom)) max(var(--ui-space-4), env(safe-area-inset-left));
+}
+
+.photoControls:not([data-album]):not([data-author]) {
+  display: flex;
+  justify-content: center;
+}
+
+.photoControls:empty { display: none; }
+.photoControls .toolbar { grid-area: tools; justify-self: end; }
+.attachmentAttribution { grid-area: source; min-width: 0; }
+.attachmentAttribution > div { display: flex; align-items: center; gap: var(--ui-space-2); }
+.attachmentAttribution > div > span:last-child { display: grid; min-width: 0; gap: 2px; }
+.attachmentAttribution strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-text-sm); }
+.attachmentAttribution time, .photoCount { white-space: nowrap; font-size: var(--ui-text-xs); font-variant-numeric: tabular-nums; }
+.attachmentAttribution time { opacity: .8; }
+:is(.photoControls, .documentControls) .toolbar button[aria-haspopup='menu'] { border: 0; border-radius: var(--ui-radius-pill); background: rgb(255 255 255 / 10%); color: inherit; box-shadow: none; }
+
+.photoRail {
+  grid-area: frames;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+.photoFrames {
+  display: flex;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  padding: 3px;
+  overflow: auto;
+}
+
+.photoFrame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  padding: 2px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  background: var(--photo-chrome);
+  box-shadow: none;
+  color: inherit;
+  opacity: .76;
+  cursor: pointer;
+  transition: opacity var(--ui-duration-fast) var(--ui-ease-standard);
+}
+
+.photoFrame:hover,
+.photoFrame[aria-current='true'] { opacity: 1; }
+.photoFrame[aria-current='true'] { border-color: var(--ui-text-inverse); }
+.photoFrame:focus-visible { outline: 2px solid var(--ui-text-inverse); outline-offset: 1px; }
+.photoFrame img {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: var(--ui-radius-sm);
+  object-fit: cover;
+}
+
+.photoFrame svg { width: 17px; height: 17px; }
+.photoViewer :is(.photoPrevious, .photoNext) { display: none; }
+
+@media (min-width: 761px) {
+  .photoViewer .stage[data-photo-fit] { padding-inline: 68px; }
+  .photoViewer :is(.photoPrevious, .photoNext) {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    translate: 0 -50%;
+  }
+  .photoPrevious { inset-inline-start: var(--ui-space-3); }
+  .photoNext { inset-inline-end: var(--ui-space-3); }
+  .photoViewer .photoRail:not([data-edge-arrows]) .photoRailArrow { display: none; }
+}
+
+@media (max-width: 760px) {
+  .photoControls {
+    grid-template-areas: 'frames frames' 'source tools';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ui-space-1);
+    padding-inline: max(var(--ui-space-2), env(safe-area-inset-left)) max(var(--ui-space-2), env(safe-area-inset-right));
+  }
+.photoCount { padding-inline-start: var(--ui-space-1); }
+}
+
+@media (max-width: 760px), (any-pointer: coarse) {
+  .pdfRailToggle { min-width: 44px; min-height: 44px; }
+  .pdfThumbnail { min-height: 44px; }
+  .photoFrame { width: 44px; height: 44px; }
+  .photoViewer .photoRailArrow { width: 44px; min-width: 44px; min-height: 44px; }
+}
+
+@media (max-width: 520px) {
+  .dialog.documentViewer, .dialog.documentViewer[data-document-layout] { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .documentControls .toolbar { gap: var(--ui-space-1); }
+  .photoControls { grid-template-areas: 'frames' 'source' 'tools'; grid-template-columns: minmax(0, 1fr); }
+  .photoControls .toolbar { justify-self: center; justify-content: center; flex-wrap: wrap; gap: var(--ui-space-1); }
+  .photoControls .toolbar :is(:global(.ui-icon-button), button[aria-haspopup='menu']) { min-width: 44px; min-height: 44px; }
+  .photoRail:has(.photoCount) { position: relative; }
+  .photoRail .photoCount { position: absolute; bottom: calc(100% + 6px); right: 0; }
+}

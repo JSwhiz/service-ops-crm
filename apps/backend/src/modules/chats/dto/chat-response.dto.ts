@@ -1,9 +1,14 @@
 import { FileResponseDto } from '../../files/dto/file-response.dto';
 
+export class ChatAttachmentResponseDto extends FileResponseDto {
+  imageDimensions?: { width: number; height: number };
+}
+
 export class ChatUserSummaryDto {
   id!: string;
   login!: string;
   fullName!: string;
+  avatarUpdatedAt?: string | null;
 }
 
 export class ChatRoomResponseDto {
@@ -18,10 +23,15 @@ export class ChatRoomResponseDto {
   lastReadAt!: string | null;
   unreadCount!: number;
   participantCount!: number;
+  pinnedAt?: string | null;
+  muted?: boolean;
+  historyClearedAt?: string | null;
+  avatarUpdatedAt?: string | null;
   capabilities!: {
     canWrite: boolean;
     canSearch: boolean;
     canReadReceipts: boolean;
+    canClearHistory?: boolean;
     canForwardToRoom: boolean;
     canManage: boolean;
     canManageMembers: boolean;
@@ -73,7 +83,7 @@ export class ChatMessageResponseDto {
   reactionUsers!: Record<string, Array<{ id: string; fullName: string }>>;
   myReactions!: string[];
   author!: ChatUserSummaryDto | null;
-  attachments!: FileResponseDto[];
+  attachments!: ChatAttachmentResponseDto[];
   capabilities!: {
     canEdit: boolean;
     canDelete: boolean;

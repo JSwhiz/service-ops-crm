@@ -293,7 +293,8 @@ EntitySummary, QueueRow, ApprovalDetail, Ledger, MatrixInspector и ChatMessage 
 
 ### Common media interaction — 2026-10-31
 
-- Thumbnail click opens shared `FileViewer`; modifier/new-tab semantics retain the canonical file URL. Context menu, Shift+F10 and visible overflow button expose the same permitted actions. Menu items never infer ACL from a file extension or current role.
+- Clicking an attachment in `AttachmentPreviewList` opens the shared `FileViewer` over the originating workspace. Modifier/new-tab semantics retain the canonical file URL and use the same presentation. Context menu, Shift+F10 and visible overflow button expose the same permitted actions. Menu items never infer ACL from a file extension or current role.
 - `FileViewer` is shared by the gallery and canonical file route. It preserves authenticated preview/original/download URLs and image/PDF/text/unsupported states. Original 1:1 and pointer magnifier are distinct from fitting the derivative preview; keyboard arrows belong to native scrolling at 1:1, otherwise to gallery navigation only while focused inside the viewer.
+- Photos use the gallery layout. PDF and converted Office files use the document reader with a page or slide rail. Attribution and message actions come from the chat consumer. The viewer can render attachments without message context.
 - Native dialog close/cancel handlers ignore events originating in nested dialogs. Cancelling a reason, confirmation or gallery must not close the containing Drawer.
 - Report attachment edits stay staged until the existing reason/audit/publication flow succeeds. The common thumbnail may show `pending-removal`, but does not execute detach or binary deletion.

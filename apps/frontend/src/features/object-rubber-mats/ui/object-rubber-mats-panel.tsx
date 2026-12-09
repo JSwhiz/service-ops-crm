@@ -93,21 +93,23 @@ function RubberMatWorkspace({ objectId }: { objectId: string }): React.JSX.Eleme
   };
 
   return <div className={styles.panel} ref={panelRef}>
-    <p>Количество ковров по размеру. <Link href="/rubber-mats">Каталог размеров и стоимости замены</Link></p>
+    <p><Link href="/rubber-mats">Каталог размеров и стоимости замены</Link></p>
     {loadError || error ? <Alert tone="danger" role="alert">{loadError ?? error} <Button disabled={busy} onClick={() => { setError(null); setLoadError(null); setRevision((v) => v + 1); }}>Обновить данные</Button></Alert> : null}
     {!accessCurrent && !loadError ? <p role="status">Проверяем доступ к учёту ковров…</p> : null}
     <AccessSnapshotBoundary blocked={!accessCurrent}>
     {data ? <>
+      <p><strong>Ковров на объекте: {data.items.reduce((total, item) => total + item.quantity, 0)}</strong></p>
+      {!data.canManage ? <p className="ui-text-muted">Количество доступно для просмотра.</p> : null}
       <p>Стоимость замены: {data.totalReplacementCost === null ? 'Не определена — у части ковров не указана цена.' : matMoney(data.totalReplacementCost)}{data.totalReplacementCost === null ? ' Известная часть: ' + matMoney(data.knownReplacementCost) + '.' : ''}</p>
       <DataTable label="Количество ковров по размерам">
-        <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Количество</th><th>Изменить</th></tr></thead>
-        <tbody>{data.items.length === 0 ? <tr><td colSpan={4}>В каталоге пока нет размеров. Добавьте согласованные размеры в каталоге.</td></tr> : data.items.map((item) => <tr key={item.id}>
+        <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Количество</th>{data.canManage ? <th>Изменить</th> : null}</tr></thead>
+        <tbody>{data.items.length === 0 ? <tr><td colSpan={data.canManage ? 4 : 3}>В каталоге пока нет размеров. Добавьте согласованные размеры в каталоге.</td></tr> : data.items.map((item) => <tr key={item.id}>
           <td>{matSizeLabel(item)}</td><td>{matMoney(item.replacementCost)}</td><td>{item.quantity}</td>
-          <td>{data.canManage ? <form className={styles.serviceForm} onSubmit={(event) => { event.preventDefault(); void save(item.id); }}>
+          {data.canManage ? <td><form className={styles.serviceForm} onSubmit={(event) => { event.preventDefault(); void save(item.id); }}>
             <Field label={'Количество ' + matSizeLabel(item)} description={drafts[item.id]?.version !== undefined && drafts[item.id]?.version !== item.quantityVersion ? 'Количество изменилось. Сравните с текущим значением и введите новое количество.' : undefined}><input type="number" min="0" max="2147483647" step="1" value={drafts[item.id]?.value ?? String(item.quantity)} disabled={busy} onChange={(event) => setDrafts((previous) => ({ ...previous, [item.id]: { value: event.target.value, version: item.quantityVersion } }))} /></Field>
             <Button type="submit" disabled={busy || drafts[item.id] === undefined || drafts[item.id]?.value === String(item.quantity) || drafts[item.id]?.version !== item.quantityVersion}>Сохранить</Button>
             {drafts[item.id] ? <Button variant="ghost" disabled={busy} onClick={() => setDrafts((previous) => { const next = { ...previous }; delete next[item.id]; return next; })}>Отменить ввод</Button> : null}
-          </form> : 'Только просмотр'}</td>
+          </form></td> : null}
         </tr>)}</tbody>
       </DataTable>
       {data.canReadHistory ? <Button disabled={busy} onClick={() => { void loadHistory(); }}>История количества</Button> : null}

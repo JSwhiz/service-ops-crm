@@ -1,3 +1,4 @@
+import { chatHistoryStart } from './utils/chat-history-start';
 import {isChatMessageSourceAllowed} from '../../common/access/chat-message-source-access';
 import {
   Injectable,
@@ -275,13 +276,13 @@ export class ChatRealtimeService implements OnModuleInit, OnModuleDestroy {
     }
     const room = await this.prisma.chatRoom.findUnique({ where: { id: event.roomId }, select: {
       id: true, deletedAt: true, createdByUserId: true, visibilityType: true,
-      participants: { where: { leftAt: null }, select: { userId: true, joinedAt: true } },
+      participants: { where: { leftAt: null }, select: { userId: true, joinedAt: true, historyClearedAt: true } },
     } });
     if (!room) return false;
     const participant = room.participants.find((entry) => entry.userId === userId);
     // A current membership must not reveal an old queued message excluded by
     // the same joinedAt boundary used by direct/history/file reads.
-    if (messageCreatedAt && participant && messageCreatedAt < participant.joinedAt) return false;
+    if (messageCreatedAt && participant && messageCreatedAt < chatHistoryStart(participant)) return false;
     const assignedUserIds = room.participants.map(participant => participant.userId);
     const eligible = (await resolveRoomMembership(this.prisma, subject, room)).allowed;
     // A grant does not fabricate explicit membership or reopen a closed room.

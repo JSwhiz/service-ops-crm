@@ -259,39 +259,6 @@
   font-size: 12px;
   font-weight: 500;
 }
-.roomSummary {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0 20px;
-}
-.roomSummary > strong {
-  font-size: 18px;
-  font-weight: 600;
-}
-.roomSummary > span:last-child {
-  color: var(--ui-text-tertiary);
-  font-size: 13px;
-}
-.infoActions {
-  display: flex;
-  gap: 8px;
-}
-.infoActions button {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  min-height: 64px;
-  padding: 10px;
-  border: 0;
-  border-radius: 10px;
-  color: var(--ui-accent);
-  background: var(--ui-surface-muted);
-  font-size: 12px;
-}
 .explorerBody {
   display: flex;
   flex-direction: column;
@@ -366,73 +333,24 @@
 .workspace .chatMain {
   position: relative;
 }
-.explorerPanel {
+.composerSkipLink {
   position: absolute;
-  z-index: 6;
-  top: 68px;
-  bottom: 65px;
-  right: 0;
-  width: min(460px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  padding: 12px 16px;
-  border-left: 1px solid var(--ui-border);
+  inset: var(--ui-space-2) auto auto var(--ui-space-3);
+  z-index: 5;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
   background: var(--ui-surface);
-  color: var(--ui-text);
-  box-shadow: -8px 0 20px rgb(40 49 71 / 5%);
+  color: var(--ui-accent);
 }
-.explorerHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
-}
-.explorerHeader strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
-}
-.explorerHeader button {
-  display: grid;
-  place-items: center;
-  flex: 0 0 36px;
-  width: 36px;
-  min-height: 36px;
+.composerSkipLink:not(:focus) {
+  width: 1px;
+  height: 1px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  box-shadow: none;
-}
-.explorerPanel .tabs {
-  margin: 0;
-  flex: 0 0 auto;
-}
-.explorerPanel .explorerBody {
-  flex: 1;
   overflow: hidden;
-}
-.explorerPanel .resultList {
-  flex: 1;
-  max-height: none;
-}
-.explorerPanel .attachmentEntry :global(.attachment-file-card__open) {
-  flex-basis: auto;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .explorerPanel {
-    inset: 0;
-    width: 100%;
-    padding: 12px;
-    border: 0;
-    box-shadow: none;
-  }
 }
 .dropZone {
   position: absolute;
@@ -495,13 +413,6 @@
   flex-wrap: nowrap;
   min-height: 68px;
   margin: 0;
-}
-
-.workspace .roomListHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-3);
 }
 
 .workspace .chatMain > .chatEmpty {
@@ -638,16 +549,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace .chatArchiveToggle {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  background: transparent;
-}
-.workspace .chatArchiveToggle > span:last-child {
-  margin-left: auto;
-}
 .workspace .chatHeader {
   flex-direction: row;
   align-items: center;
@@ -718,10 +619,6 @@
   position: relative;
   min-width: 100px;
   padding: 10px 12px;
-}
-.workspace .chatMessageMeta {
-  padding-right: 30px;
-  min-height: 20px;
 }
 .workspace :global(.chat-message__more) {
   position: absolute;
@@ -850,6 +747,10 @@
   align-items: center;
   gap: 10px;
 }
+.workspace .chatHeader:has(:global(.chat-room-menu)) {
+  position: relative;
+  z-index: 4;
+}
 .messageMenu {
   position: fixed;
   z-index: 120;
@@ -899,9 +800,6 @@
     opacity: 1;
     width: 40px;
     height: 40px;
-  }
-  .workspace .chatMessageMeta {
-    padding-right: 38px;
   }
 }
 @media (max-width: 640px) {
@@ -1076,7 +974,6 @@
   white-space: pre-wrap;
 }
 
-.chatReplyPreview,
 .chatComposerReply {
   display: flex;
   gap: 8px;
@@ -1087,12 +984,6 @@
   font-size: 12px;
 }
 
-.chatReplyPreview {
-  margin-top: 8px;
-  flex-direction: column;
-}
-
-.chatReplyPreview span,
 .chatComposerReply span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1282,10 +1173,6 @@
   box-shadow: none;
 }
 
-.chatMessageOwn .chatMessageMeta strong {
-  color: var(--ui-info);
-}
-
 .chatMessageText {
   margin-top: 3px;
   color: inherit;
@@ -1462,11 +1349,6 @@
   white-space: nowrap;
 }
 
-.chatArchiveToggle {
-  width: 100%;
-  justify-content: space-between;
-}
-
 .chatRoomListArchive {
   flex: 0 0 auto;
   max-height: 260px;
@@ -1506,12 +1388,6 @@
   display: none;
   padding: 7px 10px;
   box-shadow: none;
-}
-
-.chatMessageMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
 }
 
 .chatMessageFooter {
@@ -1742,12 +1618,6 @@
   color: var(--ui-text);
 }
 
-.chatArchiveToggle {
-  min-height: 42px;
-  border-radius: 10px;
-  box-shadow: none;
-}
-
 .chatHeader {
   min-height: 68px;
   align-items: center;
@@ -1801,19 +1671,6 @@
   border-radius: 999px;
   background: var(--ui-surface-pressed);
   background-clip: padding-box;
-}
-
-.chatMessageMeta {
-  min-height: 22px;
-  gap: 7px;
-  color: var(--ui-text-tertiary);
-  font-size: 11px;
-}
-
-.chatMessageMeta strong {
-  color: var(--ui-info);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .chatMessageFooter {
@@ -1884,12 +1741,6 @@
 
 .chatSearchGroup button:hover {
   background: var(--ui-surface-hover);
-}
-
-.chatArchiveToggle {
-  border-color: var(--ui-border);
-  background: var(--ui-surface);
-  color: var(--ui-text);
 }
 
 @media (max-width: 640px) {

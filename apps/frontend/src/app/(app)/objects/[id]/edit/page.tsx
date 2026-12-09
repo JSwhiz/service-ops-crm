@@ -43,6 +43,7 @@ export default function EditObjectPage({
   const [item, setItem] = useState<ServiceObject | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [writeAcknowledged, setWriteAcknowledged] = useState<{ actorId: string | undefined; objectId: string } | null>(null);
   const [checkingReceipt, setCheckingReceipt] = useState(false);
   const currentObjectId = useRef(objectId);
@@ -78,7 +79,7 @@ export default function EditObjectPage({
 
     void load();
     return () => { cancelled = true; };
-  }, [params, accessRevision, capabilitiesRefreshError, user?.id]);
+  }, [params, accessRevision, capabilitiesRefreshError, user?.id, loadAttempt]);
 
   const goBack = (): void => {
     router.push(objectId ? `/objects/${objectId}` : '/objects');
@@ -98,8 +99,9 @@ export default function EditObjectPage({
       <div className={`ui-page ${styles.page}`}>
         <PageTitle title="Редактирование объекта" />
         <div className={styles.surfaceCompact}>
-          <div className={styles.error}>{loadError}</div>
+          <div className={styles.error} role="alert">{loadError}</div>
           <div className={styles.actions}>
+            <Button variant="primary" onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку</Button>
             <Button onClick={goBack}>Вернуться назад</Button>
           </div>
         </div>
@@ -129,7 +131,7 @@ export default function EditObjectPage({
 
       {accessBlocked ? <div className={styles.notice}>Проверяем доступ к объекту. Черновик сохранён.</div> : null}
       {!accessBlocked && !allowEditObject && !canManageCompensationRates ? <div className={styles.error}>Право редактирования отозвано. Черновик сохранён; сохранение недоступно.</div> : null}
-      {loadError ? <div className={styles.error}>Доступ к объекту не подтверждён. Черновик сохранён.</div> : null}
+      {loadError ? <div className={styles.error} role="alert">Доступ к объекту не подтверждён. Черновик сохранён. <Button onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку</Button></div> : null}
       {currentAcknowledgement ? <div className={styles.notice} role="status">Сохранение подтверждено, но подробности недоступны. Черновик сохранён; повторная запись не отправлялась.
         <Button pending={checkingReceipt} disabled={checkingReceipt} onClick={async () => {
           const targetId = item.id;
@@ -147,7 +149,16 @@ export default function EditObjectPage({
         }}>Проверить сохранённый объект</Button>
       </div> : null}
       <AccessSnapshotBoundary blocked={accessBlocked}>
+      {allowEditObject ? <nav className={styles.editNavigation} aria-label="Разделы редактирования">
+        <a href="#edit-main">Основные данные</a>
+        <a href="#edit-season">Сезонные работы</a>
+        <a href="#edit-rates">Условия оплаты</a>
+        <a href="#edit-instructions">Инструкции</a>
+        <a href="#edit-setup">Договор и плановые статьи</a>
+        <a href="#edit-status">Статус</a>
+      </nav> : null}
       <ObjectEditForm
+        mode={allowEditObject ? 'full' : 'compensation'}
         key={`${user?.id}:${item.id}`}
         preserveDraftOnRefresh
         item={item}
@@ -188,9 +199,11 @@ export default function EditObjectPage({
         }}
       />
 
-      <ObjectSetupPanel key={objectId} objectId={objectId} />
+      <section id="edit-setup" className={styles.editSection} aria-label="Договор и плановые статьи">
+        <ObjectSetupPanel key={objectId} objectId={objectId} />
+      </section>
 
-      {allowEditObject ? <ObjectStatusPanel
+      {allowEditObject ? <section id="edit-status" className={styles.editSection} aria-label="Статус объекта"><ObjectStatusPanel
         objectId={item.id}
         currentStatus={item.status}
         canChangeStatus={allowChangeStatus}
@@ -205,7 +218,7 @@ export default function EditObjectPage({
             return objectSavedWithoutAccess;
           }
         }}
-      /> : null}
+      /></section> : null}
 
       </AccessSnapshotBoundary>
 

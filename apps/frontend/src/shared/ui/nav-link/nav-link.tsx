@@ -13,6 +13,8 @@ interface NavLinkProps {
   label: string;
   icon?: React.ReactNode;
   className?: string;
+  onNavigate?: () => void;
+  showTooltip?: boolean;
 }
 
 interface TooltipPosition {
@@ -27,6 +29,8 @@ export function NavLink({
   label,
   icon,
   className,
+  onNavigate,
+  showTooltip = true,
 }: NavLinkProps): React.JSX.Element {
   const pathname = usePathname();
   const blocked = useContext(AccessSnapshotBlockedContext);
@@ -46,7 +50,7 @@ export function NavLink({
   };
 
   const showCollapsedTooltip = (): void => {
-    if (blockedRef.current) return;
+    if (!showTooltip || blockedRef.current) return;
     const link = linkRef.current;
     if (!link) return;
 
@@ -86,6 +90,7 @@ export function NavLink({
       <Link
         ref={linkRef}
         href={href}
+        onNavigate={onNavigate}
         aria-label={label}
         aria-current={isActive ? 'page' : undefined}
         aria-describedby={tooltipPosition && !blocked ? tooltipId : undefined}

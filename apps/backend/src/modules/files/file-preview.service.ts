@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { IMAGE_PREVIEW_INPUT_OPTIONS, readImagePreviewDimensions } from './utils/image-preview-dimensions';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -26,6 +27,10 @@ import {
   type FileDerivativeType,
   getDerivativeType,
 } from './constants/file-preview.constants';
+
+const CHAT_IMAGE_PLACEHOLDER_TTL_SECONDS = 7 * 24 * 60 * 60;
+const CHAT_IMAGE_PLACEHOLDER_EDGE = 24;
+const CHAT_IMAGE_PLACEHOLDER_MAX_BYTES = 1024;
 
 type PreviewFile = {
   id: string;
@@ -43,6 +48,7 @@ type PreviewJob = {
 export class FilePreviewService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FilePreviewService.name);
   private readonly queueName: string;
+  private readonly chatImagePlaceholders = new Map<string, Promise<string | null>>();
   private readonly officeExecutable: string;
   private readonly tempDirectory: string;
   private readonly conversionTimeoutMs: number;
@@ -121,6 +127,37 @@ export class FilePreviewService implements OnModuleInit, OnModuleDestroy {
     }
 
     return derivative;
+  }
+
+  async storeChatImagePlaceholder(fileId: string, image: Buffer): Promise<string | null> {
+    const preview = await sharp(image, IMAGE_PREVIEW_INPUT_OPTIONS)
+      .rotate()
+      .resize(CHAT_IMAGE_PLACEHOLDER_EDGE, CHAT_IMAGE_PLACEHOLDER_EDGE, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 40 })
+      .toBuffer();
+    if (preview.length > CHAT_IMAGE_PLACEHOLDER_MAX_BYTES) return null;
+    const data = preview.toString('base64');
+    await this.redisService.getClient().set(this.chatImagePlaceholderKey(fileId), data, {
+      expiration: { type: 'EX', value: CHAT_IMAGE_PLACEHOLDER_TTL_SECONDS },
+    });
+    return data;
+  }
+
+  async getChatImagePlaceholder(fileId: string, thumbnailKey: string | null): Promise<string | null> {
+    const cached = await this.redisService.getClient().get(this.chatImagePlaceholderKey(fileId));
+    if (cached || !thumbnailKey) return cached;
+    let pending = this.chatImagePlaceholders.get(fileId);
+    if (!pending) {
+      pending = this.storageService.downloadObject(thumbnailKey, { signal: AbortSignal.timeout(1500) })
+        .then(({ body }) => this.storeChatImagePlaceholder(fileId, body))
+        .finally(() => this.chatImagePlaceholders.delete(fileId));
+      this.chatImagePlaceholders.set(fileId, pending);
+    }
+    return pending;
+  }
+
+  private chatImagePlaceholderKey(fileId: string): string {
+    return `service-ops:file-preview:chat-placeholder:${fileId}`;
   }
 
   async retryPreview(
@@ -388,10 +425,9 @@ export class FilePreviewService implements OnModuleInit, OnModuleDestroy {
 
   private async createImageThumbnail(file: PreviewFile, processingStartedAt: Date): Promise<void> {
     const source = await this.storageService.downloadObject(file.objectKey);
-    const thumbnailPromise = sharp(source.body, {
-      failOn: 'error',
-      limitInputPixels: 40_000_000,
-    })
+    const image = sharp(source.body, IMAGE_PREVIEW_INPUT_OPTIONS);
+    const dimensions = await readImagePreviewDimensions(image);
+    const thumbnailPromise = image
       .rotate()
       .resize({
         width: 800,
@@ -413,8 +449,8 @@ export class FilePreviewService implements OnModuleInit, OnModuleDestroy {
         objectKey,
         mimeType: 'image/webp',
         sizeBytes: result.data.length,
-        width: result.info.width,
-        height: result.info.height,
+        width: dimensions?.width ?? result.info.width,
+        height: dimensions?.height ?? result.info.height,
         errorMessage: null,
     }, result.data);
   }

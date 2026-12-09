@@ -3,11 +3,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Button, IconButton } from '@/shared/ui/foundation';
-import { ChevronLeftIcon, ChevronRightIcon } from '@/shared/ui/icons/icons';
+import { ChevronLeftIcon, ChevronRightIcon, PhotoZoomIcon } from '@/shared/ui/icons/icons';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
+import { PdfReadingPane } from './pdf-reading-pane';
+import { getPdfCanvasScale, type PdfReadingLayout } from './pdf-reading-layout';
 import styles from './file-viewer.module.css';
 
-export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; title: string; downloadUrl: string }): React.JSX.Element {
+export function PdfDocumentPreview({ url, title, downloadUrl, compact = false, layout = 'pdf' }: {
+  url: string; title: string; downloadUrl: string; compact?: boolean; layout?: PdfReadingLayout;
+}): React.JSX.Element {
   const [documentProxy, setDocumentProxy] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [pageCount, setPageCount] = useState(0);
@@ -19,6 +23,7 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
   const [renderFailed, setRenderFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [accessibleText, setAccessibleText] = useState('');
+  const [navigation, setNavigation] = useState<{ page: number; key: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
@@ -50,6 +55,8 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
       setRenderFailed(false);
       setDocumentProxy(null);
       setPageNumber(1);
+      setPageCount(0);
+      setNavigation(null);
       try {
         if (typeof OffscreenCanvas === 'undefined') {
           setError('Предпросмотр PDF недоступен в этом браузере. Скачайте оригинал.');
@@ -88,9 +95,9 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
         }
         if (cancelled) return;
 
-        const pdfjs = await import('pdfjs-dist');
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
         if (cancelled) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).toString();
         loadingTask = pdfjs.getDocument({
           data,
           maxImageSize: -1,
@@ -125,7 +132,7 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
   }, [retryKey, url]);
 
   useEffect(() => {
-    if (!documentProxy) return;
+    if (!documentProxy || compact) return;
     let cancelled = false;
     let renderTask: RenderTask | null = null;
     let pageProxy: PDFPageProxy | null = null;
@@ -150,14 +157,7 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
         const baseViewport = pageProxy.getViewport({ scale: 1 });
         const fitScale = Math.min((containerWidth - 32) / baseViewport.width, 2);
         const viewport = pageProxy.getViewport({ scale: Math.max(fitScale * zoomPercent / 100, 0.1) });
-        const maxCanvasPixels = 16_000_000;
-        const outputScale = Math.min(
-          window.devicePixelRatio || 1,
-          2,
-          Math.sqrt(maxCanvasPixels / (viewport.width * viewport.height)),
-          8192 / viewport.width,
-          8192 / viewport.height,
-        );
+        const outputScale = getPdfCanvasScale(viewport.width, viewport.height, window.devicePixelRatio || 1);
         canvas.width = Math.floor(viewport.width * outputScale);
         canvas.height = Math.floor(viewport.height * outputScale);
         canvas.style.width = `${Math.floor(viewport.width)}px`;
@@ -198,21 +198,50 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
       clearTimeout(timeout);
       renderTask?.cancel();
     };
-  }, [containerWidth, documentProxy, pageNumber, zoomPercent]);
+  }, [compact, containerWidth, documentProxy, pageNumber, zoomPercent]);
+
+  const navigate = (page: number): void => {
+    const next = Math.max(1, Math.min(pageCount, page));
+    setPageNumber(next);
+    if (compact) setNavigation(previous => ({ page: next, key: (previous?.key ?? 0) + 1 }));
+  };
 
   const changeZoom = (delta: number): void => {
     setZoomPercent((current) => Math.max(25, Math.min(300, current + delta)));
+    if (compact && layout !== 'slides') navigate(pageNumber);
   };
 
-  return (
-    <div className={styles.pdfDocument}>
-      <div className={styles.pdfToolbar} role="group" aria-label="Масштаб PDF">
+  const scaleControls = <div className={styles.pdfToolbar} role="group" aria-label="Масштаб PDF">
+    {compact ? <>
+      <IconButton aria-label="Уменьшить масштаб" disabled={!documentProxy || zoomPercent <= 25} onClick={() => changeZoom(-25)}><PhotoZoomIcon direction="out" size={18} /></IconButton>
+      <IconButton aria-label="Увеличить масштаб" disabled={!documentProxy || zoomPercent >= 300} onClick={() => changeZoom(25)}><PhotoZoomIcon direction="in" size={18} /></IconButton>
+      <Button size="sm" variant="ghost" title="Вернуть исходный масштаб" aria-label={`Масштаб ${zoomPercent} процентов. Вернуть исходный масштаб`} disabled={!documentProxy || zoomPercent === 100}
+        onClick={() => { setZoomPercent(100); if (layout !== 'slides') navigate(pageNumber); }}>{zoomPercent}%</Button>
+    </> : <>
         <IconButton aria-label="Уменьшить масштаб" disabled={zoomPercent <= 25} onClick={() => changeZoom(-25)}>−</IconButton>
         <output className={styles.pdfZoomValue} aria-live="polite">{zoomPercent}%</output>
         <IconButton aria-label="Увеличить масштаб" disabled={zoomPercent >= 300} onClick={() => changeZoom(25)}>+</IconButton>
         <Button size="sm" variant="ghost" disabled={zoomPercent === 100} onClick={() => setZoomPercent(100)}>По ширине</Button>
-      </div>
-      <div className={styles.pdfPage} ref={containerRef} aria-busy={loading || pageRendering}>
+    </>}
+  </div>;
+  const pagination = pageCount > 1 ? <nav className={styles.pdfPagination} aria-label={layout === 'slides' ? 'Навигация по слайдам' : 'Страницы документа'}>
+    <IconButton aria-label={layout === 'slides' ? 'Предыдущий слайд' : 'Предыдущая страница'} disabled={pageNumber <= 1} onClick={() => navigate(pageNumber - 1)}><ChevronLeftIcon /></IconButton>
+    {compact ? null : <span>Страница {pageNumber} из {pageCount}</span>}
+    <IconButton aria-label={layout === 'slides' ? 'Следующий слайд' : 'Следующая страница'} disabled={pageNumber >= pageCount} onClick={() => navigate(pageNumber + 1)}><ChevronRightIcon /></IconButton>
+  </nav> : null;
+
+  return (
+    <div className={styles.pdfDocument} data-compact-reader={compact || undefined} onKeyDown={compact ? (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.stopPropagation();
+      if (!documentProxy || pageCount < 2 || zoomPercent > 100 && (event.target as HTMLElement | null)?.hasAttribute('data-pdf-reading-scroll')) return;
+      event.preventDefault();
+      const direction = event.key === 'ArrowLeft' ? -1 : 1;
+      navigate(pageNumber + direction);
+    } : undefined}>
+      {compact ? null : scaleControls}
+      {compact && documentProxy && !error ? <PdfReadingPane pdf={documentProxy} layout={layout} page={pageNumber} zoom={zoomPercent}
+        onPageChange={setPageNumber} navigation={navigation} onNavigate={navigate} /> : <div className={styles.pdfPage} ref={containerRef} aria-busy={loading || pageRendering}>
         {loading ? <div className={styles.viewerState} role="status">Загружаем PDF…</div> : null}
         {error ? <div className={styles.viewerState} role="alert">
           <strong>{error}</strong>
@@ -226,12 +255,8 @@ export function PdfDocumentPreview({ url, title, downloadUrl }: { url: string; t
           <canvas ref={canvasRef} hidden={renderFailed} role="img" aria-label={`${title}, страница ${pageNumber} из ${pageCount}`} />
           <span className={styles.pdfAccessibleText}>{accessibleText || `Страница ${pageNumber} из ${pageCount}.`}</span>
         </> : null}
-      </div>
-      {pageCount > 1 ? <nav className={styles.pdfPagination} aria-label="Страницы PDF">
-        <IconButton aria-label="Предыдущая страница" disabled={pageNumber <= 1} onClick={() => setPageNumber((current) => Math.max(1, current - 1))}><ChevronLeftIcon /></IconButton>
-        <span>Страница {pageNumber} из {pageCount}</span>
-        <IconButton aria-label="Следующая страница" disabled={pageNumber >= pageCount} onClick={() => setPageNumber((current) => Math.min(pageCount, current + 1))}><ChevronRightIcon /></IconButton>
-      </nav> : null}
+      </div>}
+      {compact ? <div className={styles.pdfControls}>{pagination}{documentProxy ? scaleControls : null}</div> : pagination}
     </div>
   );
 }

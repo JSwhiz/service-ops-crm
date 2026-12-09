@@ -194,7 +194,7 @@ Error — Alert с человеческим текстом и retry только
 
 ## Responsive architecture
 
-Desktop >1100px, medium 761–1100px, mobile ≤760px — ориентиры существующего shell. Mobile rail 58px, desktop collapsed/expanded 68/236px, topbar 56px сохраняются. Module two-pane/form breakpoints зависят дополнительно от доступной ширины, указанной в Geometry.
+Desktop >1100px, medium 761–1100px, mobile ≤760px — ориентиры shell. Начиная с 761px rail раскрывается с 68 до 236px. До 760px содержимое занимает ширину viewport, навигация открывается из шапки в левом Drawer. AppSidebar и Drawer используют один список разрешённых разделов. Закрытие по Escape возвращает фокус к кнопке меню, обычный переход закрывает Drawer, прокрутка фона блокируется до закрытия. Module two-pane/form breakpoints зависят дополнительно от доступной ширины, указанной в Geometry.
 
 Medium: toolbar wrap, sidebar behavior существующий, detail inspector становится Drawer при нехватке места, таблица сохраняет scroll. Mobile: actions под title, primary заметна, вторичная может перенестись, overflow остаётся доступным; Tabs horizontal scroll без dropdown, активная вкладка видима. Modal Drawer занимает доступный viewport (`100dvh`), footer не перекрывает fields; учитывать экранную клавиатуру и safe-area. Touch rows не менее 44px, text zoom не обрезает названия. Horizontal overflow допускается внутри подписанной table/matrix region, не у документа.
 

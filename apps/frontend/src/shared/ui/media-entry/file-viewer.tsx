@@ -1,13 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 
-import {
-  getFileView,
-  resolveFileApiUrl,
-  retryFilePreview,
-} from '@/entities/file/api/file-client';
+import { resolveFileApiUrl, retryFilePreview } from '@/entities/file/api/file-client';
 import type { FilePreviewItem, FileView } from '@/entities/file/model/file.types';
 import { ApiError } from '@/shared/api/fetcher';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -15,10 +11,15 @@ import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
 import { MediaActionIcon } from '@/shared/ui/app-shell/media-action-icon';
 import { Button, IconButton } from '@/shared/ui/foundation';
 import { Dialog } from '@/shared/ui/overlays/overlays';
-import { ChevronLeftIcon, ChevronRightIcon, FitToScreenIcon, OneToOneIcon, SearchIcon } from '@/shared/ui/icons/icons';
-import { getLensGeometry, type LensGeometry } from './file-viewer-geometry';
+import { ChevronLeftIcon, ChevronRightIcon, FitToScreenIcon, OneToOneIcon, PhotoZoomIcon, RotatePhotoIcon, SearchIcon } from '@/shared/ui/icons/icons';
+import { OverflowMenu, type OverflowMenuItem } from '@/shared/ui/overflow-menu/overflow-menu';
+import { AttachmentThumbnail, getAttachmentFileView, isAttachmentImage } from './attachment-thumbnail';
+import { getLensGeometry, getPhotoZoomAnchor, type LensGeometry, type LensPoint } from './file-viewer-geometry';
+import { usePhotoViewerGestures } from './use-photo-viewer-gestures';
 import { formatFileTypeLabel } from './file-viewer-presentation';
+import { getPdfReadingLayout } from './pdf-reading-layout';
 import styles from './file-viewer.module.css';
+import mediaStyles from './media-entry.module.css';
 
 const PdfDocumentPreview = dynamic(
   () => import('./pdf-document-preview').then((module) => module.PdfDocumentPreview),
@@ -26,7 +27,17 @@ const PdfDocumentPreview = dynamic(
 );
 
 const VIEW_POLL_ATTEMPTS = 40;
+const VISIBLE_PHOTO_FRAMES = 5;
+const PHOTO_SCALES = [1, 1.5, 2, 3, 4];
 const ORIGINAL_CONTENT_PATH = (id: string): string => `/api/v1/files/${id}/content`;
+
+export interface AttachmentMessageContext {
+  attribution: React.ReactNode;
+  onForward?: () => void;
+  forwardIcon?: React.ReactNode;
+  reaction?: { active: boolean; onToggle: () => void; icon: React.ReactNode };
+  onSource?: () => void;
+}
 
 function formatFileSize(size: number): string {
   return size < 1024 * 1024
@@ -37,10 +48,14 @@ function formatFileSize(size: number): string {
 export function FileViewer({
   fileId,
   files,
+  chat = false,
+  getMessageContext,
   onClose,
 }: {
   fileId: string;
   files?: FilePreviewItem[];
+  chat?: boolean;
+  getMessageContext?: (file: FilePreviewItem) => AttachmentMessageContext | undefined;
   onClose?: () => void;
 }): React.JSX.Element {
   const [activeFileId, setActiveFileId] = useState(fileId);
@@ -55,19 +70,38 @@ export function FileViewer({
   const [textPreview, setTextPreview] = useState<string | null>(null);
   const [textTruncated, setTextTruncated] = useState(false);
   const [oneToOne, setOneToOne] = useState(false);
+  const [photoZoomStep, setPhotoZoomStep] = useState(0);
+  const [photoTurns, setPhotoTurns] = useState(0);
+  const [photoNaturalSize, setPhotoNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [photoChromeHidden, setPhotoChromeHidden] = useState(false);
   const [lensEnabled, setLensEnabled] = useState(false);
   const [lensGeometry, setLensGeometry] = useState<LensGeometry | null>(null);
   const [forceOriginal, setForceOriginal] = useState(false);
   const [lensNaturalSize, setLensNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [imageUnavailable, setImageUnavailable] = useState(false);
+  const [loadedImageSource, setLoadedImageSource] = useState<string | null>(null);
   const [pollTimedOut, setPollTimedOut] = useState(false);
   const [pollingRun, setPollingRun] = useState(0);
   const imageRef = useRef<HTMLImageElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const originalSizeScale = useRef(1);
+  const zoomAnchor = useRef<{ target: string; point: LensPoint; fraction: LensPoint } | null>(null);
   const lensImageRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => setActiveFileId(fileId), [fileId]);
 
   const activeIndex = files?.findIndex((file) => file.id === activeFileId) ?? -1;
+  const openingFile = files?.find(file => file.id === fileId);
+  const activeFile = files?.[activeIndex];
+  const photoViewer = view ? view.previewType === 'image' : isAttachmentImage(activeFile ?? openingFile);
+  const documentLayout = photoViewer ? undefined : getPdfReadingLayout(view?.mimeType ?? activeFile?.mimeType ?? '');
+  const photoZoomScale = PHOTO_SCALES[photoZoomStep] ?? 1;
+  const zoomed = oneToOne || photoZoomStep > 0;
+  const fileCount = files?.length ?? 0;
+  const showPhotoFrames = photoViewer && activeIndex >= 0 && fileCount > 1;
+  const frameStart = Math.max(0, Math.min(activeIndex - Math.floor(VISIBLE_PHOTO_FRAMES / 2), fileCount - VISIBLE_PHOTO_FRAMES));
+  const photoFrames = showPhotoFrames ? files?.slice(frameStart, frameStart + VISIBLE_PHOTO_FRAMES) : undefined;
+  const showPhotoSideArrows = showPhotoFrames && !zoomed;
   const navigate = useCallback((step: -1 | 1) => {
     if (!files || activeIndex < 0 || files.length < 2) return;
     const next = (activeIndex + step + files.length) % files.length;
@@ -85,15 +119,20 @@ export function FileViewer({
     setTextTruncated(false);
     setForceOriginal(false);
     setImageUnavailable(false);
+    setLoadedImageSource(null);
     setPollTimedOut(false);
     setLensGeometry(null);
     setLensNaturalSize(null);
     setLensEnabled(false);
+    zoomAnchor.current = null;
     setOneToOne(false);
+    setPhotoZoomStep(0);
+    setPhotoTurns(0);
+    setPhotoNaturalSize(null);
 
     const load = async (): Promise<void> => {
       try {
-        const nextView = await getFileView(activeFileId);
+        const nextView = await getAttachmentFileView(activeFileId);
         if (cancelled) return;
         setSnapshot({ revision: accessRevision, view: nextView });
         setError(null);
@@ -126,7 +165,7 @@ export function FileViewer({
   }, [accessRevision, activeFileId, pollingRun]);
 
   useEffect(() => {
-    if (!view?.inlineContentUrl || view.previewType !== 'text' || view.previewStatus !== 'ready') return;
+    if (!view?.capabilities?.canPreview || !view.inlineContentUrl || view.previewType !== 'text' || view.previewStatus !== 'ready') return;
     let cancelled = false;
     const loadText = async (): Promise<void> => {
       try {
@@ -139,8 +178,8 @@ export function FileViewer({
           setTextPreview(content);
           setTextTruncated(response.headers.get('X-Content-Truncated') === '1');
         }
-      } catch (previewError) {
-        if (!cancelled) setError(previewError instanceof Error ? previewError.message : 'Не удалось загрузить текстовый предпросмотр.');
+      } catch {
+        if (!cancelled) setError('Не удалось открыть текст файла.');
       }
     };
     void loadText();
@@ -162,14 +201,14 @@ export function FileViewer({
     }
   };
 
-  const inlineUrl = view?.inlineContentUrl ? resolveFileApiUrl(view.inlineContentUrl) : null;
-  const canPreview = view?.capabilities?.canPreview ?? true;
-  const canDownload = view?.capabilities?.canDownload ?? true;
-  const canRetryPreview = view?.capabilities?.canRetryPreview ?? true;
+  const canPreview = view?.capabilities?.canPreview === true;
+  const canDownload = view?.capabilities?.canDownload === true;
+  const canRetryPreview = view?.capabilities?.canRetryPreview === true;
+  const inlineUrl = canPreview && view?.inlineContentUrl ? resolveFileApiUrl(view.inlineContentUrl) : null;
   const originalUrl = view && canPreview ? canDownload ? resolveFileApiUrl(ORIGINAL_CONTENT_PATH(view.id)) : inlineUrl : null;
   const downloadUrl = view && canDownload ? resolveFileApiUrl(view.downloadUrl) : '';
   const isWaiting = view?.previewStatus === 'pending' || view?.previewStatus === 'processing';
-  const displayName = view?.originalName ?? (error ? 'Файл' : 'Загрузка файла…');
+  const displayName = view?.originalName ?? activeFile?.originalName ?? (error ? 'Файл' : 'Загрузка файла…');
 
   const updateLensPoint = (event: React.PointerEvent<HTMLDivElement>): void => {
     const image = imageRef.current;
@@ -188,29 +227,119 @@ export function FileViewer({
     ));
   };
 
-  const imageElement = view?.previewType === 'image' && originalUrl && !imageUnavailable ? (
+  const imageSource = zoomed || forceOriginal || !inlineUrl ? originalUrl : inlineUrl;
+  const setImageScale = (actualSize: boolean) => {
+    if (actualSize) {
+      const currentWidth = imageRef.current?.getBoundingClientRect().width;
+      originalSizeScale.current = photoWidth && currentWidth ? photoWidth * photoZoomScale / currentWidth : 1;
+    }
+    zoomAnchor.current = null;
+    setOneToOne(actualSize);
+    setPhotoZoomStep(0);
+    setImageUnavailable(false);
+    setLensGeometry(null);
+  };
+
+  const applyZoomAnchor = useCallback(() => {
+    const anchor = zoomAnchor.current;
+    const image = imageRef.current;
+    const stage = stageRef.current;
+    if (!zoomed || anchor?.target !== target || !image?.complete || !image.naturalWidth ||
+        !stage || image.currentSrc !== image.src) return;
+    const box = image.getBoundingClientRect();
+    stage.scrollLeft += box.left + box.width * anchor.fraction.x - anchor.point.x;
+    stage.scrollTop += box.top + box.height * anchor.fraction.y - anchor.point.y;
+    zoomAnchor.current = null;
+  }, [zoomed, target]);
+  useLayoutEffect(() => { applyZoomAnchor(); }, [applyZoomAnchor, photoZoomStep]);
+
+  const photoSize = activeFile?.imageDimensions ?? photoNaturalSize;
+  const photoTurned = photoTurns % 2 !== 0;
+  const photoWidth = photoTurned ? photoSize?.height : photoSize?.width;
+  const photoHeight = photoTurned ? photoSize?.width : photoSize?.height;
+  const photoLayout = photoViewer && photoWidth && photoHeight ? {
+    '--photo-ratio': photoWidth / photoHeight,
+    '--photo-native-width': `${photoWidth}px`,
+    '--photo-scale': photoZoomScale,
+    '--photo-rotation': `${photoTurns * -90}deg`,
+  } as React.CSSProperties : undefined;
+
+  const changePhotoZoom = (step: number, anchor?: LensPoint) => {
+    const image = imageRef.current;
+    const stage = stageRef.current;
+    if (!image || !stage || !photoWidth || !photoHeight) return;
+    const stageRect = stage.getBoundingClientRect();
+    const point = anchor ?? { x: stageRect.left + stageRect.width / 2, y: stageRect.top + stageRect.height / 2 };
+    const fraction = getPhotoZoomAnchor(point, image.getBoundingClientRect(), photoWidth, photoHeight);
+    if (anchor && !fraction) return;
+    zoomAnchor.current = step > 0 && fraction ? { target, point, fraction } : null;
+    setOneToOne(false);
+    setPhotoZoomStep(step);
+    setImageUnavailable(false);
+  };
+
+  const photoGestures = usePhotoViewerGestures({
+    scope: target,
+    enabled: photoViewer && canPreview && Boolean(imageSource) && !imageUnavailable,
+    allowSwipe: showPhotoFrames && !zoomed,
+    allowZoom: canDownload,
+    zoomScale: oneToOne ? originalSizeScale.current : photoZoomScale,
+    onSwipe: navigate,
+    onTap: () => setPhotoChromeHidden(value => !value),
+    onZoom: point => changePhotoZoom(zoomed ? 0 : 2, point),
+    onPinch: (scale, point) => {
+      if (oneToOne && Math.abs(scale / originalSizeScale.current - 1) < 0.1) return;
+      const next = PHOTO_SCALES.findIndex((value, index) => {
+        const upper = PHOTO_SCALES[index + 1] ?? Infinity;
+        return scale <= (value + upper) / 2;
+      });
+      if (next !== photoZoomStep || oneToOne) changePhotoZoom(next, point);
+    },
+  });
+
+  const imagePlaceholder = canPreview && !zoomed ? view?.imagePlaceholderWebp : undefined;
+  const imageElement = view?.previewType === 'image' && imageSource && !imageUnavailable ? (
     <div
-      className={`${styles.imageStage}${oneToOne ? ` ${styles.imageStageOneToOne}` : ''}`}
+      className={`${styles.imageStage}${zoomed ? ` ${styles.imageStageOneToOne}` : ''}${photoLayout ? ` ${styles.photoCanvas}` : ''}`}
+      data-native-scale={oneToOne || undefined}
+      data-photo-pinch={canDownload && photoLayout ? true : undefined}
+      style={photoLayout}
       role="region"
-      aria-label="Просмотр изображения. При масштабе 1:1 прокручивайте область клавиатурой или касанием."
-      tabIndex={oneToOne ? 0 : -1}
+      aria-label="Просмотр изображения"
+      tabIndex={zoomed ? 0 : -1}
+      {...photoGestures}
       onPointerMove={(event) => {
         if (lensEnabled && event.pointerType === 'mouse' && window.matchMedia('(pointer: fine)').matches) updateLensPoint(event);
       }}
       onPointerLeave={() => setLensGeometry(null)}
     >
-      <img
-        ref={imageRef}
-        className={styles.viewerImage}
-        src={oneToOne || forceOriginal || !inlineUrl ? originalUrl : inlineUrl}
-        alt={displayName}
-        onLoad={() => { setImageUnavailable(false); setLensGeometry(null); }}
-        onError={() => {
-          if (!oneToOne && !forceOriginal) setForceOriginal(true);
-          else setImageUnavailable(true);
-        }}
-      />
-      {lensEnabled ? <img
+      <div className={photoLayout ? styles.photoSurface : styles.imageContents} data-turned={photoTurned || undefined}>
+        {imagePlaceholder && loadedImageSource !== imageSource ? <img
+          className={styles.chatImagePlaceholder}
+          src={`data:image/webp;base64,${imagePlaceholder}`}
+          alt=""
+          aria-hidden="true"
+        /> : null}
+        <img
+          ref={imageRef}
+          className={styles.viewerImage}
+          src={imageSource}
+          alt={displayName}
+          draggable={false}
+          onLoad={(event) => {
+            if (!activeFile?.imageDimensions) setPhotoNaturalSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
+            setLoadedImageSource(imageSource);
+            setImageUnavailable(false);
+            setLensGeometry(null);
+            applyZoomAnchor();
+          }}
+          onError={() => {
+            if (!zoomed && !forceOriginal) setForceOriginal(true);
+            else setImageUnavailable(true);
+          }}
+        />
+      </div>
+      {lensEnabled && originalUrl ? <img
         ref={lensImageRef}
         className={styles.lensPreload}
         src={originalUrl}
@@ -234,89 +363,143 @@ export function FileViewer({
     </div>
   ) : null;
 
-  const toolbarActions = view ? <div className={styles.toolbar}>
-    {view.previewType === 'image' && canPreview ? <>
-      <IconButton aria-label="Вписать изображение" title="Вписать изображение" disabled={!oneToOne} onClick={() => { setOneToOne(false); setImageUnavailable(false); setLensGeometry(null); }}><FitToScreenIcon size={18} /></IconButton>
-      {canDownload ? <IconButton aria-label="Показать оригинал 1:1" title="Показать оригинал 1:1" disabled={oneToOne} onClick={() => { setOneToOne(true); setImageUnavailable(false); setLensGeometry(null); }}><OneToOneIcon size={18} /></IconButton> : null}
-      {canDownload ? <IconButton aria-label={lensEnabled ? 'Выключить лупу' : 'Включить лупу'} title={lensEnabled ? 'Выключить лупу' : 'Включить лупу'} aria-pressed={lensEnabled} className={styles.lensToggle} onClick={() => { setLensEnabled((value) => !value); setLensGeometry(null); }}><SearchIcon size={18} /></IconButton> : null}
+  const showFallback = view && !imageElement &&
+    (!canPreview || view.previewStatus === 'failed' || view.previewType === 'unsupported' || imageUnavailable);
+  const canRetry = canPreview && canRetryPreview && view?.previewStatus === 'failed' && view.previewType !== 'unsupported';
+  const messageContext = activeFile && view && !error ? getMessageContext?.(activeFile) : undefined;
+  const menuItems: OverflowMenuItem[] = [];
+  if (messageContext?.onSource) {
+    menuItems.push({ key: 'source', label: 'К сообщению', onSelect: () => { onClose?.(); messageContext.onSource?.(); } });
+  }
+  if (!photoViewer && fileCount > 1) {
+    menuItems.push(
+      { key: 'previous', label: 'Предыдущий файл', icon: <ChevronLeftIcon />, onSelect: () => navigate(-1) },
+      { key: 'next', label: 'Следующий файл', icon: <ChevronRightIcon />, onSelect: () => navigate(1) },
+    );
+  }
+  if (photoViewer && imageElement && canDownload && !chat) {
+    menuItems.push({ key: 'actual-size', label: oneToOne ? 'Вписать изображение' : 'Показать оригинал 1:1',
+      icon: oneToOne ? <FitToScreenIcon size={18} /> : <OneToOneIcon size={18} />, onSelect: () => setImageScale(!oneToOne) });
+    if (!photoTurns && window.matchMedia('(pointer: fine)').matches) menuItems.push({ key: 'lens',
+      label: lensEnabled ? 'Выключить лупу' : 'Включить лупу', icon: <SearchIcon size={18} />,
+      onSelect: () => { setLensEnabled(value => !value); setLensGeometry(null); } });
+  }
+
+  const toolbarActions = view && (imageElement || downloadUrl && !showFallback || messageContext?.reaction || messageContext?.onForward || menuItems.length) ? <div className={styles.toolbar}>
+    {imageElement ? <>
+      {canDownload ? <>
+        <IconButton aria-label="Уменьшить" title="Уменьшить" disabled={!photoLayout || !zoomed} onClick={() => changePhotoZoom(Math.max(0, photoZoomStep - 1))}><PhotoZoomIcon direction="out" size={18} /></IconButton>
+        <IconButton aria-label="Увеличить" title="Увеличить" disabled={!photoLayout || photoZoomStep === PHOTO_SCALES.length - 1} onClick={() => changePhotoZoom(photoZoomStep + 1)}><PhotoZoomIcon direction="in" size={18} /></IconButton>
+      </> : null}
+      <IconButton aria-label="Повернуть влево" title="Повернуть влево" disabled={!photoLayout} onClick={() => {
+        setImageScale(false);
+        setLensEnabled(false);
+        setPhotoTurns(turns => (turns + 1) % 4);
+      }}><RotatePhotoIcon size={18} /></IconButton>
     </> : null}
-    {downloadUrl ? <a className={`ui-icon-button ${styles.downloadAction}`} href={downloadUrl} aria-label="Скачать оригинал" title="Скачать оригинал"><MediaActionIcon name="download" /></a> : null}
+    {downloadUrl && !showFallback ? <a className={`ui-icon-button ${styles.downloadAction}`} href={downloadUrl} aria-label="Скачать оригинал" title="Скачать оригинал"><MediaActionIcon name="download" /></a> : null}
+    {messageContext?.reaction ? <IconButton
+      aria-label={messageContext.reaction.active ? 'Убрать реакцию' : 'Поставить реакцию'}
+      aria-pressed={messageContext.reaction.active}
+      className={styles.viewerReaction}
+      onClick={messageContext.reaction.onToggle}
+    >{messageContext.reaction.icon}</IconButton> : null}
+    {messageContext?.onForward ? <IconButton aria-label="Переслать сообщение" title="Переслать сообщение" onClick={() => { onClose?.(); messageContext.onForward?.(); }}>{messageContext.forwardIcon}</IconButton> : null}
+    {menuItems.length ? <OverflowMenu key={activeFileId} triggerLabel={photoViewer ? 'Действия с фото' : 'Действия с файлом'} items={menuItems} /> : null}
   </div> : null;
 
-  const viewer = <>
-    {!onClose ? <header className={styles.header}>
-      <div className={styles.metadata}>
-        <h1 title={displayName}>{displayName}</h1>
-        <p>{view ? `${formatFileTypeLabel(view)} · ${formatFileSize(view.sizeBytes)}` : error ?? 'Загрузка файла…'}</p>
-      </div>
-      {toolbarActions}
-    </header> : <div className={styles.galleryToolbar}>{toolbarActions}</div>}
+  const viewer = <div className={styles.gallery}>
     <section
+      ref={stageRef}
       className={styles.stage}
+      data-photo-fit={photoViewer && Boolean(imageElement) && !zoomed || undefined}
       aria-live="polite"
-      tabIndex={oneToOne ? 0 : undefined}
-      aria-label={oneToOne ? 'Прокручиваемая область изображения 1:1' : undefined}
+      tabIndex={zoomed ? 0 : undefined}
+      aria-label={zoomed ? 'Прокручиваемая область изображения' : undefined}
     >
-      {!view && error ? <div className={styles.viewerState} role="alert">
-        <strong>Не удалось загрузить сведения о файле</strong>
-        <span>{error}</span>
-        <Button onClick={() => void handleRetry()}>Повторить</Button>
+      {error ? <div className={styles.viewerState} role="alert">
+        <strong>{error}</strong>
+        {error !== 'Файл не найден или недоступен.' ? <Button onClick={() => setPollingRun(value => value + 1)}>Открыть снова</Button> : null}
       </div> : null}
-      {!view && !error ? <div className={styles.viewerState} role="status" aria-busy="true">Загрузка файла…</div> : null}
-      {view && error ? <div className={styles.viewerState} role="alert">{error}<Button onClick={() => setPollingRun((value) => value + 1)}>Повторить загрузку</Button></div> : null}
-      {view && isWaiting ? <div className={styles.viewerState}>
-        <strong>Предпросмотр документа формируется…</strong>
-        {pollTimedOut ? error ? <span>Автообновление остановлено из-за ошибки.</span> : <Button onClick={() => { setPollTimedOut(false); setPollingRun((value) => value + 1); }}>Обновить статус</Button> : <span>Статус обновится автоматически.</span>}
+      {!error && !imageElement && (!view || isWaiting && !pollTimedOut) ? (
+        <div className={styles.viewerState} role="status" aria-label="Открываем файл">
+          <i className={mediaStyles.chatPreviewSpinner} />
+        </div>
+      ) : null}
+      {!error && !imageElement && isWaiting && pollTimedOut ? <div className={styles.viewerState}>
+        <Button onClick={() => setPollingRun(value => value + 1)}>Проверить готовность</Button>
+        {downloadUrl ? <a href={downloadUrl}>Скачать файл</a> : null}
       </div> : null}
-      {view?.previewStatus === 'failed' ? <div className={styles.viewerState}>
-        <strong>{!canPreview
-          ? 'Предпросмотр недоступен'
-          : view.previewType === 'unsupported'
-            ? 'Предпросмотр этого формата недоступен'
-            : 'Не удалось сформировать предпросмотр документа'}</strong>
-        <span>{view.errorMessage || 'Предпросмотр недоступен.'}</span>
-        {view.previewType !== 'unsupported' && canPreview && canRetryPreview ? <Button onClick={() => void handleRetry()}>Повторить</Button> : null}
-        {downloadUrl ? <a href={downloadUrl}>Скачать оригинал</a> : null}
-      </div> : null}
-      {view?.previewStatus === 'ready' && view.previewType === 'unsupported' ? <div className={styles.viewerState}>
-        <strong>Предпросмотр этого формата недоступен</strong>
-        <span>Скачайте оригинал, чтобы открыть его в подходящей программе.</span>
-        {downloadUrl ? <a href={downloadUrl}>Скачать оригинал</a> : null}
+      {!error && showFallback ? <div className={styles.viewerState}>
+        <MediaActionIcon name="file" />
+        {downloadUrl ? <a className="ui-button ui-button--primary" href={downloadUrl}>Скачать файл</a>
+          : <strong>{canPreview ? 'Не удалось открыть файл' : 'Файл недоступен'}</strong>}
+        {canRetry ? <Button onClick={() => void handleRetry()}>Повторить открытие</Button> : null}
       </div> : null}
       {imageElement}
-      {imageUnavailable ? <div className={styles.viewerState}>
-        <strong>Не удалось открыть изображение</strong>
-        <span>Оригинал файла также недоступен для просмотра. Попробуйте скачать его.</span>
-      </div> : null}
-      {view?.previewStatus === 'ready' && view.previewType === 'pdf' && inlineUrl ? <PdfDocumentPreview url={inlineUrl} title={view.originalName} downloadUrl={downloadUrl} /> : null}
-      {view?.previewStatus === 'ready' && view.previewType === 'text' ? <div className={styles.text}>
+      {showPhotoSideArrows ? <>
+        <IconButton className={styles.photoPrevious} aria-label="Предыдущий файл" onClick={() => navigate(-1)}><ChevronLeftIcon /></IconButton>
+        <IconButton className={styles.photoNext} aria-label="Следующий файл" onClick={() => navigate(1)}><ChevronRightIcon /></IconButton>
+      </> : null}
+      {view?.previewStatus === 'ready' && view.previewType === 'pdf' && inlineUrl ? <PdfDocumentPreview key={activeFileId} url={inlineUrl} title={view.originalName}
+        downloadUrl={downloadUrl} compact layout={documentLayout} /> : null}
+      {!error && canPreview && view?.previewStatus === 'ready' && view.previewType === 'text' ? <div className={styles.text}>
         {textTruncated ? <p>Показаны первые 512 КБ файла.</p> : null}
         <pre>{textPreview ?? 'Загрузка текста…'}</pre>
       </div> : null}
     </section>
-    {onClose && files && files.length > 1 ? <nav className={styles.galleryNav} aria-label="Навигация по вложениям">
-      <IconButton aria-label="Предыдущий файл" onClick={() => navigate(-1)}><ChevronLeftIcon /></IconButton>
-      <span>{Math.max(activeIndex + 1, 1)} из {files.length}</span>
-      <IconButton aria-label="Следующий файл" onClick={() => navigate(1)}><ChevronRightIcon /></IconButton>
-    </nav> : null}
-  </>;
+    {photoViewer ? <div className={styles.photoControls} data-album={showPhotoFrames || undefined} data-author={Boolean(messageContext) || undefined}>
+      {messageContext ? <div className={styles.attachmentAttribution}>{messageContext.attribution}</div> : null}
+      {showPhotoFrames ? <nav className={styles.photoRail} aria-label="Навигация по вложениям"
+        data-edge-arrows={!showPhotoSideArrows || undefined}>
+        <IconButton className={styles.photoRailArrow} aria-label="Предыдущий файл" onClick={() => navigate(-1)}><ChevronLeftIcon /></IconButton>
+        <div className={styles.photoFrames}>
+          {photoFrames?.map((file, index) => <button
+            key={file.id}
+            type="button"
+            className={styles.photoFrame}
+            aria-current={file.id === activeFileId ? 'true' : undefined}
+            aria-label={`Вложение ${frameStart + index + 1}. ${file.originalName}`}
+            onClick={() => setActiveFileId(file.id)}
+          >
+            <MediaActionIcon name={isAttachmentImage(file) ? 'gallery' : 'file'} />
+            {isAttachmentImage(file) ? <AttachmentThumbnail fileId={file.id} /> : null}
+          </button>)}
+        </div>
+        <IconButton className={styles.photoRailArrow} aria-label="Следующий файл" onClick={() => navigate(1)}><ChevronRightIcon /></IconButton>
+        <span className={styles.photoCount} aria-live="polite">{activeIndex + 1} из {fileCount}</span>
+      </nav> : null}
+      {toolbarActions}
+    </div> : <div className={styles.documentControls}>
+      {messageContext ? <div className={styles.attachmentAttribution}>{messageContext.attribution}</div> : null}
+      {toolbarActions}
+    </div>}
+  </div>;
 
-  if (!onClose) return <div className={styles.page}>{viewer}</div>;
+  const viewerClass = `${styles.mediaViewer} ${photoViewer ? styles.photoViewer : styles.documentViewer}`;
+  const metadata = view && !photoViewer ? `${formatFileTypeLabel(view)} · ${formatFileSize(view.sizeBytes)}` : undefined;
+  const viewerAttributes = {
+    'data-photo-chrome-hidden': photoViewer && photoChromeHidden && Boolean(imageElement) && !error || undefined,
+    'data-document-layout': documentLayout,
+  };
+  if (!onClose) return <div className={`${styles.page} ${viewerClass}`} {...viewerAttributes}>
+    <header className={styles.pageHeader}>
+      <h1 className={styles.filename} title={displayName}>{displayName}</h1>
+      {metadata ? <p>{metadata}</p> : null}
+    </header>
+    {viewer}
+  </div>;
   return <Dialog
     open
     onKeyDown={(event) => {
-      // Handle gallery shortcuts only within this viewer, never the document
-      // or the native 1:1 scrolling region.
-      if (event.defaultPrevented || oneToOne || (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      if (event.defaultPrevented || fileCount < 2 || zoomed || (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]'))) return;
       if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); navigate(-1); }
       if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); navigate(1); }
     }}
     onOpenChange={(open) => { if (!open) onClose(); }}
-    title={<span title={displayName}>{displayName}</span>}
-    description={view ? `${formatFileTypeLabel(view)} · ${formatFileSize(view.sizeBytes)}` : 'Загрузка предпросмотра…'}
-    className={styles.dialog}
-  >
-    <div className={styles.gallery}>{viewer}</div>
-  </Dialog>;
+    {...viewerAttributes}
+    title={photoViewer ? displayName : <span className={styles.filename} title={displayName}>{displayName}</span>}
+    description={metadata}
+    className={`${styles.dialog} ${viewerClass}`}
+  >{viewer}</Dialog>;
 }
-

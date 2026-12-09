@@ -15,6 +15,7 @@ export type TimesheetRatePolicyType =
   (typeof TIMESHEET_RATE_POLICY_TYPES)[number];
 
 export const TIMESHEET_RATE_SCHEDULE_CODES = [
+  '2/2',
   '1/6',
   '2/5',
   '3/4',

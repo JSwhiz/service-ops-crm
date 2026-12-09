@@ -17,6 +17,14 @@ type ChatIconName =
   | 'archive'
   | 'gallery'
   | 'file'
+  | 'people'
+  | 'panel'
+  | 'jump'
+  | 'pin'
+  | 'bell'
+  | 'mute'
+  | 'clear'
+  | 'copy'
   | 'back';
 
 export function ChatIcon({ name }: { name: ChatIconName }): React.JSX.Element {
@@ -63,6 +71,13 @@ export function ChatIcon({ name }: { name: ChatIconName }): React.JSX.Element {
       {name === 'heart' ? (
         <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
       ) : null}
+      {name === 'people' ? <><circle cx="9" cy="8" r="3" /><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-3.9" /></> : null}
+      {name === 'panel' ? <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></> : null}
+      {name === 'jump' ? <path d="M7 17 17 7M7 7h10v10" /> : null}
+      {name === 'pin' ? <path d="m14 4 6 6-3 1-3 4v3l-2 2-3-4-4-3 2-2h3l4-3 1-3M9 16l-5 5" /> : null}
+      {name === 'bell' || name === 'mute' ? <><path d="M10 19a2 2 0 0 0 4 0M18 10V9a6 6 0 0 0-9-5M6 9v4l-2 3h16l-1.3-2" />{name === 'mute' ? <path d="m3 3 18 18" /> : <path d="M9 4a6 6 0 0 0-3 5m12 1v3l.7 1" />}</> : null}
+      {name === 'clear' ? <><circle cx="12" cy="12" r="8" /><path d="m9 9 6 6m0-6-6 6" /></> : null}
+      {name === 'copy' ? <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></> : null}
       {name === 'reply' ? (
         <path d="m10 5-7 7 7 7v-5c5 0 8 1 11 5-1-7-4-10-11-10V5Z" />
       ) : null}

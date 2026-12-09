@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import {
@@ -58,8 +59,11 @@ const visitEntryMutationError = (error: unknown) =>
     : mutationError(error);
 
 export default function VisitPlansPage(): React.JSX.Element {
-  const [date, setDate] = useState(today);
-  const [managerId, setManagerId] = useState("");
+  const searchParams = useSearchParams();
+  const requestedDate = searchParams.get("date");
+  const requestedManagerId = searchParams.get("managerUserId") ?? "";
+  const [date, setDate] = useState(() => resolveIsoDay(requestedDate, today()));
+  const [managerId, setManagerId] = useState(requestedManagerId);
   const [savedWithoutAccess, setSavedWithoutAccess] = useState(false);
   const [data, setData] = useState<VisitPlanDay | null>(null);
   const [managers, setManagers] = useState<
@@ -79,6 +83,8 @@ export default function VisitPlansPage(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const request = useRef(0);
+  const selection = useRef({ date, managerId, pending, reportDirty });
+  selection.current = { date, managerId, pending, reportDirty };
   const accessRevision = useAccessRevision();
   const [loadedAccessRevision, setLoadedAccessRevision] = useState<string | null>(null);
   const [managersRevision, setManagersRevision] = useState<string | null>(null);
@@ -95,15 +101,24 @@ export default function VisitPlansPage(): React.JSX.Element {
   }, [accessRevision]);
 
   useEffect(() => {
-    const sync = () => {
-      const params = new URLSearchParams(window.location.search);
-      setDate(resolveIsoDay(params.get("date"), today()));
-      setManagerId(params.get("managerUserId") ?? "");
-    };
-    sync();
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
+    const { date, managerId, pending, reportDirty } = selection.current;
+    const nextDate = resolveIsoDay(requestedDate, today());
+    if (nextDate === date && requestedManagerId === managerId) return;
+    if (reportDirty || pending) {
+      const current = new URL(window.location.href);
+      current.searchParams.set("date", date);
+      if (managerId) current.searchParams.set("managerUserId", managerId);
+      else current.searchParams.delete("managerUserId");
+      window.history.replaceState(null, "", current);
+      setError("Сохраните изменения или отмените редактирование перед переходом к другому плану.");
+      return;
+    }
+    setData(null);
+    setHistory([]);
+    if (requestedManagerId !== managerId) setObjectId("");
+    setDate(nextDate);
+    setManagerId(requestedManagerId);
+  }, [requestedDate, requestedManagerId]);
 
   const load = useCallback(async () => {
     if (savedWithoutAccess) return;

@@ -54,6 +54,18 @@ test('a missing salary schedule is reported instead of guessing a weekday calend
   assert.ok(result.reason?.trim());
 });
 
+test('2/2 counts both phases independently and the approved advance is 5,000 ₽', () => {
+  const phaseA: TimesheetRatePolicySnapshot = { ...monthlyPolicy(), scheduleCode: '2/2', scheduleWeekdays: [], scheduleCycleStartDate: '2026-11-01' };
+  const phaseB = { ...phaseA, scheduleCycleStartDate: '2026-11-03' };
+  const firstA = salaryNormDays(phaseA, 2026, 11).days.filter(day => day <= 15);
+  const firstB = salaryNormDays(phaseB, 2026, 11).days.filter(day => day <= 15);
+  assert.deepEqual(firstA, [1, 2, 5, 6, 9, 10, 13, 14]);
+  assert.deepEqual(firstB, [3, 4, 7, 8, 11, 12, 15]);
+  assert.equal(salaryHalf(20_000, 1, firstA.length, 4).amount, 5_000);
+  assert.deepEqual(salaryNormDays({ ...phaseA, scheduleCycleStartDate: '2026-12-31' }, 2027, 1).days.slice(0, 5), [1, 4, 5, 8, 9]);
+  assert.ok(salaryNormDays({ ...phaseA, scheduleCycleStartDate: null }, 2026, 11).reason);
+});
+
 function revision(): ScheduleRevisionView {
   return {
     id: 'revision', version: 1, name: 'Position', headcount: 3,

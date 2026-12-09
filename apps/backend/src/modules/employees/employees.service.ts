@@ -24,6 +24,7 @@ import { normalizeRatePolicy } from '../timesheets/utils/timesheet-rate-policy.u
 
 import { EmployeeAssignmentHistoryService } from './employee-assignment-history.service';
 import { EmployeeScheduleService } from './employee-schedule.service';
+import { parseSubstitutionBoundary } from './utils/substitution-boundary.util';
 import { CreateEmployeeAvailabilityDto } from './dto/create-employee-availability.dto';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { CreateEmployeeSubstitutionDto } from './dto/create-employee-substitution.dto';
@@ -895,8 +896,8 @@ export class EmployeesService {
       }
     }
 
-    const startDate = new Date(payload.startDate);
-    const endDate = payload.endDate ? new Date(payload.endDate) : null;
+    const startDate = parseSubstitutionBoundary(payload.startDate, 'start');
+    const endDate = payload.endDate ? parseSubstitutionBoundary(payload.endDate, 'end') : null;
 
     if (endDate && endDate < startDate) {
       throw new BadRequestException({

@@ -31,3 +31,19 @@ test('datetime retains time and enforces exact date/time range boundaries', () =
   assert.equal(parseDateInput('18.11.2026 17:01', options).value, null);
   assert.equal(parseDateInput('16.11.2026', { min: '2026-11-17' }).value, null);
 });
+
+test('date-only input supports digits and ISO paste without changing calendar validation', () => {
+  assert.equal(parseDateInput('16112026').value, '2026-11-16');
+  assert.equal(parseDateInput('2026-11-16').value, '2026-11-16');
+  assert.equal(parseDateInput('31112026').value, null);
+  assert.equal(parseDateInput('2026-11-16T14:00', { withTime: true }).value, '2026-11-16T14:00');
+  assert.equal(parseDateInput('2026-11-16T14:00').value, null);
+});
+
+test('a seasonal boundary has no year and cannot fall on a leap day', () => {
+  const monthDay = { monthDay: true };
+  assert.equal(parseDateInput('0105', monthDay).value, '2001-05-01');
+  assert.equal(parseDateInput('01.05', monthDay).value, '2001-05-01');
+  assert.equal(formatDateInput('2026-05-01', false, true), '01.05');
+  for (const input of ['2902', '31.04', '01.05.2026']) assert.equal(parseDateInput(input, monthDay).value, null);
+});

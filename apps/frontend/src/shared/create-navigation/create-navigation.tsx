@@ -15,9 +15,10 @@ interface CapturedCreateRoute {
   targetSearch: string;
   opener: HTMLElement | null;
   openerHref: string | null;
+  returnScroll?: number;
 }
 
-interface ReturnFocusRequest { returnTo: string; opener: HTMLElement | null; openerHref: string | null; expiresAt: number }
+interface ReturnFocusRequest { returnTo: string; opener: HTMLElement | null; openerHref: string | null; returnScroll?: number; expiresAt: number }
 
 interface CreateNavigationStore {
   routes: Map<string, CapturedCreateRoute>;
@@ -43,7 +44,17 @@ export function CreateNavigationProvider({ children }: { children: React.ReactNo
       if (!canRestoreCreateFocus(focusRequest.returnTo, window.location.href, Boolean(document.querySelector('dialog[open]')))) return;
       const replacement = focusRequest.openerHref ? Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]')).find((link) => link.href === focusRequest.openerHref) ?? null : null;
       const target = selectCreateReturnFocus(focusRequest.opener, replacement, document.querySelector<HTMLElement>('.global-create__trigger'), usable);
-      if (target) { target.focus({ preventScroll: true }); if (document.activeElement === target) queueFocus(null); }
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) return;
+      if (focusRequest.returnScroll !== undefined) {
+        // Wait for the asynchronous registry rows before restoring the viewport.
+        if (focusRequest.returnScroll > 0 && document.scrollingElement &&
+          document.scrollingElement.scrollHeight - window.innerHeight < focusRequest.returnScroll &&
+          document.querySelector('.object-registry [aria-live="polite"]')) return;
+        window.scrollTo({ top: focusRequest.returnScroll, behavior: 'instant' });
+      }
+      queueFocus(null);
     };
     const frame = requestAnimationFrame(attempt);
     const observer = new MutationObserver(attempt);
@@ -61,7 +72,7 @@ export function useCreateReturnFocus(): (returnTo: string) => void {
   const search = useSearchParams().toString();
   return useCallback((returnTo: string) => {
     const captured = store?.routes.get(routeKey(pathname, search));
-    store?.queueFocus({ returnTo, opener: captured?.opener ?? null, openerHref: captured?.openerHref ?? null, expiresAt: Date.now() + 5000 });
+    store?.queueFocus({ returnTo, opener: captured?.opener ?? null, openerHref: captured?.openerHref ?? null, returnScroll: captured?.returnScroll, expiresAt: Date.now() + 5000 });
   }, [pathname, search, store]);
 }
 
@@ -98,10 +109,11 @@ export function useCreateNavigation(): CreateNavigation {
       targetSearch: merged.targetSearch,
       opener,
       openerHref: opener instanceof HTMLAnchorElement ? opener.href : null,
+      returnScroll: pathname === '/objects' && destination.pathname === '/objects/new' ? window.scrollY : undefined,
     });
     router.push(merged.href);
     return true;
-  }, [router, store]);
+  }, [pathname, router, store]);
 
   const closeContext = useCallback((directFallbackHref: string): FormDialogCloseContext => {
     const captured = store.routes.get(currentRoute);

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
 import { ObjectResponseDto } from '../objects/dto/object-response.dto';
 import { ObjectsService } from '../objects/objects.service';
 import { OneTimeOrdersService } from '../one-time-orders/one-time-orders.service';
@@ -248,18 +249,22 @@ export class OperationManagerDashboardService {
     const [attendanceAllowed,reportsAllowed]=await Promise.all([dashboardObjectIds(this.prisma,user,ids,'objects.attendance.read'),dashboardObjectIds(this.prisma,user,ids,'objects.reports.read')]);
     const attendanceRequired = now.minutes >= 8 * 60 + 30;
     const reportRequired = now.minutes >= 17 * 60;
-    const [submissions, reports] = await Promise.all([
-      attendanceRequired ? this.prisma.objectAuditLog.findMany({
-        where: { objectId: { in: ids }, object:dashboardObjectWhere(user,'objects.attendance.read'), actionCode: 'attendance.submitted', createdAt: { gte: now.dayStartUtc, lt: now.nextDayStartUtc } },
-        select: { objectId: true }, distinct: ['objectId'],
-      }) : Promise.resolve([]),
+    const [attendance, reports] = await Promise.all([
+      attendanceRequired
+        ? loadAttendanceDaySignals(this.prisma, [...attendanceAllowed], now.date)
+        : Promise.resolve(null),
       reportRequired ? this.prisma.objectDailyReport.findMany({
         where: { objectId: { in: ids }, object:dashboardObjectWhere(user,'objects.reports.read'), reportDate: new Date(`${now.date}T00:00:00.000Z`) }, select: { objectId: true },
       }) : Promise.resolve([]),
     ]);
-    const submitted = new Set(submissions.map((item) => item.objectId));
     const reported = new Set(reports.map((item) => item.objectId));
-    for (const object of objects) result.set(object.id, { attendanceMissing: attendanceAllowed.has(object.id)&&attendanceRequired && !submitted.has(object.id), dailyReportMissing: reportsAllowed.has(object.id)&&reportRequired && !reported.has(object.id) });
+    for (const object of objects) {
+      const day = attendance?.get(object.id);
+      result.set(object.id, {
+        attendanceMissing: day?.required === true && !day.submitted,
+        dailyReportMissing: reportsAllowed.has(object.id) && reportRequired && !reported.has(object.id),
+      });
+    }
     return result;
   }
 }

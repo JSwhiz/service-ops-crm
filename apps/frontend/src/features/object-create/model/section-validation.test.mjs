@@ -44,7 +44,7 @@ test('form wiring retains validation in hidden sections and static budget anchor
   assert.doesNotMatch(orderForm, /disabled=\{Boolean\(activeSection/);
   assert.match(orderForm, /data-create-section="conditions"/);
   assert.match(orderForm, /noValidate/);
-  const objectForm = readFileSync(new URL('../ui/object-create-dialog.tsx', import.meta.url), 'utf8');
+  const objectForm = readFileSync(new URL('../ui/object-create-page.tsx', import.meta.url), 'utf8');
   assert.match(objectForm, /data-create-section="setup"/);
   assert.doesNotMatch(objectForm, /data-create-section=\{activeSection/);
   const setup = readFileSync(new URL('../../object-setup/ui/object-setup-editor.tsx', import.meta.url), 'utf8');

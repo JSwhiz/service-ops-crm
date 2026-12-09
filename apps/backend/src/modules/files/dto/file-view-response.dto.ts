@@ -11,6 +11,7 @@ export class FileViewResponseDto {
   previewType!: FilePreviewType;
   previewStatus!: FilePreviewStatus;
   thumbnailUrl!: string | null;
+  imagePlaceholderWebp?: string;
   inlineContentUrl!: string | null;
   downloadUrl!: string;
   errorMessage!: string | null;
