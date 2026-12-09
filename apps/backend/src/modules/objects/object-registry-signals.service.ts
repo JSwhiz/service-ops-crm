@@ -5,10 +5,8 @@ import { todayMoscow } from '../object-scheduling/scheduling-calendar';
 import { PrismaService } from '../prisma/prisma.service';
 
 import type { AccessSubject } from '../users-access/types/access-policy.type';
-import { decideAccess } from '../users-access/utils/access-policy.util';
-import { objectPolicyContext } from '../users-access/utils/object-policy-context.util';
-
-import { canViewObjectByScope } from './utils/object-access.util';
+import { decideObjectOperationAccess, objectReportReadOverride } from './utils/object-access.util';
+import { moscowDayWindow } from './utils/object-season.util';
 import { buildObjectCapabilities } from './utils/object-capabilities.util';
 
 interface CurrentAuthUser extends AccessSubject {
@@ -23,23 +21,10 @@ interface CurrentAuthUser extends AccessSubject {
 
 export interface ObjectRegistrySignal {
   objectId: string;
-  attendanceSubmitted: boolean;
-  attendanceRequired: boolean;
-  dailyReportSubmitted: boolean;
-}
-
-function moscowDayRange(now = new Date()): { start: Date; end: Date } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  const year = Number(parts.find((part) => part.type === 'year')?.value ?? 0);
-  const month = Number(parts.find((part) => part.type === 'month')?.value ?? 0);
-  const day = Number(parts.find((part) => part.type === 'day')?.value ?? 0);
-  const start = new Date(Date.UTC(year, month - 1, day, -3, 0, 0));
-  return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+  attendanceSubmitted?: boolean;
+  attendanceRequired?: boolean;
+  dailyReportSubmitted?: boolean;
+  dailyReportState?: 'missing' | 'draft' | 'submitted' | 'draft_after_submission';
 }
 
 @Injectable()
@@ -82,32 +67,40 @@ export class ObjectRegistrySignalsService {
 
     if (!visibleIds.length) return [];
 
-    const attendanceIds = visibleObjects.filter((object) => {
-      const context = objectPolicyContext(object);
-      const legacyAllowed = canViewObjectByScope({
-        currentUserId: currentUser.id, roleCodes, ownScopeOnly: true, object,
-      });
-      return decideAccess(currentUser, 'objects.attendance.read', legacyAllowed, {
-        ...context, parents: [{ actionCode: 'objects.read', context }],
-      });
-    }).map((object) => object.id);
+    const attendanceIds = visibleObjects.filter(object =>
+      decideObjectOperationAccess(currentUser, roleCodes, object, 'objects.attendance.read', true),
+    ).map(object => object.id);
+    const reportOverride = objectReportReadOverride(currentUser);
+    const reportIds = visibleObjects.filter(object =>
+      decideObjectOperationAccess(currentUser, roleCodes, object, 'objects.reports.read', false, reportOverride),
+    ).map(object => object.id);
 
-    const { start, end } = moscowDayRange();
     const [reports, attendance] = await Promise.all([
-      this.prisma.objectDailyReport.findMany({
-        where: { objectId: { in: visibleIds }, reportDate: { gte: start, lt: end } },
-        select: { objectId: true },
-      }),
+      reportIds.length ? this.prisma.objectDailyReport.findMany({
+        where: { objectId: { in: reportIds }, reportDate: moscowDayWindow() },
+        select: { objectId: true, revision: true, submittedRevision: true },
+        orderBy: { updatedAt: 'desc' },
+        distinct: ['objectId'],
+      }) : [],
       loadAttendanceDaySignals(this.prisma, attendanceIds, todayMoscow()),
     ]);
+    const reportByObject = new Map(reports.map(report => [report.objectId, report]));
+    const readableReports = new Set(reportIds);
 
-    const reportIds = new Set(reports.map((item) => item.objectId));
-
-    return visibleIds.map((objectId) => ({
-      objectId,
-      attendanceSubmitted: attendance.get(objectId)?.submitted === true,
-      attendanceRequired: attendance.get(objectId)?.required === true,
-      dailyReportSubmitted: reportIds.has(objectId),
-    }));
+    return visibleIds.map((objectId): ObjectRegistrySignal => {
+      const signal: ObjectRegistrySignal = { objectId };
+      const attendanceDay = attendance.get(objectId);
+      if (attendanceDay) {
+        signal.attendanceSubmitted = attendanceDay.submitted;
+        signal.attendanceRequired = attendanceDay.required;
+      }
+      if (readableReports.has(objectId)) {
+        const report = reportByObject.get(objectId);
+        signal.dailyReportSubmitted = Boolean(report && report.submittedRevision > 0);
+        signal.dailyReportState = !report ? 'missing' : report.submittedRevision === 0 ? 'draft' :
+          report.revision === report.submittedRevision ? 'submitted' : 'draft_after_submission';
+      }
+      return signal;
+    });
   }
 }

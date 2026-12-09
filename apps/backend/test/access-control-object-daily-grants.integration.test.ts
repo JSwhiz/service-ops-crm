@@ -148,6 +148,39 @@ test('daily object grants honor live action/scope/parent rules without promoting
   };
   const feed = (id: string) => request(`/objects/${id}/feed?limit=100`).then((response) => json<ObjectFeedItemDto[]>(response, 200));
 
+  await t.test('registry report signals respect a live selected denial on an assigned object', async () => {
+    const reportDate = new Date(`${moscowDateKey()}T00:00:00+03:00`);
+    await prisma.objectDailyReport.createMany({ data: [
+      { objectId: a.id, reportDate, updatedByUserId: actor.id, content: 'Draft fixture' },
+      { objectId: b.id, reportDate, updatedByUserId: actor.id, content: 'Submitted fixture', submittedRevision: 1 },
+    ] });
+    const registry = async () => {
+      const entries = await json<Array<{ objectId: string; attendanceRequired?: boolean; dailyReportSubmitted?: boolean; dailyReportState?: string }>>(
+        await request(`/objects/registry-signals?ids=${a.id},${b.id},${hrA.id}`), 200,
+      );
+      return new Map(entries.map(entry => [entry.objectId, entry]));
+    };
+    const before = await registry();
+    assert.equal(before.get(a.id)?.dailyReportState, 'draft');
+    assert.equal(before.get(a.id)?.dailyReportSubmitted, false);
+    assert.equal(before.get(b.id)?.dailyReportState, 'submitted');
+    assert.equal(before.has(hrA.id), false);
+
+    await rule('reports.read', 'deny', 'selected', [a.id]);
+    try {
+      await denied(`/objects/${a.id}/daily-report/today`);
+      const after = await registry();
+      const blocked = after.get(a.id);
+      assert.ok(blocked);
+      assert.equal(Object.hasOwn(blocked, 'dailyReportState'), false);
+      assert.equal(Object.hasOwn(blocked, 'dailyReportSubmitted'), false);
+      assert.equal(typeof blocked.attendanceRequired, 'boolean');
+      assert.equal(after.get(b.id)?.dailyReportState, 'submitted');
+    } finally {
+      await reset();
+    }
+  });
+
   for (const leaf of ['arrival.read', 'comments.read'] as const) {
     await t.test(`${leaf}: direct data and feed filtering honor selected/all deny, additive allow, revoke and read parent`, async () => {
       await reset();

@@ -12,6 +12,7 @@ import {
   type ObjectSortField,
 } from '@/entities/object/api/object-client';
 import type { ServiceObject } from '@/entities/object/model/object.types';
+import { classifyObjectRegistrySignal, objectRegistryCutoffs } from '@/entities/object/lib/object-registry-signal';
 import { objectArchiveCounts, parseObjectArchiveState } from '@/entities/object/lib/object-registry-archive';
 import { WorkspaceTabs } from '@/shared/ui/workspace-tabs/workspace-tabs';
 import { ObjectListTable } from '@/features/object-list/ui/object-list-table';
@@ -22,7 +23,7 @@ import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 
 import styles from './objects-registry.module.css';
-import { Alert } from '@/shared/ui/foundation';
+import { Alert, Button } from '@/shared/ui/foundation';
 import { PlusIcon } from '@/shared/ui/icons/icons';
 import { CreateNavigationLink } from '@/shared/create-navigation';
 
@@ -65,18 +66,6 @@ function parseIssue(value: string | null): ObjectIssueFilter {
   return value && value in ISSUE_LABELS ? value as ObjectIssueFilter : '';
 }
 
-function moscowMinutes(): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Moscow',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
-  return hour * 60 + minute;
-}
-
 function compareObjects(a: ServiceObject, b: ServiceObject, field: ObjectSortField, direction: 'asc' | 'desc'): number {
   const factor = direction === 'asc' ? 1 : -1;
   const value = (item: ServiceObject): string => {
@@ -110,20 +99,17 @@ async function loadOperationalSignals(items: ServiceObject[]): Promise<Map<strin
 async function filterByOperationalIssue(items: ServiceObject[], issue: ObjectIssueFilter): Promise<ServiceObject[]> {
   if (!issue) return items;
 
-  const minutes = moscowMinutes();
-  const attendanceRequired = minutes >= 8 * 60 + 30;
-  const reportRequired = minutes >= 17 * 60;
-  const needsSignals =
-    (attendanceRequired && (issue === 'attention' || issue === 'attendance_missing'))
-    || (reportRequired && (issue === 'attention' || issue === 'daily_report_missing'));
-  const signals = needsSignals ? await loadOperationalSignals(items) : new Map<string, ObjectRegistrySignal>();
-
+  const now = new Date();
+  const { attendanceDue, reportDue } = objectRegistryCutoffs(now);
+  const needsSignals = (attendanceDue && (issue === 'attention' || issue === 'attendance_missing')) ||
+    (reportDue && (issue === 'attention' || issue === 'daily_report_missing'));
+  const signals = needsSignals ? await loadOperationalSignals(items) : undefined;
   return items.filter((item) => {
-    const signal = signals.get(item.id);
+    const today = classifyObjectRegistrySignal(signals?.get(item.id), now);
     const noResponsible = !item.responsible;
-    const noEmployees = item.employees.length === 0;
-    const attendanceMissing = attendanceRequired && Boolean(signal) && signal?.attendanceRequired !== false && !signal?.attendanceSubmitted;
-    const reportMissing = reportRequired && Boolean(signal) && !signal?.dailyReportSubmitted;
+    const noEmployees = item.capabilities.canViewEmployees !== false && item.employees.length === 0;
+    const attendanceMissing = today.attendance === 'missing';
+    const reportMissing = today.reportNeedsAttention;
 
     switch (issue) {
       case 'attention': return noResponsible || noEmployees || attendanceMissing || reportMissing;
@@ -155,11 +141,18 @@ export default function ObjectsPage(): React.JSX.Element {
 
   const [searchInput, setSearchInput] = useState(query);
   const [result, setResult] = useState<ObjectListPage>({ items: [], page: 1, limit: pageSize, total: 0, totalPages: 0 });
-  const [signals, setSignals] = useState<Map<string, ObjectRegistrySignal>>(new Map());
+  const [signalSnapshot, setSignalSnapshot] = useState<{
+    items: ServiceObject[];
+    attempt: number;
+    signals: Map<string, ObjectRegistrySignal> | null;
+  } | null>(null);
+  const [signalAttempt, setSignalAttempt] = useState(0);
+  const currentSignals = signalSnapshot?.items === result.items && signalSnapshot.attempt === signalAttempt ? signalSnapshot : null;
   const [resultScope, setResultScope] = useState('');
   const searchScope = JSON.stringify([user?.id, accessRevision, query, status, issue]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const allowCreateObject = user?.capabilities?.canCreateObject ?? false;
 
   const replaceQuery = (updates: Record<string, string | null>): void => {
@@ -229,19 +222,19 @@ export default function ObjectsPage(): React.JSX.Element {
       }
     })();
     return () => { cancelled = true; };
-  }, [archiveState, issue, page, pageSize, query, sortBy, sortDirection, status, searchScope]);
+  }, [archiveState, issue, page, pageSize, query, sortBy, sortDirection, status, searchScope, loadAttempt]);
 
   useEffect(() => {
     let cancelled = false;
     void loadOperationalSignals(result.items)
       .then((nextSignals) => {
-        if (!cancelled) setSignals(nextSignals);
+        if (!cancelled) setSignalSnapshot({ items: result.items, attempt: signalAttempt, signals: nextSignals });
       })
       .catch(() => {
-        if (!cancelled) setSignals(new Map());
+        if (!cancelled) setSignalSnapshot({ items: result.items, attempt: signalAttempt, signals: null });
       });
     return () => { cancelled = true; };
-  }, [result.items]);
+  }, [result.items, signalAttempt]);
 
   const handleSort = (field: ObjectSortField): void => {
     const nextDirection = field === sortBy
@@ -287,6 +280,7 @@ export default function ObjectsPage(): React.JSX.Element {
 
   return (
     <div className={`ui-page object-registry ${styles.page}`}>
+      <h1 className={styles.pageTitle}>Объекты</h1>
       <RegistryToolbar
         searchValue={searchInput}
         searchLabel="Поиск по объектам"
@@ -302,26 +296,47 @@ export default function ObjectsPage(): React.JSX.Element {
           ) : null
         }
       />
-      <div className={styles.tabs}>
-        <WorkspaceTabs
-          idPrefix="object-registry"
-          label="Состояние объектов"
-          value={archiveState}
-          items={[
-            { value: 'active', label: `Действующие (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.active : '…'})` },
-            { value: 'archived', label: `Архив (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.archived : '…'})` },
-          ]}
-          onChange={value => replaceQuery({ archiveState: value === 'archived' ? value : null, status: null, page: null })}
-        />
+      <div className={styles.viewBar}>
+        <div className={styles.tabs}>
+          <WorkspaceTabs
+            idPrefix="object-registry"
+            label="Состояние объектов"
+            value={archiveState}
+            items={[
+              { value: 'active', label: `Действующие (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.active : '…'})` },
+              { value: 'archived', label: `Архив (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.archived : '…'})` },
+            ]}
+            onChange={value => replaceQuery({ archiveState: value === 'archived' ? value : null, status: null, page: null })}
+          />
+        </div>
+        {archiveState === 'active' ? (
+          <Button size="sm" variant="ghost" aria-pressed={issue === 'attention'}
+            onClick={() => replaceQuery({ issue: issue === 'attention' ? null : 'attention', page: null })}>
+            Требуют внимания
+          </Button>
+        ) : null}
       </div>
       <section role="tabpanel" id={`object-registry-panel-${archiveState}`} aria-labelledby={`object-registry-tab-${archiveState}`} className={styles.panel}>
-      {isLoading ? (
+      {isLoading || (!error && resultScope !== searchScope) ? (
         <div className="ui-empty-state" aria-live="polite">Загрузка списка объектов...</div>
       ) : error ? (
-        <Alert tone="warning">{error}</Alert>
+        <Alert
+          tone="warning"
+          role="alert"
+          action={<Button size="sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Повторить</Button>}
+        >
+          {error}
+        </Alert>
       ) : (
         <>
-          <ObjectListTable items={result.items} signals={signals} sortBy={sortBy} sortDirection={sortDirection} onSort={handleSort} />
+          {currentSignals?.signals === null ? (
+            <Alert tone="warning" role="status" action={<Button size="sm" onClick={() => setSignalAttempt((attempt) => attempt + 1)}>Обновить сигналы</Button>}>
+              Не удалось загрузить сигналы на сегодня.
+            </Alert>
+          ) : null}
+          <ObjectListTable items={result.items} signals={currentSignals?.signals ?? undefined} signalState={currentSignals ? currentSignals.signals ? 'ready' : 'error' : 'loading'} sortBy={sortBy} sortDirection={sortDirection} onSort={handleSort}
+            onSortChange={(field, direction) => replaceQuery({ sortBy: field, sortDirection: direction, page: null })}
+            registryKey={searchParams.toString()} />
           <TablePagination
             page={result.page}
             totalPages={result.totalPages}

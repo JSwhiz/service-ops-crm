@@ -40,6 +40,8 @@ import {
   canViewObjectBasicProfile,
   canViewObjectByScope,
   LEADERSHIP_OBJECT_ROLE_CODES,
+  decideObjectOperationAccess,
+  objectReportReadOverride,
 } from "../objects/utils/object-access.util";
 import { PrismaService } from "../prisma/prisma.service";
 import { TimesheetsService } from "../timesheets/timesheets.service";
@@ -86,8 +88,7 @@ import type {
 import { decideAccess } from "../users-access/utils/access-policy.util";
 import { objectPolicyContext } from "../users-access/utils/object-policy-context.util";
 import { taskPolicyWhere } from "../tasks/utils/task-policy.util";
-import { getAccessAction } from "../users-access/access-action-catalog";
-import { hasDelegatedObjectAction, objectDelegationContext, type ObjectDelegationGrant } from "../user-substitutions/object-delegation.context";
+import { objectDelegationContext, type ObjectDelegationGrant } from "../user-substitutions/object-delegation.context";
 import { resolveObjectDelegationGrants } from "../user-substitutions/resolve-object-delegation-grants.util";
 import { lockActorAccessRevision } from "../../common/access/lock-actor-access-revision";
 import { projectCommittedWrite, type SavedWithoutAccess } from "../../common/access/project-committed-write";
@@ -3268,46 +3269,7 @@ export class ObjectOperationsService {
       throw new NotFoundException("Object not found");
     }
 
-    const override =
-      typeof legacyOverride === "function"
-        ? legacyOverride(objectPolicyContext(object))
-        : legacyOverride;
-    if (
-      !decideAccess(
-        currentUser,
-        actionCode,
-        override ??
-          (canViewObjectByScope({
-            currentUserId: currentUser.id,
-            roleCodes: this.getRoleCodes(currentUser),
-            ownScopeOnly: true,
-            object,
-          }) ||
-            (!ownScopeOnly &&
-              getAccessAction(actionCode)?.delegation === "object_only" &&
-              hasDelegatedObjectAction(
-                currentUser.id,
-                object.id,
-                actionCode === "objects.read" ? "view" : "operate",
-                true,
-                actionCode,
-                objectPolicyContext(object),
-              ))),
-        {
-          ...objectPolicyContext(object),
-          ...(actionCode !== "objects.read"
-            ? {
-                parents: [
-                  {
-                    actionCode: "objects.read",
-                    context: objectPolicyContext(object),
-                  },
-                ],
-              }
-            : {}),
-        },
-      )
-    ) {
+    if (!decideObjectOperationAccess(currentUser, this.getRoleCodes(currentUser), object, actionCode, ownScopeOnly, legacyOverride)) {
       throw new ForbiddenException("Access to object operations denied");
     }
   }
@@ -3321,17 +3283,7 @@ export class ObjectOperationsService {
       objectId,
       false,
       "objects.reports.read",
-      // An extension deny removes only this branch, not ordinary object access.
-      (context) =>
-        decideAccess(
-          currentUser,
-          "objects.hr_reports_view",
-          currentUser.permissionCodes?.includes("objects.hr_reports_view") ===
-            true,
-          context,
-        )
-          ? true
-          : undefined,
+      objectReportReadOverride(currentUser),
     );
   }
 

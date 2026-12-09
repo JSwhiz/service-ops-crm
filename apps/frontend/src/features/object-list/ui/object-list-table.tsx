@@ -1,28 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import type {
   ObjectRegistrySignal,
   ObjectSortField,
 } from '@/entities/object/api/object-client';
+import { classifyObjectRegistrySignal } from '@/entities/object/lib/object-registry-signal';
 import type { ObjectAssignedUser, ServiceObject } from '@/entities/object/model/object.types';
 import { ObjectPreviewDrawer } from '@/features/object-registry/ui/object-preview-drawer';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { DataTable } from '@/shared/ui/data-table/data-table';
 
 import styles from './object-list-table.module.css';
-import { Button } from '@/shared/ui/foundation';
+import { ChevronRightIcon } from '@/shared/ui/icons/icons';
+import { Button, IconButton } from '@/shared/ui/foundation';
+import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
 import { SortableHeader } from '@/shared/ui/data-table/sortable-header';
 import { PeopleList, PersonName } from '@/shared/ui/person-presentation/person-presentation';
 
 interface ObjectListTableProps {
   items: ServiceObject[];
-  signals: Map<string, ObjectRegistrySignal>;
+  signals: Map<string, ObjectRegistrySignal> | undefined;
+  signalState: 'loading' | 'ready' | 'error';
   sortBy: ObjectSortField;
   sortDirection: 'asc' | 'desc';
   onSort: (field: ObjectSortField) => void;
+  onSortChange: (field: ObjectSortField, direction: 'asc' | 'desc') => void;
+  registryKey: string;
 }
 
 const shortDateFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -58,174 +64,206 @@ function renderManagers(items: ObjectAssignedUser[]): React.JSX.Element {
   return <PeopleList people={items} label="Менеджеры объекта" />;
 }
 
-function renderTodaySignal(signal: ObjectRegistrySignal): React.JSX.Element {
-  const missing: string[] = [];
-  if (signal.attendanceRequired !== false && !signal.attendanceSubmitted) missing.push('нет присутствия');
-  if (!signal.dailyReportSubmitted) missing.push('нет отчёта');
+const ATTENDANCE_LABELS = {
+  unavailable: 'Присутствие недоступно', not_required: 'Отметка не требуется',
+  submitted: 'Присутствие отмечено', expected: 'Ожидается отметка', missing: 'Нет отметки',
+};
 
-  if (!missing.length) {
-    return (
-      <span className={styles.todaySignal} data-state="ok" title="Нет открытых сигналов">
-        <span className={styles.signalDot} aria-hidden="true" />
-        В порядке
-      </span>
-    );
-  }
+const REPORT_LABELS = {
+  unavailable: 'Отчёт недоступен', expected: 'Ожидается отчёт', missing: 'Нет отчёта',
+  draft: 'Черновик отчёта', submitted: 'Отчёт отправлен', draft_after_submission: 'Отчёт отправлен · есть правки',
+};
 
-  const label = missing.length === 1 ? '1 сигнал' : `${missing.length} сигнала`;
-  const details = missing.join(' · ');
+function renderTodaySignal(signal: ObjectRegistrySignal, now: Date): React.JSX.Element {
+  const { attendance, report, reportNeedsAttention } = classifyObjectRegistrySignal(signal, now);
   return (
-    <span
-      className={styles.todaySignal}
-      data-state="attention"
-      title={details}
-      aria-label={`${label}: ${details}`}
-    >
-      <span className={styles.signalDot} aria-hidden="true" />
-      {label}
+    <span className={styles.signals}>
+      <span className={styles.todaySignal} data-attention={attendance === 'missing'}>{ATTENDANCE_LABELS[attendance]}</span>
+      <span className={styles.todaySignal} data-attention={reportNeedsAttention}>{REPORT_LABELS[report]}</span>
     </span>
   );
 }
 
+function ObjectStatus({ status, className }: { status: string; className?: string }): React.JSX.Element {
+  return <span className={[styles.status, className].filter(Boolean).join(' ')} data-status={status}>
+    <span className={styles.statusDot} aria-hidden="true" />{getStatusLabel(status)}
+  </span>;
+}
+
+const COMPACT_SORT_OPTIONS = [
+  ['updatedAt:desc', 'Сначала обновлённые'], ['updatedAt:asc', 'Сначала давно обновлённые'],
+  ['name:asc', 'Название А–Я'], ['name:desc', 'Название Я–А'],
+  ['status:asc', 'Статус А–Я'], ['status:desc', 'Статус Я–А'],
+  ['internalName:asc', 'Обозначение А–Я'], ['internalName:desc', 'Обозначение Я–А'],
+  ['createdAt:desc', 'Сначала новые'], ['createdAt:asc', 'Сначала старые'],
+] as const;
+
 export function ObjectListTable({
   items,
   signals,
+  signalState,
   sortBy,
   sortDirection,
   onSort,
+  onSortChange,
+  registryKey,
 }: ObjectListTableProps): React.JSX.Element {
-  const [previewItem, setPreviewItem] = useState<ServiceObject | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewItem = items.find(item => item.id === previewId) ?? null;
+
+  useEffect(() => {
+    const syncPreview = (): void => {
+      const state = window.history.state;
+      const id = state?.objectRegistryPreviewKey === registryKey ? state?.objectRegistryPreviewId ?? null : null;
+      setPreviewId(id);
+    };
+    syncPreview();
+    window.addEventListener('popstate', syncPreview);
+    return () => window.removeEventListener('popstate', syncPreview);
+  }, [registryKey]);
+
+  const openPreview = (id: string, button: HTMLButtonElement): void => {
+    button.focus({ preventScroll: true });
+    const state = window.history.state;
+    if (state?.objectRegistryPreviewId === id && state.objectRegistryPreviewKey === registryKey) return;
+    const next = { ...state, objectRegistryPreviewId: id, objectRegistryPreviewKey: registryKey };
+    window.history.pushState(next, '', window.location.href);
+    setPreviewId(id);
+  };
+
+  const closePreview = (): void => {
+    const state = window.history.state;
+    setPreviewId(null);
+    if (state?.objectRegistryPreviewKey === registryKey && state.objectRegistryPreviewId === previewId) window.history.back();
+  };
+
+  const unavailableSignal = signalState === 'loading' ? 'Проверяем…' : 'Нет данных';
+  const now = new Date();
 
   if (!items.length) {
     return <div className="ui-empty-state">Объекты не найдены.</div>;
   }
 
   return (
-    <>
-      <DataTable
-        label="Таблица объектов"
-        className={`object-registry-table ${styles.table}`}
-        frameClassName={`object-table-scroll ${styles.desktopTable}`}
-      >
-          <thead>
-            <tr>
-              <SortableHeader field="name" label="Объект" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
-              <SortableHeader field="status" label="Статус" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
-              <th scope="col">Ответственный</th>
-              <th scope="col">Команда</th>
-              <th scope="col">Сегодня</th>
-              <th scope="col">Менеджеры</th>
-              <SortableHeader field="updatedAt" label="Обновлён" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
-              <th scope="col" aria-label="Открыть полную карточку" />
-            </tr>
-          </thead>
-
-          <tbody>
-            {items.map((item) => {
-              const href = `/objects/${item.id}`;
-              const today = signals.get(item.id);
-              const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : null;
-              const updatedAt = new Date(item.updatedAt);
-              return (
-                <tr
-                  key={item.id}
-                  className={styles.row}
-                  tabIndex={0}
-                  onClick={() => setPreviewItem(item)}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setPreviewItem(item);
-                    }
-                  }}
-                  aria-label={`Быстрый просмотр объекта ${item.name}`}
-                >
-                  <td className={styles.objectCell}>
-                    <strong title={item.name}>{item.name}</strong>
-                    <div className={styles.primaryMeta} title={[item.internalName, item.address].filter(Boolean).join(' · ')}>
-                      {item.internalName ? <span className={styles.internalName}>{item.internalName}</span> : null}
-                      {item.internalName && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
-                      <span className={styles.addressText}>{item.address || 'Адрес не указан'}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span className={styles.status} data-status={item.status}>
-                      <span className={styles.statusDot} aria-hidden="true" />
-                      {getStatusLabel(item.status)}
-                    </span>
-                  </td>
-                  <td>
-                    {responsibleName ? (
-                      <PersonName person={item.responsible!} compact />
-                    ) : (
-                      <span className={styles.attention}>Не назначен</span>
-                    )}
-                  </td>
-                  <td className={styles.teamCell}>
-                    <strong>{item.employees.length}</strong>
-                    <span className={styles.secondary}>{getEmployeeLabel(item.employees.length)}</span>
-                  </td>
-                  <td>
-                    {item.capabilities.canViewOperationalSections ? (
-                      today ? renderTodaySignal(today) : <span className={styles.secondary}>Загрузка…</span>
-                    ) : <span className={styles.secondary}>—</span>}
-                  </td>
-                  <td>{renderManagers(item.managers)}</td>
-                  <td className={styles.updatedCell} title={fullDateFormatter.format(updatedAt)}>
-                    {shortDateFormatter.format(updatedAt)}
-                  </td>
-                  <td className={styles.actionCell}>
-                    <Link
-                      href={href}
-                      className={styles.openLink}
-                      onClick={(event) => event.stopPropagation()}
-                      aria-label={`Открыть объект ${item.name} полностью`}
-                      title="Открыть полную карточку"
-                    >
-                      <span aria-hidden="true">›</span>
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-      </DataTable>
-
-      <div className={styles.mobileList} role="list" aria-label="Список объектов">
-        {items.map((item) => {
-          const today = signals.get(item.id);
-          const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : 'Не назначен';
-
-          return (
-            <article className={styles.mobileItem} role="listitem" key={`mobile-${item.id}`}>
-              <div className={styles.mobileTopline}>
-                <div className={styles.mobileIdentity}>
-                  <strong>{item.name}</strong>
-                  <span>{[item.internalName, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
-                </div>
-                <span className={styles.status} data-status={item.status}>
-                  <span className={styles.statusDot} aria-hidden="true" />
-                  {getStatusLabel(item.status)}
-                </span>
-              </div>
-              <div className={styles.mobileFacts}>
-                <span><span>Ответственный</span><strong>{responsibleName}</strong></span>
-                <span><span>Команда</span><strong>{item.employees.length} {getEmployeeLabel(item.employees.length)}</strong></span>
-                {item.capabilities.canViewOperationalSections && today ? (
-                  <span><span>Сегодня</span><strong>{renderTodaySignal(today)}</strong></span>
-                ) : null}
-              </div>
-              <div className={styles.mobileActions}>
-                <Button onClick={() => setPreviewItem(item)}>Быстрый просмотр</Button>
-                <Link href={`/objects/${item.id}`}>Открыть карточку</Link>
-              </div>
-            </article>
-          );
-        })}
+    <div className={styles.workspace}>
+      <div className={styles.compactSort}>
+        <SearchableSelect label="Сортировка" hideLabel clearable={false} searchable={false} value={`${sortBy}:${sortDirection}`}
+          options={COMPACT_SORT_OPTIONS.map(([value, label]) => ({ value, label }))}
+          onChange={value => {
+            const option = COMPACT_SORT_OPTIONS.find(([key]) => key === value);
+            if (option) {
+              const [field, direction] = option[0].split(':') as [ObjectSortField, 'asc' | 'desc'];
+              onSortChange(field, direction);
+            }
+          }} />
       </div>
+      <div className={styles.listPane}>
+        <DataTable
+          label="Таблица объектов"
+          className={`object-registry-table ${styles.table}`}
+          frameClassName={`object-table-scroll ${styles.desktopTable}`}
+        >
+            <thead>
+              <tr>
+                <SortableHeader field="name" label="Объект" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
+                <th scope="col">Сегодня</th>
+                <SortableHeader className={styles.statusCell} field="status" label="Статус" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
+                <th scope="col">Ответственный</th>
+                <th className={styles.teamCell} scope="col">Команда</th>
+                <th scope="col" className={styles.managerCell}>Менеджеры</th>
+                <SortableHeader className={styles.updatedCell} field="updatedAt" label="Обновлён" sortBy={sortBy} sortDirection={sortDirection} onSort={onSort} />
+                <th className={styles.previewCell} scope="col" aria-label="Быстрый просмотр" />
+              </tr>
+            </thead>
 
-      <ObjectPreviewDrawer item={previewItem} onClose={() => setPreviewItem(null)} />
-    </>
+            <tbody>
+              {items.map((item) => {
+                const href = `/objects/${item.id}`;
+                const today = signals?.get(item.id);
+                const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : null;
+                const updatedAt = new Date(item.updatedAt);
+                return (
+                  <tr key={item.id} className={styles.row} data-selected={previewId === item.id}>
+                    <td className={styles.objectCell}>
+                      <Link href={href} className={styles.objectLink}>{item.name}</Link>
+                      <div className={styles.primaryMeta} title={[item.internalName, item.address].filter(Boolean).join(' · ')}>
+                        {item.internalName ? <span className={styles.internalName}>{item.internalName}</span> : null}
+                        {item.internalName && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
+                        <span className={styles.addressText}>{item.address || 'Адрес не указан'}</span>
+                      </div>
+                      <ObjectStatus status={item.status} className={styles.compactStatus} />
+                    </td>
+                    <td>
+                      {item.capabilities.canViewOperationalSections ? (
+                        today ? renderTodaySignal(today, now) : <span className={styles.secondary}>{unavailableSignal}</span>
+                      ) : <span className={styles.secondary}>—</span>}
+                    </td>
+                    <td className={styles.statusCell}><ObjectStatus status={item.status} /></td>
+                    <td>
+                      {responsibleName ? (
+                        <PersonName person={item.responsible!} compact />
+                      ) : (
+                        <span className={styles.attention}>Не назначен</span>
+                      )}
+                    </td>
+                    <td className={styles.teamCell}>
+                      {item.capabilities.canViewEmployees === false ? 'Недоступна' : <>
+                        <strong>{item.employees.length}</strong>
+                        <span className={styles.secondary} aria-label={getEmployeeLabel(item.employees.length)}>чел.</span>
+                      </>}
+                    </td>
+                    <td className={styles.managerCell}>{renderManagers(item.managers)}</td>
+                    <td className={styles.updatedCell} title={fullDateFormatter.format(updatedAt)}>
+                      {shortDateFormatter.format(updatedAt)}
+                    </td>
+                    <td className={styles.previewCell}>
+                      <IconButton aria-label={`Быстрый просмотр объекта ${item.name}`} aria-expanded={previewId === item.id}
+                        aria-haspopup="dialog" title="Быстрый просмотр"
+                        onClick={(event) => openPreview(item.id, event.currentTarget)}>
+                        <ChevronRightIcon />
+                      </IconButton>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+        </DataTable>
+
+        <div className={styles.mobileList} role="list" aria-label="Список объектов">
+          {items.map((item) => {
+            const today = signals?.get(item.id);
+            const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : 'Не назначен';
+
+            return (
+              <article className={styles.mobileItem} role="listitem" key={`mobile-${item.id}`}>
+                <div className={styles.mobileTopline}>
+                  <div className={styles.mobileIdentity}>
+                    <strong>{item.name}</strong>
+                    <span>{[item.internalName, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
+                  </div>
+                  <span className={styles.status} data-status={item.status}>
+                    <span className={styles.statusDot} aria-hidden="true" />
+                    {getStatusLabel(item.status)}
+                  </span>
+                </div>
+                <div className={styles.mobileFacts}>
+                  <span><span>Ответственный</span><strong>{responsibleName}</strong></span>
+                  <span><span>Команда</span><strong>{item.capabilities.canViewEmployees === false ? 'Недоступна' : `${item.employees.length} ${getEmployeeLabel(item.employees.length)}`}</strong></span>
+                  {item.capabilities.canViewOperationalSections ? (
+                    <span><span>Сегодня</span><strong>{today ? renderTodaySignal(today, now) : unavailableSignal}</strong></span>
+                  ) : null}
+                </div>
+                <div className={styles.mobileActions}>
+                  <Button aria-haspopup="dialog" aria-expanded={previewId === item.id} onClick={(event) => openPreview(item.id, event.currentTarget)}>Быстрый просмотр</Button>
+                  <Link href={`/objects/${item.id}`}>Открыть карточку</Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+      </div>
+      <ObjectPreviewDrawer item={previewItem} onClose={closePreview} />
+    </div>
   );
 }
