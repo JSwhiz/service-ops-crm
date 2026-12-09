@@ -753,8 +753,13 @@ test('independent team compensation acceptance (isolated runner only)', async t 
     const primary = await storedTerms(objectId, { ratePolicyType: 'daily_rate', baseAmount: 1_500 });
     await prisma.objectEmployeeAssignment.update({ where: { objectId_employeeId: { objectId, employeeId: replacementId } },
       data: { ratePolicyType: 'daily_rate', ratePolicyBaseAmount: 9_999, ratePolicyUpdatedAt: new Date('2026-03-01T00:00:00Z') } });
-    const substitution = await prisma.employeeSubstitution.create({ data: { objectId, employeeId, substituteEmployeeId: replacementId,
-      startDate: new Date('2026-03-01T00:00:00Z'), endDate: new Date('2026-03-03T00:00:00Z'), status: 'active', reason: 'Covered primary shift', createdByUserId: founder.id } });
+    const substitution = await request<{ id: string }>(`/objects/${objectId}/substitutions`, 'POST', {
+      employeeId, substituteEmployeeId: replacementId,
+      startDate: '2026-03-02', endDate: '2026-03-02', reason: 'One day covers the entire daytime shift',
+    }, 201);
+    const stored = await prisma.employeeSubstitution.findUniqueOrThrow({ where: { id: substitution.id } });
+    assert.equal(stored.startDate.toISOString(), '2026-03-01T21:00:00.000Z');
+    assert.equal(stored.endDate?.toISOString(), '2026-03-02T20:59:59.999Z');
     const payload = { requestKey: randomUUID(), positionId: p.id, revisionId: p.revisions[0].id, groupKey: 'A', timeRangeKey: 'day',
       employeeId, replacementEmployeeId: replacementId, substitutionId: substitution.id, operationDate: '2026-03-02' };
     const pending = await request<Pending>(`${schedule(objectId)}/attendance/confirm`, 'POST', payload, 201);
@@ -769,6 +774,13 @@ test('independent team compensation acceptance (isolated runner only)', async t 
     const saved = await prisma.objectShiftAttendance.findFirstOrThrow({ where: { objectId } });
     assert.equal((saved.ratePolicySnapshot as { compensationVersionId: string }).compensationVersionId, primary.id);
     assert.equal(await prisma.objectShiftAttendance.count({ where: { objectId } }), 1);
+    const query = `objectId=${objectId}&year=2026&month=3`;
+    const sheet = await request<TimesheetOverviewResponseDto>(`/timesheets/overview?${query}`);
+    assert.equal(sheet.rows.find(row => row.employeeId === replacementId)?.monthTotal, 1_500);
+    assert.equal(sheet.rows.find(row => row.employeeId === employeeId)?.monthTotal ?? 0, 0);
+    const exportXml = await download(`/timesheets/overview/export?${query}`);
+    const replacement = await prisma.employee.findUniqueOrThrow({ where: { id: replacementId } });
+    assert.deepEqual(exportedEmployee(exportXml, replacement.fullName), [1_500, 0, 1_500]);
   });
 
   await t.test('a substitution covering only the end of a shift cannot transfer the entire paid exit', async () => {

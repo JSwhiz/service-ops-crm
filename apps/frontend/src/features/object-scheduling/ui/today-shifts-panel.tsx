@@ -15,6 +15,7 @@ import styles from './object-scheduling.module.css';
 import { getObjectCompensation } from '@/entities/object/api/object-compensation-client';
 import type { AdjustmentKind, CompensationMutationResult, ObjectCompensation } from '@/entities/object/model/object-compensation.types';
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
+import { isSubstitutionForShift } from '@/entities/object/model/substitution-coverage';
 import { ObjectSubstitutionPanel } from '@/features/object-attendance/ui/object-substitution-panel';
 import { CompensationAdjustmentDialog } from '@/features/object-compensation/ui/compensation-adjustment-dialog';
 import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
@@ -31,11 +32,6 @@ function eventKey(shift: ExpectedShift): string {
 const shiftPageSize = 6;
 const ignoreDayState = (): void => {};
 const ignoreChange = async (): Promise<void> => {};
-
-function isEligibleShiftSubstitution(substitution: ObjectEmployeeOption['activeSubstitutions'][number], date: string): boolean {
-  return substitution.role === 'primary' && ['planned', 'active'].includes(substitution.status) &&
-    substitution.startDate.slice(0, 10) <= date && (!substitution.endDate || substitution.endDate.slice(0, 10) >= date);
-}
 
 export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange, onDayStateChange = ignoreDayState, onSavedWithoutAccess, onSubstitutionSaved, attendanceReadBlocked = false, attendanceReconciliationNeeded = false }: {
   objectId: string; employees: ObjectEmployeeOption[]; onChanged?: () => Promise<void>; onDayStateChange?: (state: ShiftDayState) => void;
@@ -73,6 +69,11 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const employeesById = new Map(employees.map(employee => [employee.id, employee]));
+  const replacementOptions = replacementShift
+    ? employeesById.get(replacementShift.employeeId)?.activeSubstitutions.filter(
+        (substitution) => isSubstitutionForShift(substitution, replacementShift),
+      ) ?? []
+    : [];
   const closeReplacement = async (): Promise<void> => {
     if (pending) return;
     if (substitutionId && !await confirmDiscard({ title: 'Закрыть подтверждение подмены?', consequence: 'Выбранная подмена не будет подтверждена.', confirmLabel: 'Закрыть' })) return;
@@ -179,7 +180,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       ?? slotFacts.find((item) => !plannedEmployees?.has(item.employeeId) && (plannedEmployees?.size === 1 || substitutions.some(
         (substitution) => substitution.role === 'primary' && substitution.counterpartEmployeeId === item.employeeId,
       )));
-    const eligibleSubstitutions = substitutions.filter(substitution => isEligibleShiftSubstitution(substitution, shift.operationDate));
+    const eligibleSubstitutions = substitutions.filter(substitution => isSubstitutionForShift(substitution, shift));
     return { shift, key, employee, fact, eligibleSubstitutions };
   });
   const waiting = shifts.filter(item => !item.fact);
@@ -269,12 +270,12 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       description="Сменщик получает оплату вместо основного по сохранённым условиям его смены. Факт основному не создаётся."
       footer={<div className="ui-inline"><Button disabled={!!pending} onClick={() => { void closeReplacement(); }}>Отмена</Button><Button variant="primary" pending={!!pending} disabled={!substitutionId || actionsBlocked || !canConfirm || attendanceReconciliationNeeded} onClick={() => {
         if (!replacementShift) return;
-        const substitution = employees.find((e) => e.id === replacementShift.employeeId)?.activeSubstitutions.find((s) => s.id === substitutionId && s.role === 'primary');
+        const substitution = replacementOptions.find((s) => s.id === substitutionId);
         if (substitution) void confirmShift(replacementShift, { substitutionId: substitution.id, replacementEmployeeId: substitution.counterpartEmployeeId });
       }}>Подтвердить подмену</Button></div>}>
       {replacementShift ? <div className={styles.content}>
         <p tabIndex={-1} data-dialog-initial-focus>Основной сотрудник: {employeesById.get(replacementShift.employeeId)?.fullName ?? 'Имя недоступно'} · {shiftTime(replacementShift.startsAt)}–{shiftTime(replacementShift.endsAt)}</p>
-        <Field label="Сменщик из кадровой подмены" required><Select name="substitutionId" value={substitutionId} disabled={!!pending} onChange={(e) => setSubstitutionId(e.target.value)}><option value="">Выберите подмену</option>{employees.find((e) => e.id === replacementShift.employeeId)?.activeSubstitutions.filter((s) => isEligibleShiftSubstitution(s, replacementShift.operationDate)).map((s) => <option key={s.id} value={s.id}>{s.counterpartEmployeeName}</option>)}</Select></Field>
+        <Field label="Сменщик из кадровой подмены" required><Select name="substitutionId" value={substitutionId} disabled={!!pending} onChange={(e) => setSubstitutionId(e.target.value)}><option value="">Выберите подмену</option>{replacementOptions.map((s) => <option key={s.id} value={s.id}>{s.counterpartEmployeeName}</option>)}</Select></Field>
         <p className="ui-text-muted">Если подходящего назначения нет, сначала оформите кадровую подмену в карточке сотрудника. Сервер проверит покрытие всей смены, доступность и отсутствие второго оплачиваемого выхода.</p>
         {error ? <Alert tone="danger">{error}</Alert> : null}
       </div> : null}

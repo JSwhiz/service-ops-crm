@@ -20,6 +20,7 @@ test('timesheet amount enforcement matches scoped read capabilities without chan
   const marker = `acl-timesheet-${randomUUID()}`;
   const template = await prisma.user.findUniqueOrThrow({ where: { login: 'manager1' } });
   const founder = await prisma.user.findUniqueOrThrow({ where: { login: 'founder' } });
+  const founderCookie = await loginAndGetCookieHeader({ baseUrl, login: 'founder', password: 'founder123' });
   const actors = await Promise.all(['deputy_director', 'director', 'manager'].map(async (code) => {
     const role = await prisma.role.findUniqueOrThrow({ where: { code } });
     const user = await prisma.user.create({ data: { login: `${marker}-${code}`, fullName: `${marker}-${code}`,
@@ -182,6 +183,25 @@ test('timesheet amount enforcement matches scoped read capabilities without chan
     assert.equal((await entry(0, 1)).dayValue, 1700);
     assert.equal(await prisma.objectAttendanceFact.count({ where: { objectId: { in: objects.map((object) => object.id) } } }), 0,
       'Manual money and its approval must not fabricate attendance');
+  });
+  await t.test('founder saves a current amount directly but needs another leader for a past amount', {
+    skip: day === 1 ? 'No past date in the current editable month' : false,
+  }, async () => {
+    await reset();
+    const sameDay = await write(0, founderCookie, day, 2_500);
+    assert.equal(sameDay.status, 201, await sameDay.clone().text());
+    assert.ok(Array.isArray(((await sameDay.json()) as TimesheetResponseDto).rows));
+    assert.equal((await entry(0)).dayValue, 2_500);
+
+    const previous = await entry(0, 1);
+    const requestPast = await write(0, founderCookie, 1, 2_600);
+    assert.equal(requestPast.status, 201, await requestPast.clone().text());
+    const pending = await requestPast.json() as { id: string; status: string };
+    assert.equal(pending.status, 'pending');
+    assert.equal((await request(`/approvals/${pending.id}/approve`, founderCookie, {})).status, 403);
+    assert.deepEqual(await entry(0, 1), previous);
+    assert.equal((await request(`/approvals/${pending.id}/approve`, director.cookie, {})).status, 200);
+    assert.equal((await entry(0, 1)).dayValue, 2_600);
   });
   await t.test('selected direct edit elsewhere does not hide an independently permitted control-row exception action', async () => {
     await reset();

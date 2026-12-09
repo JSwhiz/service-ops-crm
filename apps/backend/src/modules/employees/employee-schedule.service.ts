@@ -17,6 +17,7 @@ import {
   UpdateEmployeeSubstitutionDto,
 } from './dto/update-employee-schedule.dto';
 import { canEditEmployee } from './utils/employee-hr-access.util';
+import { parseSubstitutionBoundary } from './utils/substitution-boundary.util';
 
 interface ScheduleActor extends AccessSubject {
   id: string;
@@ -146,7 +147,7 @@ export class EmployeeScheduleService {
       });
       if (!existing) throw new NotFoundException('Substitution not found');
 
-      const endDate = payload.endDate ? new Date(payload.endDate) : existing.endDate;
+      const endDate = payload.endDate ? parseSubstitutionBoundary(payload.endDate, 'end') : existing.endDate;
       if (endDate && endDate < existing.startDate) {
         throw new BadRequestException({
           code: 'SUBSTITUTION_END_BEFORE_START',
