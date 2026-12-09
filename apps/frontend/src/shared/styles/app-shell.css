@@ -645,6 +645,7 @@
 
 .app-header .notification-browser-permission {
   width: 100%;
+  flex: 0 0 auto;
   padding: 10px 14px;
   border: 0;
   border-bottom: 1px solid var(--ui-border);
@@ -717,37 +718,19 @@
 @media (max-width: 760px) {
   .app-shell,
   .app-shell[data-sidebar-expanded='true'] {
-    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell:has(.chat-page-stack) {
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .app-shell .app-sidebar {
-    /* A percentage width becomes viewport-wide when entering the desktop
-     * width transition. Keep the existing mobile rail explicit instead. */
-    width: 58px;
-  }
-
-  .app-sidebar__brand-row {
-    justify-content: center;
-    padding-inline: 7px;
-  }
-
-  .app-sidebar__brand {
-    flex: 0 0 36px;
-  }
-
-  .app-sidebar__brand-copy,
-  .app-sidebar__toggle,
-  .app-sidebar__link-label {
     display: none;
   }
 
-  .app-sidebar__nav {
-    padding-inline: 6px;
-  }
-
-  .app-sidebar__link {
-    justify-content: center;
-    padding-inline: 0;
+  html:has(#mobile-navigation[open]) {
+    overflow: hidden;
   }
 
   .app-header {
@@ -995,16 +978,6 @@
   }
 }
 
-@media (max-width: 760px) {
-  .app-shell:not([data-sidebar-expanded='true']) .app-sidebar__link,
-  .app-shell:not([data-sidebar-expanded='true']) .app-sidebar__nav-main,
-  .app-shell:not([data-sidebar-expanded='true']) .app-sidebar__nav-bottom {
-    width: 44px;
-    min-width: 44px;
-    max-width: 44px;
-  }
-}
-
 /* Header communication controls */
 
 .app-header__icon-link--with-badge {
@@ -1059,9 +1032,7 @@
 }
 
 .app-header .notification-bell__trigger:hover,
-.app-header .notification-bell__trigger[aria-expanded='true'],
-.app-header .notification-bell__trigger:focus,
-.app-header .notification-bell__trigger:focus-visible {
+.app-header .notification-bell__trigger[aria-expanded='true'] {
   outline: 0;
   border-color: transparent;
   background: var(--ui-surface-hover);
@@ -1085,7 +1056,10 @@
   right: 0;
   width: min(380px, calc(100vw - 24px));
   max-height: min(520px, calc(100dvh - 86px));
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
@@ -1101,6 +1075,7 @@
   padding: 0 14px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-surface);
+  flex: 0 0 auto;
 }
 
 .app-header .notification-popover__header strong {
@@ -1124,9 +1099,7 @@
   cursor: pointer;
 }
 
-.app-header .notification-popover__header button:hover,
-.app-header .notification-popover__header button:focus,
-.app-header .notification-popover__header button:focus-visible {
+.app-header .notification-popover__header button:hover {
   outline: 0;
   background: var(--ui-accent-subtle);
   color: var(--ui-accent-pressed);
@@ -1135,6 +1108,7 @@
 }
 
 .app-header .notification-popover__list {
+  min-height: 0;
   max-height: min(460px, calc(100dvh - 140px));
   overflow-y: auto;
   padding: 6px;
@@ -1168,14 +1142,24 @@
   cursor: pointer;
 }
 
-.app-header .notification-item:hover,
-.app-header .notification-item:focus,
-.app-header .notification-item:focus-visible {
+.app-header .notification-item:hover {
   outline: 0;
   border-color: transparent;
   background: var(--ui-surface-hover);
   box-shadow: none;
   transform: none;
+}
+
+.app-header .notification-bell__trigger:focus-visible,
+.app-header .notification-popover button:focus-visible,
+.app-header .notification-popover:focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: -2px;
+}
+
+.app-header .notification-popover button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .app-header .notification-item--unread {
@@ -1220,13 +1204,36 @@
 }
 
 @media (max-width: 760px) {
+  .app-header .notification-bell {
+    position: static;
+  }
+
+  .app-header .notification-bell__trigger {
+    overflow: visible;
+  }
+
+  .app-header .notification-bell__trigger > .notification-bell__badge {
+    top: 8px;
+    right: 8px;
+    width: 10px;
+    min-width: 10px;
+    height: 10px;
+    padding: 0;
+    border: 2px solid var(--ui-surface);
+    font-size: 0;
+  }
+
   .app-header .notification-popover {
-    position: fixed;
-    top: calc(var(--ui-topbar-height) + 6px);
+    top: calc(100% + 6px);
     right: 10px;
     left: 10px;
     width: auto;
-    max-height: calc(100dvh - var(--ui-topbar-height) - 16px);
+    max-height: min(520px, calc(100dvh - var(--ui-topbar-height) - 36px));
+  }
+
+  .app-header .notification-popover__header button,
+  .app-header .notification-browser-permission {
+    min-height: 44px;
   }
 }
 
@@ -1249,6 +1256,12 @@
   }
 }
 
+@media (min-width: 1081px) and (any-pointer: coarse) {
+  .app-header .global-command-trigger {
+    width: min(360px, 100%);
+  }
+}
+
 @media (max-width: 760px) {
   .app-header {
     gap: 4px;
@@ -1260,6 +1273,7 @@
   }
 
   .app-header__actions {
+    position: static;
     flex: 0 0 auto;
   }
 

@@ -9,6 +9,7 @@ import styles from './overflow-menu.module.css';
 export interface OverflowMenuItem {
   key: string;
   label: string;
+  icon?: React.ReactNode;
   onSelect: () => void;
   tone?: 'default' | 'danger';
   disabled?: boolean;
@@ -197,7 +198,10 @@ export function OverflowMenu({
                   item.onSelect();
                 }}
               >
-                <span>{item.label}</span>
+                <span className={styles.itemLabel}>
+                  {item.icon ? <span className={styles.itemIcon} aria-hidden="true">{item.icon}</span> : null}
+                  {item.label}
+                </span>
                 {item.disabled && item.disabledReason ? (
                   <span className={styles.reason}>{item.disabledReason}</span>
                 ) : null}

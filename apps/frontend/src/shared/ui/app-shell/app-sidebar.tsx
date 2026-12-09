@@ -6,6 +6,8 @@ import React from 'react';
 import { useAuth } from '@/shared/auth/use-auth';
 import { NavLink } from '@/shared/ui/nav-link/nav-link';
 
+import styles from './app-shell.client.module.css';
+
 interface AppSidebarProps {
   expanded: boolean;
   onToggle: () => void;
@@ -82,7 +84,7 @@ function ToggleIcon({ expanded }: { expanded: boolean }): React.JSX.Element {
   );
 }
 
-export function AppSidebar({ expanded, onToggle }: AppSidebarProps): React.JSX.Element {
+export function AppNavigation({ onNavigate }: { onNavigate?: () => void }): React.JSX.Element {
   const { user } = useAuth();
   const canAccessApprovals = user?.capabilities?.canAccessApprovals ?? false;
   const canAccessEmployeesHr = user?.capabilities?.canAccessEmployeesHr ?? false;
@@ -104,6 +106,40 @@ export function AppSidebar({ expanded, onToggle }: AppSidebarProps): React.JSX.E
   const canAccessUserSubstitutions = user?.capabilities?.canAccessUserSubstitutions ?? true;
   const canManageUserAccess = user?.capabilities?.canManageUserAccess ?? false;
 
+  const links: ReadonlyArray<readonly [boolean, string, string, IconName]> = [
+    [canAccessDashboard, '/dashboard', 'Рабочий стол', 'workspace'],
+    [canAccessApprovals, '/approvals', 'Согласования', 'approvals'],
+    [canAccessObjects, '/objects', 'Объекты', 'objects'],
+    [canAccessCounterparties, '/counterparties', 'Контрагенты', 'counterparties'],
+    [canAccessOneTimeOrders || canViewOneTimeOrderReviews, '/one-time-orders', 'Разовые заказы', 'orders'],
+    [canAccessAccountability, '/accountability', 'Подотчёт', 'accountability'],
+    [canAccessInventory, '/inventory', 'Расходники', 'inventory'],
+    [canAccessMats, '/rubber-mats', 'Ковры', 'mats'],
+    [canAccessEquipment, '/equipment', 'Оборудование', 'equipment'],
+    [canAccessTasks, '/tasks', 'Задачи', 'tasks'],
+    [canAccessTimesheet, '/timesheet', 'Табель', 'timesheet'],
+    [canAccessUserAbsences, '/user-absences', 'Календарь', 'calendar'],
+    [canAccessVisitPlans, '/visit-plans', 'План на день', 'tasks'],
+    [canAccessUserSubstitutions, '/user-substitutions', 'Замещения', 'substitutions'],
+    [canAccessCandidates, '/candidates', 'Кандидаты', 'candidates'],
+    [canAccessEmployeesHr, '/employees', 'Сотрудники', 'employees'],
+  ];
+
+  return (
+    <nav className={onNavigate ? styles.mobileNavigation : 'app-sidebar__nav'} aria-label={onNavigate ? 'Основная навигация' : undefined}>
+      <div className="app-sidebar__nav-main">
+        {links.filter(([allowed]) => allowed).map(([, href, label, icon]) => (
+          <NavLink key={href} href={href} label={label} icon={<Icon name={icon} />} onNavigate={onNavigate} showTooltip={!onNavigate} />
+        ))}
+      </div>
+      <div className="app-sidebar__nav-bottom">
+        {canManageUserAccess ? <NavLink href="/settings" label="Пользователи и доступы" icon={<Icon name="settings" />} onNavigate={onNavigate} showTooltip={!onNavigate} /> : null}
+      </div>
+    </nav>
+  );
+}
+
+export function AppSidebar({ expanded, onToggle }: AppSidebarProps): React.JSX.Element {
   return (
     <aside className="app-sidebar" aria-label="Основная навигация">
       <div className="app-sidebar__brand-row">
@@ -125,34 +161,7 @@ export function AppSidebar({ expanded, onToggle }: AppSidebarProps): React.JSX.E
         </button>
       </div>
 
-      <nav className="app-sidebar__nav">
-        <div className="app-sidebar__nav-main">
-          {canAccessDashboard ? <NavLink href="/dashboard" label="Рабочий стол" icon={<Icon name="workspace" />} /> : null}
-          {canAccessApprovals ? <NavLink href="/approvals" label="Согласования" icon={<Icon name="approvals" />} /> : null}
-          {canAccessObjects ? <NavLink href="/objects" label="Объекты" icon={<Icon name="objects" />} /> : null}
-          {canAccessCounterparties ? (
-            <NavLink href="/counterparties" label="Контрагенты" icon={<Icon name="counterparties" />} />
-          ) : null}
-          {canAccessOneTimeOrders || canViewOneTimeOrderReviews ? (
-            <NavLink href="/one-time-orders" label="Разовые заказы" icon={<Icon name="orders" />} />
-          ) : null}
-          {canAccessAccountability ? <NavLink href="/accountability" label="Подотчёт" icon={<Icon name="accountability" />} /> : null}
-          {canAccessInventory ? <NavLink href="/inventory" label="Расходники" icon={<Icon name="inventory" />} /> : null}
-          {canAccessMats ? <NavLink href="/rubber-mats" label="Ковры" icon={<Icon name="mats" />} /> : null}
-          {canAccessEquipment ? <NavLink href="/equipment" label="Оборудование" icon={<Icon name="equipment" />} /> : null}
-          {canAccessTasks ? <NavLink href="/tasks" label="Задачи" icon={<Icon name="tasks" />} /> : null}
-          {canAccessTimesheet ? <NavLink href="/timesheet" label="Табель" icon={<Icon name="timesheet" />} /> : null}
-          {canAccessUserAbsences ? <NavLink href="/user-absences" label="Календарь" icon={<Icon name="calendar" />} /> : null}
-          {canAccessVisitPlans ? <NavLink href="/visit-plans" label="План на день" icon={<Icon name="tasks" />} /> : null}
-          {canAccessUserSubstitutions ? <NavLink href="/user-substitutions" label="Замещения" icon={<Icon name="substitutions" />} /> : null}
-          {canAccessCandidates ? <NavLink href="/candidates" label="Кандидаты" icon={<Icon name="candidates" />} /> : null}
-          {canAccessEmployeesHr ? <NavLink href="/employees" label="Сотрудники" icon={<Icon name="employees" />} /> : null}
-        </div>
-
-        <div className="app-sidebar__nav-bottom">
-          {canManageUserAccess ? <NavLink href="/settings" label="Пользователи и доступы" icon={<Icon name="settings" />} /> : null}
-        </div>
-      </nav>
+      <AppNavigation />
     </aside>
   );
 }
