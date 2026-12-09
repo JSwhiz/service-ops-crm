@@ -674,37 +674,69 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
     }
   };
 
+  const invalidSections = new Set(visibleNativeIssues.map(issue =>
+    issue.sectionId === 'articles' ? 'payment' : issue.sectionId === 'setup' ? 'contract' : issue.sectionId
+  ));
+  if (invalidBudgetMonths.length > 0) invalidSections.add('payment');
+  const sectionHasData: Record<string, boolean> = {
+    basic: Boolean(form.name.trim() && form.address.trim()),
+    contract: Boolean(contacts.length || (allowLinkCounterparty && selectedCounterparty) ||
+      (createCaps?.setup.core && (setup.legalName || setup.contractStartsOn || setup.contractEndsOn || setup.plannedLaunchDate || setup.salesResponsibleUserId)) ||
+      (createCaps?.setup.contract && setup.contractMonthlyAmount)),
+    staffing: Boolean(responsibleUserId || managerUserIds.length || (createCaps?.schedule && positions.length)),
+    payment: Boolean((canEditInitialBudget && setup.budgets.length) || (createCaps?.contours && payContours.length) ||
+      (createCaps?.rates && (automaticSeasons || Number(form.monthlySalary) || Number(form.dailyRate))) ||
+      form.windowCleaningMode !== 'notprovided' || form.winterTractorMode !== 'none'),
+    instructions: Boolean(form.engineeringRequired || form.notes.trim() || (createCaps?.materials && form.instructionStepsText.trim())),
+  };
+  const sectionState = (id: string): string => invalidSections.has(id) ? 'Проверьте поля' : sectionHasData[id] ? 'Есть данные' : '';
+  const sectionName = (section: typeof OBJECT_CREATE_SECTIONS[number]): string => {
+    const state = sectionState(section.id);
+    return state ? `${section.label} · ${state}` : section.label;
+  };
+
   if (createdWithoutAccess) return <div className="ui-page"><BackLink href="/objects">Объекты</BackLink>
     <Alert tone="success" role="status">Объект создан. Доступ изменился, поэтому данные объекта скрыты. Повторять создание не нужно.</Alert>
   </div>;
 
+  if (!allowCreateObject) return <div className="ui-page"><BackLink href="/objects">Объекты</BackLink>
+    <PageHeader title="Новый объект" />
+    <Alert tone="info">У вас нет права создавать объекты.</Alert>
+  </div>;
+
+  const nameIssue = visibleNativeIssues.find(issue => issue.control.id === 'new-object-name');
+  const addressIssue = visibleNativeIssues.find(issue => issue.control.id === 'new-object-address');
+
   return (
-    <div className={`ui-page object-create-page ${styles.page}`}>
+    <div className={`ui-page object-create-page ${styles.page}`} data-basic={activeSection === 'basic'}>
       {omissionDialog}
       {exitDialog}
       <div className={styles.pageHead}>
         <button className={styles.returnLink} type="button" onClick={() => void requestClose()} disabled={isSubmitting}>
           ← К объектам
         </button>
-        <PageHeader title="Новый объект" description="Начните с названия и адреса. Остальные сведения можно заполнить сейчас или добавить позже." />
+        <PageHeader title="Новый объект" description="Для создания нужны название и адрес. Остальное можно заполнить позже." />
       </div>
       <div className={styles.workspace}>
         <nav className={styles.sectionMenu} aria-label="Разделы создания объекта">
-          {OBJECT_CREATE_SECTIONS.map(section => (
-            <button
-              key={section.id}
-              type="button"
-              aria-current={activeSection === section.id ? 'step' : undefined}
-              aria-invalid={section.id === 'payment' && invalidBudgetMonths.length > 0 ? true : undefined}
-              onClick={() => changeSection(section.id)}
-            >
-              {section.label}{section.id === 'payment' && invalidBudgetMonths.length > 0 ? ' · ошибка' : ''}
-            </button>
+          {OBJECT_CREATE_SECTIONS.map((section, index) => (
+            <React.Fragment key={section.id}>
+              {index === 1 ? <span className={styles.optionalLabel}>Дополнительные разделы</span> : null}
+              <button
+                type="button"
+                aria-current={activeSection === section.id ? 'step' : undefined}
+                aria-invalid={invalidSections.has(section.id) || undefined}
+                onClick={() => changeSection(section.id)}
+              >
+                <span>{section.label}</span>
+                {sectionState(section.id) ? <small>{sectionState(section.id)}</small> : null}
+              </button>
+            </React.Fragment>
           ))}
         </nav>
         <div className={styles.mobileSections}>
           <SelectField label="Раздел формы" value={activeSection} clearable={false} searchable={false}
-            options={OBJECT_CREATE_SECTIONS.map(section => ({ value: section.id, label: section.label }))}
+            options={OBJECT_CREATE_SECTIONS.map(section => ({ value: section.id, label: sectionName(section) }))}
             onChange={changeSection} />
         </div>
         <Surface className={styles.editorPanel} padding="md">
@@ -717,25 +749,62 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           {hasSavedDraft && dirty ? 'После сохранения появились новые изменения.' : draftNotice}
         </Alert>
       ) : null}
+        {error || visibleNativeIssues.length > 0 || invalidBudgetMonths.length > 0 ? (
+          <Alert tone="danger" role="alert" className={styles.formError}>
+            <strong>Проверьте данные объекта</strong>
+            {error ? <p>{error}</p> : null}
+            {visibleNativeIssues.length || invalidBudgetMonths.length ? (
+              <ul className={styles.validationLinks}>
+                {visibleNativeIssues.map((issue, index) => <li key={index}>
+                  <button type="button" onClick={() => revealField(issue)}>
+                    {issue.control.labels?.[0]?.textContent?.trim() || 'Проверить поле'} · {issue.control.validationMessage || issue.message}
+                  </button>
+                </li>)}
+                {invalidBudgetMonths.map(row => <li key={row.category}>
+                  <button type="button" onClick={() => revealBudgetMonth(row.category)}>{budgetMonthError(row)}</button>
+                </li>)}
+              </ul>
+            ) : null}
+          </Alert>
+        ) : null}
       <DateInputDraftContext.Provider value={{ entries: dateInputDrafts, change: changeDateInputDraft }}>
       <form ref={formRef} id="object-create-form" className={styles.form} data-active-section={activeSection} noValidate onSubmit={handleSubmit}>
-        <section data-create-section="basic" className={styles.section}>
+        <section data-create-section="basic" className={`${styles.section} ${styles.basicSection}`}>
           <div className={styles.sectionHeader}>
             <h2>Основные данные</h2>
           </div>
 
-          <div className={styles.fieldGrid}>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Название объекта <span aria-hidden="true">*</span></span>
+          <div className={styles.requiredFields}>
+            <div className={styles.field}>
+              <label className={styles.fieldLabel} htmlFor="new-object-name">Название объекта <span aria-hidden="true">*</span></label>
               <input
+                id="new-object-name"
+                aria-invalid={Boolean(nameIssue) || undefined}
+                aria-describedby={nameIssue ? 'new-object-name-error' : undefined}
                 value={form.name}
                 onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
                 placeholder="Например, ЖК Северный"
                 disabled={isSubmitting}
                 required
               />
-            </label>
-
+              {nameIssue ? <span className={styles.inlineError} id="new-object-name-error">{nameIssue.message}</span> : null}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.fieldLabel} htmlFor="new-object-address">Адрес <span aria-hidden="true">*</span></label>
+              <input
+                id="new-object-address"
+                aria-invalid={Boolean(addressIssue) || undefined}
+                aria-describedby={addressIssue ? 'new-object-address-error' : undefined}
+                value={form.address}
+                onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))}
+                placeholder="Город, улица, дом"
+                disabled={isSubmitting}
+                required
+              />
+              {addressIssue ? <span className={styles.inlineError} id="new-object-address-error">{addressIssue.message}</span> : null}
+            </div>
+          </div>
+          <div className={`${styles.fieldGrid} ${styles.basicOptions}`}>
             <label className={styles.field}>
               <span className={styles.fieldLabel}>Краткое обозначение</span>
               <input
@@ -745,27 +814,14 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
                 disabled={isSubmitting}
               />
             </label>
-
-            <label className={`${styles.field} ${styles.fullWidth}`}>
-              <span className={styles.fieldLabel}>Адрес <span aria-hidden="true">*</span></span>
-              <input
-                value={form.address}
-                onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))}
-                placeholder="Город, улица, дом"
-                disabled={isSubmitting}
-                required
-              />
-            </label>
-
-            <div className={styles.fullWidth}>
-              <SelectField label="Статус" clearable={false} searchable={false} value={form.status}
-                options={STATUS_OPTIONS} onChange={(value) => setForm((prev) => ({ ...prev, status: value }))} disabled={isSubmitting} />
-            </div>
+            <SelectField label="Статус" clearable={false} searchable={false} value={form.status}
+              options={STATUS_OPTIONS} onChange={(value) => setForm((prev) => ({ ...prev, status: value }))} disabled={isSubmitting} />
           </div>
           {setupCapabilities.canEditCore ? <ObjectServiceAreas value={setup} onChange={setSetup} disabled={isSubmitting} /> : null}
         </section>
 
         <section data-create-section="contract" className={styles.section}>
+            <div className={styles.sectionHeader}><h2>Привязка контрагента</h2></div>
             {allowLinkCounterparty ? (
               <div className={`${styles.field} ${styles.fullWidth}`}>
                 <SearchableSelect
@@ -797,19 +853,8 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
                 />
               </div>
             ) : null}
-          {!allowLinkCounterparty && <p className={styles.helperText}>Привязка контрагента недоступна с текущими правами.</p>}
-        </section>
-
-        <section data-create-section="setup" className={styles.section}>
-          <AccessSnapshotBoundary blocked={!createCaps || !(createCaps.setup.core || createCaps.setup.contract || createCaps.setup.budgets || createCaps.setup.coefficient)}>
-          <ObjectSetupEditor value={{ ...setup, ...(createCaps?.setup.core ? {} : { legalName: '', areaSqM: '', plannedLaunchDate: '', contractStartsOn: '', contractEndsOn: '', salesResponsibleUserId: '' }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: '' }), ...(canEditInitialBudget ? {} : { budgets: [] }), ...(createCaps?.setup.coefficient ? {} : { coefficient: '' }) }} onChange={(next) => setSetup((current) => ({ ...next, ...(createCaps?.setup.core ? {} : { legalName: current.legalName, areaSqM: current.areaSqM, plannedLaunchDate: current.plannedLaunchDate, contractStartsOn: current.contractStartsOn, contractEndsOn: current.contractEndsOn, salesResponsibleUserId: current.salesResponsibleUserId }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: current.contractMonthlyAmount }), ...(canEditInitialBudget ? {} : { budgets: current.budgets }), ...(createCaps?.setup.coefficient ? {} : { coefficient: current.coefficient }) }))} capabilities={setupCapabilities} disabled={isSubmitting}
-            activeSection={activeSection === 'payment' ? 'articles' : 'contract'}
-            invalidBudgetMonths={invalidBudgetMonths.map(row => row.category)}
-            counterpartyLegalName={selectedCounterparty?.legalName}
-            selectedSalesUser={responsibleOptions.find((option) => option.value === setup.salesResponsibleUserId)}
-            searchUsers={async (q) => (await listSystemUsers({ purpose: 'object_responsible', q, limit: 20 })).map((candidate) => ({ value: candidate.id, label: getUserDisplayName(candidate), description: getUserSecondaryLabel(candidate) ?? undefined }))} />
-          </AccessSnapshotBoundary>
-
+          {allowLinkCounterparty ? <p className={styles.helperText}>Юридическое наименование в договоре можно указать отдельно.</p>
+            : <p className={styles.helperText}>Привязка контрагента недоступна с текущими правами.</p>}
         </section>
 
         <section data-create-section="payment" className={styles.section}>
@@ -835,10 +880,22 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           </div></AccessSnapshotBoundary>
         </section>
 
+        <section data-create-section="setup" className={styles.section}>
+          <AccessSnapshotBoundary blocked={!createCaps || !(createCaps.setup.core || createCaps.setup.contract || createCaps.setup.budgets || createCaps.setup.coefficient)}>
+          <ObjectSetupEditor value={{ ...setup, ...(createCaps?.setup.core ? {} : { legalName: '', areaSqM: '', plannedLaunchDate: '', contractStartsOn: '', contractEndsOn: '', salesResponsibleUserId: '' }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: '' }), ...(canEditInitialBudget ? {} : { budgets: [] }), ...(createCaps?.setup.coefficient ? {} : { coefficient: '' }) }} onChange={(next) => setSetup((current) => ({ ...next, ...(createCaps?.setup.core ? {} : { legalName: current.legalName, areaSqM: current.areaSqM, plannedLaunchDate: current.plannedLaunchDate, contractStartsOn: current.contractStartsOn, contractEndsOn: current.contractEndsOn, salesResponsibleUserId: current.salesResponsibleUserId }), ...(createCaps?.setup.contract ? {} : { contractMonthlyAmount: current.contractMonthlyAmount }), ...(canEditInitialBudget ? {} : { budgets: current.budgets }), ...(createCaps?.setup.coefficient ? {} : { coefficient: current.coefficient }) }))} capabilities={setupCapabilities} disabled={isSubmitting}
+            activeSection={activeSection === 'payment' ? 'articles' : 'contract'}
+            invalidBudgetMonths={invalidBudgetMonths.map(row => row.category)}
+            counterpartyLegalName={selectedCounterparty?.legalName}
+            selectedSalesUser={responsibleOptions.find((option) => option.value === setup.salesResponsibleUserId)}
+            searchUsers={async (q) => (await listSystemUsers({ purpose: 'object_responsible', q, limit: 20 })).map((candidate) => ({ value: candidate.id, label: getUserDisplayName(candidate), description: getUserSecondaryLabel(candidate) ?? undefined }))} />
+          </AccessSnapshotBoundary>
+
+        </section>
+
         <section data-create-section="staffing" className={styles.section}>
           <div className={styles.sectionHeader}>
             <div className={styles.sectionTitleRow}>
-              <h2>Команда объекта</h2>
+              <h2>Ответственные и менеджеры</h2>
             </div>
           </div>
 
@@ -893,7 +950,8 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
 
         <section data-create-section="payment" className={styles.section}>
           <AccessSnapshotBoundary blocked={!createCaps?.contours}>
-          <h2 className="ui-section-title">Отдельные условия оплаты</h2>
+          <details className={styles.optionalFields} open={payContours.length > 0 || undefined}>
+          <summary>Отдельные условия оплаты</summary>
           <p className={styles.helperText}>Необязательно. Для дневной и ночной работы можно явно задать разные контуры. Каждый контур оплачивается сотруднику один раз в день; разные контуры суммируются. Они применимы к оплате за выход, не к месячной модели.</p>
           {payContours.map((contour) => <div key={contour.code} className={styles.section}>
             <PayContourEditor value={contour} disabled={isSubmitting || !createCaps?.contours} onChange={(next) => setPayContours((previous) => previous.map((item) => item.code === contour.code ? next : item))} />
@@ -901,11 +959,13 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
             {positions.some((position) => position.groups.some((group) => group.intervals.some((interval) => interval.contourId === `draft:${contour.code}`))) ? <p className={styles.helperText}>Чтобы убрать условия, сначала выберите другие в интервалах графика.</p> : null}
           </div>)}
           <div><Button disabled={isSubmitting} onClick={() => setPayContours((previous) => [...previous, newContourDraft()])}>Добавить условия оплаты</Button></div>
+          </details>
           </AccessSnapshotBoundary>
         </section>
 
         <section data-create-section="staffing" className={styles.section}>
           <AccessSnapshotBoundary blocked={!createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}>
+          <p className={styles.helperText}>Добавьте штатную позицию, чтобы задать график выходов сотрудников.</p>
           <PositionsEditor value={positions} onChange={setPositions} disabled={isSubmitting || !createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}
             contours={createCaps?.contours ? payContours.map((contour) => ({ value: `draft:${contour.code}`, label: contour.name || 'Новые условия оплаты' })) : []} canSelectPayConditions={createCaps?.selectPayConditions ?? false}
             onPreview={createCaps?.preview ? (position, from, to) => previewNewObjectSchedule({ from, to, draft: positionPayload(position) }) : undefined}
@@ -921,7 +981,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
 
         <section data-create-section="payment" className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h2>Сезонные работы</h2>
+            <h2>Особые работы по сезонам</h2>
           </div>
 
           <div className={styles.fieldGrid}>
@@ -970,13 +1030,13 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
             placeholder="Один постоянный шаг на строку, например: Проверить входную группу"
             disabled={isSubmitting || !createCaps?.materials}
           />
-          <p className={styles.helperText}>Это постоянные инструкции, а не отметки выполнения смены. Отчёт по каждому выходу добавим отдельно.</p>
+          <p className={styles.helperText}>Эти инструкции действуют постоянно. Результат конкретной смены фиксируется в дневном отчёте.</p>
           </AccessSnapshotBoundary>
         </section>
 
         <section data-create-section="instructions" className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h2>Что важно знать об объекте</h2>
+            <h2>Заметки об объекте</h2>
           </div>
           <textarea
             className={styles.notesField}
@@ -993,26 +1053,9 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
         </Surface>
       </div>
       <div className={styles.actionBar}>
-        {error || visibleNativeIssues.length > 0 || invalidBudgetMonths.length > 0 ? (
-          <Alert tone="danger" role="alert" className={styles.formError}>
-            {error ? <p>{error}</p> : null}
-            {visibleNativeIssues.length || invalidBudgetMonths.length ? (
-              <ul className={styles.validationLinks}>
-                {visibleNativeIssues.map((issue, index) => <li key={index}>
-                  <button type="button" onClick={() => revealField(issue)}>
-                    {issue.control.labels?.[0]?.textContent?.trim() || 'Проверить поле'} · {issue.control.validationMessage || issue.message}
-                  </button>
-                </li>)}
-                {invalidBudgetMonths.map(row => <li key={row.category}>
-                  <button type="button" onClick={() => revealBudgetMonth(row.category)}>{budgetMonthError(row)}</button>
-                </li>)}
-              </ul>
-            ) : null}
-          </Alert>
-        ) : null}
         <div className={styles.actions}>
           <span className={styles.saveState} role="status">
-            {dirty ? 'Есть несохранённые изменения' : hasSavedDraft ? 'Черновик сохранён в этой вкладке' : ''}
+            {dirty ? 'Есть несохранённые изменения' : hasSavedDraft ? 'Черновик сохранён в этой вкладке' : 'Черновик хранится в этой вкладке'}
           </span>
           <Button type="button" onClick={persistDraft} disabled={isSubmitting || !allowCreateObject || !createCaps?.base || !dirty}>Сохранить черновик</Button>
           <Button variant="primary" type="submit" form="object-create-form" disabled={isSubmitting || !allowCreateObject || !createCaps?.base || !referencesReady}>

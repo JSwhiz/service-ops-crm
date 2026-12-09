@@ -344,51 +344,10 @@ export function ObjectEditForm({
   return (
     <form className={`${styles.surface} ${styles.editForm}`} onSubmit={handleSubmit}>
       <div>
-        <h2 className={styles.title}>{mode === 'compensation' ? 'Ставки и графики объекта' : 'Данные объекта'}</h2>
+        <h2 className={styles.title}>{mode === 'compensation' ? 'Ставки и графики объекта' : 'Основные данные'}</h2>
       </div>
 
-      {mode === 'full' ? <>
-      <section className={styles.formGrid} aria-label="Сезонные параметры">
-        <WindowCleaningFields value={form} onChange={next => setForm(previous => ({ ...previous, ...next }))} disabled={!canEditObject || isSubmitting} legacySummer={form.summerWindowCleaning} />
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Зимний профиль: трактор</span>
-          <Select value={form.winterTractorMode} onChange={(event) => setForm((prev) => ({ ...prev, winterTractorMode: event.target.value as typeof prev.winterTractorMode }))} disabled={!canEditObject || isSubmitting}>
-            <option value="none">Не нужен</option>
-            <option value="with_removal">С вывозом</option>
-            <option value="without_removal">Без вывоза</option>
-          </Select>
-        </label>
-      </section>
-
-      <section className={styles.formGrid} aria-label="Дополнительные работы">
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Дополнительные работы</span>
-          <span><input type="checkbox" checked={form.engineeringRequired} onChange={(event) => setForm((prev) => ({ ...prev, engineeringRequired: event.target.checked }))} disabled={!canEditObject || isSubmitting} /> Инженерка</span>
-        </label>
-      </section>
-      </> : null}
-
-      <section aria-label="Условия оплаты">
-        {canManageCompensationRates && !canEditLegacyCompensation ? <p className={styles.inlineHelp}>{compensationReadError ? 'Не удалось проверить действующие условия оплаты.' : legacyCompensation?.objectId !== item.id ? 'Проверяем действующие условия оплаты…' : 'Условия оплаты меняются отдельно с выбранной даты.'} <a href={`/objects/${item.id}#planning`}>Открыть условия оплаты и фонд команды</a></p> : <>
-        <ObjectCompensationProfiles
-          value={compensationProfiles}
-          disabled={!canEditLegacyCompensation || isSubmitting}
-          onChange={(nextValue) => setForm((previous) => ({ ...previous, ...nextValue }))}
-        />
-        {!canManageCompensationRates ? (
-          <p className={styles.inlineHelp}>Нет действующего права изменять условия оплаты объекта.</p>
-        ) : null}
-        </>}
-      </section>
-
-      {mode === 'full' ? <>
-      <section className={styles.formGrid} aria-label="Инструкции для объекта">
-        <label className={`${styles.field} ${styles.fullWidth}`}>
-          <span className={styles.fieldLabel}>Постоянные инструкции — один шаг на строку</span>
-          <textarea value={form.instructionStepsText} onChange={(event) => setForm((prev) => ({ ...prev, instructionStepsText: event.target.value }))} disabled={!canEditObject || !item.capabilities.canManageMaterials || isSubmitting} rows={4} />
-        </label>
-      </section>
-
+      {mode === 'full' ? <section id="edit-main" className={styles.editSection} aria-label="Основные данные">
       <div className={styles.formGrid}>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Название</span>
@@ -478,9 +437,7 @@ export function ObjectEditForm({
         </div> : null}
 
       </div>
-      </> : null}
-
-      {mode === 'full' ? <div className={styles.formGrid}>
+      <div className={styles.formGrid}>
         <label className={`${styles.field} ${styles.fullWidth}`}>
           <span className={styles.fieldLabel}>Комментарий</span>
           <textarea
@@ -489,7 +446,56 @@ export function ObjectEditForm({
             disabled={!canEditObject || isSubmitting}
           />
         </label>
-      </div> : null}
+      </div>
+      </section> : null}
+      {mode === 'full' ? <>
+      <section id="edit-season" className={styles.editSection} aria-label="Сезонные работы">
+        <h3 className="ui-section-title">Сезонные работы</h3>
+        <div className={styles.formGrid}>
+        <WindowCleaningFields value={form} onChange={next => setForm(previous => ({ ...previous, ...next }))} disabled={!canEditObject || isSubmitting} legacySummer={form.summerWindowCleaning} />
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Зимний профиль: трактор</span>
+          <Select value={form.winterTractorMode} onChange={(event) => setForm((prev) => ({ ...prev, winterTractorMode: event.target.value as typeof prev.winterTractorMode }))} disabled={!canEditObject || isSubmitting}>
+            <option value="none">Не нужен</option>
+            <option value="with_removal">С вывозом</option>
+            <option value="without_removal">Без вывоза</option>
+          </Select>
+        </label>
+        </div>
+      </section>
+
+      <section className={styles.formGrid} aria-label="Дополнительные работы">
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Дополнительные работы</span>
+          <span><input type="checkbox" checked={form.engineeringRequired} onChange={(event) => setForm((prev) => ({ ...prev, engineeringRequired: event.target.checked }))} disabled={!canEditObject || isSubmitting} /> Инженерка</span>
+        </label>
+      </section>
+      </> : null}
+
+      <section id="edit-rates" className={styles.editSection} aria-label="Условия оплаты">
+        <h3 className="ui-section-title">Условия оплаты</h3>
+        {canManageCompensationRates && !canEditLegacyCompensation ? <p className={styles.inlineHelp}>{compensationReadError ? 'Не удалось проверить действующие условия оплаты.' : legacyCompensation?.objectId !== item.id ? 'Проверяем действующие условия оплаты…' : 'Условия оплаты меняются отдельно с выбранной даты.'} <a href={`/objects/${item.id}#planning`}>Открыть условия оплаты и фонд команды</a></p> : <>
+        <ObjectCompensationProfiles
+          value={compensationProfiles}
+          disabled={!canEditLegacyCompensation || isSubmitting}
+          onChange={(nextValue) => setForm((previous) => ({ ...previous, ...nextValue }))}
+        />
+        {!canManageCompensationRates ? (
+          <p className={styles.inlineHelp}>Нет действующего права изменять условия оплаты объекта.</p>
+        ) : null}
+        </>}
+      </section>
+
+      {mode === 'full' ? <>
+      <section id="edit-instructions" className={styles.editSection} aria-label="Инструкции для объекта">
+        <h3 className="ui-section-title">Инструкции</h3>
+        <label className={`${styles.field} ${styles.fullWidth}`}>
+          <span className={styles.fieldLabel}>Постоянные инструкции — один шаг на строку</span>
+          <textarea value={form.instructionStepsText} onChange={(event) => setForm((prev) => ({ ...prev, instructionStepsText: event.target.value }))} disabled={!canEditObject || !item.capabilities.canManageMaterials || isSubmitting} rows={4} />
+        </label>
+      </section>
+
+      </> : null}
 
       {!canEditObject && mode === 'full' ? <div className={styles.notice} role="status">Редактирование карточки недоступно. Черновик сохранён. Условия оплаты можно менять только при отдельном действующем праве.</div> : null}
       {error ? <div className={styles.error}>{error}</div> : null}
@@ -497,7 +503,7 @@ export function ObjectEditForm({
 
       <div className={styles.actions}>
         <Button variant="primary" type="submit" pending={isSubmitting} pendingLabel="Сохранение…" disabled={accessBlocked || counterpartyIntentBlocked || (mode === 'full' && canEditObject && (isCandidatesLoading || !form.responsibleUserId)) || (canEditLegacyCompensation && invalidScheduleProfiles.length > 0) || (!canEditObject && !canEditLegacyCompensation)}>
-          {mode === 'compensation' ? 'Сохранить тарифы' : 'Сохранить изменения'}
+          {mode === 'compensation' ? 'Сохранить тарифы' : 'Сохранить карточку'}
         </Button>
         {onCancel ? <Button disabled={isSubmitting} onClick={onCancel}>Отмена</Button> : null}
       </div>

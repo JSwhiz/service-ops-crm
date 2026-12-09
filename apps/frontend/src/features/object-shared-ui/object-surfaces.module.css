@@ -573,3 +573,23 @@
     width: 100%;
   }
 }
+
+.editNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  padding-block: var(--ui-space-2);
+}
+
+.editNavigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-control-md);
+}
+
+.editSection {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-3);
+  scroll-margin-top: calc(var(--ui-topbar-height) + var(--ui-space-4));
+}
