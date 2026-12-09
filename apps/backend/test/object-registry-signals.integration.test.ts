@@ -84,7 +84,7 @@ test('object registry signals are batched and preserve object operational scope'
 
   const today = moscowMidnightUtc();
   const operationDate = new Date(today.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  await Promise.all([
+  const [assignedReport] = await Promise.all([
     prisma.objectDailyReport.create({
       data: {
         objectId: assignedObject.id,
@@ -142,22 +142,20 @@ test('object registry signals are batched and preserve object operational scope'
   );
   assert.equal(response.status, 200);
 
-  const body = (await response.json()) as Array<{
-    objectId: string;
-    attendanceSubmitted: boolean;
-    attendanceRequired: boolean;
-    dailyReportSubmitted: boolean;
-  }>;
-
-  assert.deepEqual(body, [
+  assert.deepEqual(await response.json(), [
     {
       objectId: assignedObject.id,
       attendanceSubmitted: true,
       attendanceRequired: true,
-      dailyReportSubmitted: true,
+      dailyReportSubmitted: false,
+      dailyReportState: 'draft',
     },
   ]);
 
+  await prisma.objectDailyReport.update({
+    where: { id: assignedReport.id },
+    data: { submittedRevision: assignedReport.revision },
+  });
   await prisma.userAccessRule.create({ data: {
     userId: manager.id, actionCode: 'objects.attendance.read', effect: 'deny',
     scope: 'selected', selectedIds: [assignedObject.id],
@@ -169,8 +167,7 @@ test('object registry signals are batched and preserve object operational scope'
   assert.equal(restricted.status, 200);
   assert.deepEqual(await restricted.json(), [{
     objectId: assignedObject.id,
-    attendanceSubmitted: false,
-    attendanceRequired: false,
     dailyReportSubmitted: true,
+    dailyReportState: 'submitted',
   }]);
 });
