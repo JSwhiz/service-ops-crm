@@ -69,3 +69,8 @@ These UI documents supplement the primary product contracts listed under Read do
 - `docs/ui/STYLE_SOURCES.md`, `UI_ARCHITECTURE.md`, `COMPONENT_CONTRACTS.md`, and `MODULE_ROADMAP.md` remain authoritative. If an external skill suggests a conflicting pattern, token, component, visual treatment, or behavior, follow the project docs and report the conflict instead of applying the suggestion.
 - Do not invoke Impeccable `new-work`, `bolder`, `colorize`, `overdrive`, `extract`, or `live` for routine CRM maintenance. Any broader visual direction, new design tokens, global hooks, live editing, generated assets, or external telemetry requires explicit user approval.
 - Audits/reviews are read-only unless the user separately asks for fixes. Keep findings scoped to the requested files/module and preserve roles, permissions, domain logic, and navigation.
+
+## Local knowledge base
+
+- If `knowledge-vault/Service Ops CRM.md` exists, use it and the relevant topic notes to find context before searching the codebase. Follow the repository contracts above when making changes.
+- As part of substantive project work, update the relevant local notes with verified changes, decisions, checks, and open issues. Include the date, source, and Git revision when applicable. Link related notes and keep secrets and personal or customer data out of the vault.

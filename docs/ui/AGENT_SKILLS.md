@@ -30,3 +30,7 @@ Do not enable Impeccable hooks, Live Mode, concept-generation requests, telemetr
 - “Review `apps/frontend/src/...` against Vercel Web Design Guidelines; do not edit. Follow the CRM UI contracts and report only actionable findings.”
 - “Run Impeccable audit on `<route/component>` as a read-only technical audit. Respect the CRM tokens and component contracts.”
 - “Polish `<specific screen>` using existing CRM tokens and shared components only. Keep the current navigation and behavior; verify at the agreed viewport sizes.”
+
+## Consolidated frontend inventory
+
+See [Frontend Engineering Stack](FRONTEND_ENGINEERING_STACK.md) for the current source inventory, proposed skill additions and browser acceptance workflow. Existing guardrails above remain authoritative.
