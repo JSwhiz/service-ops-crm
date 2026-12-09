@@ -1,6 +1,7 @@
 import { fetcher } from "@/shared/api/fetcher";
 
 export interface AuthUser {
+  avatarUpdatedAt?: string | null;
   id: string;
   login: string;
   fullName: string;

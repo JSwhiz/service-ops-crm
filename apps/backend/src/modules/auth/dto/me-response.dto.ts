@@ -6,6 +6,7 @@ export class MeResponseDto {
   id!: string;
   login!: string;
   fullName!: string;
+  avatarUpdatedAt?: string | null;
   roleCode!: string;
   roleCodes!: string[];
   isActive!: boolean;

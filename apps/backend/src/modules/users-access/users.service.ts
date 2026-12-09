@@ -6,6 +6,7 @@ import { resolveEffectivePermissionCodes } from './utils/effective-permissions.u
 import { AccessRule } from './types/access-policy.type';
 
 interface UserWithRoles {
+  avatarUpdatedAt?: Date | null;
   accessVersion?: number;
   accessRules?: Array<{ actionCode: string; effect: string; scope: string; selectedIds: string[] }>;
   id: string;
@@ -33,6 +34,7 @@ interface UserWithRoles {
 }
 
 const authUserSelect = {
+  avatarUpdatedAt: true,
   accessVersion: true,
   accessRules: { select: { actionCode: true, effect: true, scope: true, selectedIds: true } },
   id: true,
@@ -72,6 +74,7 @@ const authUserSelect = {
 } as const;
 
 export interface SanitizedAuthUser {
+  avatarUpdatedAt?: Date | null;
   accessVersion: number;
   accessRules: AccessRule[];
   id: string;
@@ -137,6 +140,7 @@ export class UsersService {
       id: user.id,
       login: user.login,
       fullName: user.fullName,
+      avatarUpdatedAt: user.avatarUpdatedAt,
       isActive: user.isActive,
       roleCodes: user.roles.map((item) => item.role.code),
       permissionCodes: resolveEffectivePermissionCodes(user),

@@ -1,24 +1,32 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  Header,
   Param,
+  ParseUUIDPipe,
+  Put,
   Patch,
   Post,
   Query,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { AVATAR_SIZE_LIMIT } from '../../common/images/avatar-image';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
+import { CHAT_ATTACHMENT_BYTE_LIMIT, CHAT_ATTACHMENT_LIMIT, ChatAttachmentStagingService } from './chat-attachment-staging.service';
 import { ChatsService } from './chats.service';
 import { AddChatParticipantsDto } from './dto/add-chat-participants.dto';
 import { CloseChatRoomDto } from './dto/close-chat-room.dto';
+import { ChatPersonalSettingsDto } from './dto/chat-personal-settings.dto';
 import {
   ChatMessageResponseDto,
   ChatMessageWindowResponseDto,
@@ -45,7 +53,10 @@ interface UploadedFilePayload {
 @UseGuards(JwtAuthGuard)
 @Controller('chats')
 export class ChatsController {
-  constructor(private readonly chatsService: ChatsService) {}
+  constructor(
+    private readonly chatsService: ChatsService,
+    private readonly attachmentStaging: ChatAttachmentStagingService,
+  ) {}
 
   @Get('search')
   search(
@@ -150,6 +161,41 @@ export class ChatsController {
     return this.chatsService.unhideRoom(user, roomId);
   }
 
+  @Patch('rooms/:roomId/preferences')
+  updatePersonalSettings(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string, @Body() dto: ChatPersonalSettingsDto): Promise<ChatRoomResponseDto> {
+    return this.chatsService.updatePersonalSettings(user, roomId, dto);
+  }
+
+  @Get('rooms/:roomId/avatar')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  getRoomAvatar(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string) {
+    return this.chatsService.getRoomAvatar(user, roomId);
+  }
+
+  @Get('rooms/:roomId/participants/:userId/avatar')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  getParticipantAvatar(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string, @Param('userId') userId: string) {
+    return this.chatsService.getParticipantAvatar(user, roomId, userId);
+  }
+
+  @Post('rooms/:roomId/avatar')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: AVATAR_SIZE_LIMIT } }))
+  setRoomAvatar(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string, @UploadedFile() file?: { buffer: Buffer }) {
+    return this.chatsService.setRoomAvatar(user, roomId, file);
+  }
+
+  @Delete('rooms/:roomId/personal-history')
+  clearPersonalHistory(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string): Promise<{ success: true }> {
+    return this.chatsService.clearPersonalHistory(user, roomId, false);
+  }
+
+  @Delete('rooms/:roomId/personal')
+  removePersonalRoom(@CurrentUser() user: CurrentAuthUser, @Param('roomId') roomId: string): Promise<{ success: true }> {
+    return this.chatsService.clearPersonalHistory(user, roomId, true);
+  }
+
   @Post('rooms/:roomId/leave')
   leaveRoom(
     @CurrentUser() user: CurrentAuthUser,
@@ -216,11 +262,32 @@ export class ChatsController {
     return this.chatsService.getMessage(user, messageId);
   }
 
+  @Put('rooms/:roomId/uploads/:uploadId')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: CHAT_ATTACHMENT_BYTE_LIMIT } }))
+  async stageAttachment(
+    @CurrentUser() user: CurrentAuthUser,
+    @Param('roomId', new ParseUUIDPipe()) roomId: string,
+    @Param('uploadId', new ParseUUIDPipe({ version: '4' })) uploadId: string,
+    @UploadedFile() file?: UploadedFilePayload,
+  ): Promise<void> {
+    if (!file) throw new BadRequestException('Добавьте файл для отправки.');
+    await this.chatsService.stageMessageAttachment(user, roomId, uploadId, file);
+  }
+
+  @Delete('rooms/:roomId/uploads/:uploadId')
+  async cancelAttachment(
+    @CurrentUser() user: CurrentAuthUser,
+    @Param('roomId', new ParseUUIDPipe()) roomId: string,
+    @Param('uploadId', new ParseUUIDPipe({ version: '4' })) uploadId: string,
+  ): Promise<void> {
+    await this.attachmentStaging.cancel(user.id, roomId, uploadId);
+  }
+
   @Post('rooms/:roomId/messages')
   @UseInterceptors(
-    FilesInterceptor('files', 10, {
+    FilesInterceptor('files', CHAT_ATTACHMENT_LIMIT, {
       limits: {
-        fileSize: 25 * 1024 * 1024,
+        fileSize: CHAT_ATTACHMENT_BYTE_LIMIT,
       },
     }),
   )

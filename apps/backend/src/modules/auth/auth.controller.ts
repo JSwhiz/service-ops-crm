@@ -2,15 +2,20 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Post,
   Query,
   Req,
   Res,
   UnauthorizedException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { AVATAR_SIZE_LIMIT } from '../../common/images/avatar-image';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
@@ -112,6 +117,21 @@ export class AuthController {
     @Query('confirmLogin') confirmLogin?: string,
   ): Promise<MeResponseDto> {
     return this.authService.getMe(user.id, confirmLogin === '1');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/avatar')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  getProfileAvatar(@CurrentUser() user: { id: string }) {
+    return this.authService.getProfileAvatar(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/avatar')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: AVATAR_SIZE_LIMIT } }))
+  setProfileAvatar(@CurrentUser() user: { id: string }, @UploadedFile() file?: { buffer: Buffer }) {
+    return this.authService.setProfileAvatar(user.id, file);
   }
 
   private getRequestMeta(request: Request): AuthRequestMeta {

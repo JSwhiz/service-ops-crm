@@ -1,3 +1,4 @@
+import { avatarResponse, readAvatarUpload } from '../../common/images/avatar-image';
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
@@ -43,6 +44,7 @@ interface PasswordCheckUserRecord {
 }
 
 interface SanitizedAuthUserRecord {
+  avatarUpdatedAt?: Date | null;
   accessVersion?: number;
   accessRules?: AccessRule[];
   id: string;
@@ -170,6 +172,26 @@ export class AuthService {
       throw new UnauthorizedException("Access changed. Check your permissions again.");
     }
     return profile;
+  }
+
+  async getProfileAvatar(userId: string) {
+    await this.getMe(userId);
+    return avatarResponse(await this.prisma.userAvatarImage.findUnique({ where: { userId } }));
+  }
+
+  async setProfileAvatar(userId: string, file?: { buffer: Buffer }): Promise<{ avatarUpdatedAt: string }> {
+    const profile = await this.getMe(userId);
+    const image = readAvatarUpload(file);
+    const avatarUpdatedAt = new Date();
+    await this.prisma.$transaction(async tx => {
+      const updated = await tx.user.updateMany({
+        where: { id: userId, isActive: true, deletedAt: null, accessVersion: profile.accessVersion },
+        data: { avatarUpdatedAt },
+      });
+      if (!updated.count) throw new UnauthorizedException('User is not available');
+      await tx.userAvatarImage.upsert({ where: { userId }, create: { userId, ...image }, update: image });
+    });
+    return { avatarUpdatedAt: avatarUpdatedAt.toISOString() };
   }
 
   async logout(refreshToken?: string): Promise<void> {
@@ -303,6 +325,7 @@ export class AuthService {
       id: user.id,
       login: user.login,
       fullName: user.fullName,
+      avatarUpdatedAt: user.avatarUpdatedAt?.toISOString() ?? null,
       isActive: user.isActive,
       roleCode: user.roleCodes[0] ?? "unknown",
       roleCodes: user.roleCodes,

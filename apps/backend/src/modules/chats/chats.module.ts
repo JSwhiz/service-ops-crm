@@ -9,6 +9,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 import { UsersAccessModule } from '../users-access/users-access.module';
 
+import { ChatAttachmentStagingService } from './chat-attachment-staging.service';
 import { ChatRealtimeService } from './chat-realtime.service';
 import { ChatsController } from './chats.controller';
 import { ChatsService } from './chats.service';
@@ -29,7 +30,7 @@ import { ChatsService } from './chats.service';
     }),
   ],
   controllers: [ChatsController],
-  providers: [ChatsService, ChatRealtimeService],
+  providers: [ChatsService, ChatRealtimeService, ChatAttachmentStagingService],
   exports: [ChatsService, ChatRealtimeService],
 })
 export class ChatsModule {}

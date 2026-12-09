@@ -1,3 +1,4 @@
+import { chatHistoryStart } from '../../modules/chats/utils/chat-history-start';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../modules/prisma/prisma.service';
 import type { AccessContext, AccessSubject } from '../../modules/users-access/types/access-policy.type';
@@ -10,7 +11,7 @@ export async function notificationChatRoomSources(prisma: PrismaService, subject
   if (!ids.length) return [];
   const rooms = await prisma.chatRoom.findMany({ where: { id: { in: ids } }, select: {
     id: true, createdByUserId: true, deletedAt: true, visibilityType: true,
-    participants: { where: { leftAt: null }, select: { userId: true, joinedAt: true } },
+    participants: { where: { leftAt: null }, select: { userId: true, joinedAt: true, historyClearedAt: true } },
   } });
   const readable: string[] = [];
   const messagesReadable: Prisma.NotificationWhereInput[] = [];
@@ -27,8 +28,9 @@ export async function notificationChatRoomSources(prisma: PrismaService, subject
     if (!decideAccess(subject, 'chat.read', eligibility.allowed, context)) continue;
     readable.push(room.id);
     const membership = room.participants.find(member => member.userId === subject.id);
-    if (membership && decideAccess(subject, 'chat.messages.read', true, context)) {
-      messagesReadable.push({ entityId: room.id, createdAt: { gte: membership.joinedAt } });
+    if (decideAccess(subject, 'chat.messages.read', true, context)) {
+      if (membership) messagesReadable.push({ entityId: room.id, createdAt: { gte: chatHistoryStart(membership) } });
+      else if (room.visibilityType !== 'explicit_members') messagesReadable.push({ entityId: room.id });
     }
   }
   return readable.length ? [{
