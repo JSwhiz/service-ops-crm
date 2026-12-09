@@ -8,7 +8,7 @@ export type LeadershipObjectIssue =
 
 export interface LeadershipAttentionItem {
   id: string;
-  kind: 'object_issue' | 'task' | 'approval';
+  kind: 'object_issue' | 'task' | 'approval' | 'overdue_orders';
   badge: string;
   tone: 'danger' | 'warning' | 'neutral';
   title: string;
@@ -69,6 +69,8 @@ export interface LeadershipDashboardResponse {
       status: string;
       executionAddress: string;
       executionStartDate: string | null;
+      deadlineAt: string | null;
+      isOverdue: boolean;
       linkedObject: { id: string; name: string } | null;
     }>;
   };

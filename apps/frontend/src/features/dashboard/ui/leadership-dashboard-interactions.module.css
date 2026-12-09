@@ -13,7 +13,7 @@
   text-align: left;
   cursor: pointer;
   transform: none !important;
-  transition: background 120ms ease !important;
+  transition: background-color var(--ui-duration-fast) var(--ui-ease-standard) !important;
 }
 
 .entityRow:first-child {

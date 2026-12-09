@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { getLeadershipDashboard } from '@/entities/dashboard/api/dashboard-client';
 import type {
@@ -9,12 +9,13 @@ import type {
   LeadershipDashboardResponse,
   LeadershipObjectIssue,
 } from '@/entities/dashboard/model/dashboard.types';
+import { formatOrderDeadline } from '@/entities/one-time-order/model/order-deadline';
 import type { TaskItem } from '@/entities/task/model/task.types';
 import { useAuth } from '@/shared/auth/use-auth';
-import { getUserGreetingName } from '@/shared/lib/display-name';
 import { getApprovalTypeLabel } from '@/shared/lib/approval-presentation';
 import { getInventoryMovementTypeLabel } from '@/shared/lib/inventory-presentation';
 
+import { DashboardLoadState } from './dashboard-primitives';
 import interactionStyles from './leadership-dashboard-interactions.module.css';
 import styles from './leadership-dashboard.module.css';
 import {
@@ -22,9 +23,30 @@ import {
   type LeadershipPreviewTarget,
   type LeadershipSummaryPreview,
 } from './leadership-preview-drawer';
-import { Button } from '@/shared/ui/foundation';
+import { Alert, Button } from '@/shared/ui/foundation';
 
 const PREVIEW_LIMIT = 5;
+const MOBILE_ATTENTION_PREVIEW_LIMIT = 3;
+const MOBILE_ATTENTION_QUERY = '(max-width: 760px)';
+const DESKTOP_OVERVIEW_QUERY = '(min-width: 1200px)';
+const moscowClock = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Moscow',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function subscribeToDesktopOverview(onChange: () => void): () => void {
+  const media = window.matchMedia(DESKTOP_OVERVIEW_QUERY);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function getDesktopOverviewSnapshot(): boolean {
+  return window.matchMedia(DESKTOP_OVERVIEW_QUERY).matches;
+}
+
+function getDesktopOverviewServerSnapshot(): boolean {
+  return false;
+}
 
 function attentionPresentation(item: LeadershipAttentionItem): { title: string; subtitle: string } {
   if (item.kind !== 'approval') return item;
@@ -34,21 +56,10 @@ function attentionPresentation(item: LeadershipAttentionItem): { title: string; 
   return { title, subtitle: [getInventoryMovementTypeLabel(movement ?? ''), ...details].join(' · ') };
 }
 
-function moscowNow(): { date: string; hour: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false,
-  }).formatToParts(new Date());
+function moscowSnapshot(iso: string): { date: string; minutes: number } {
+  const parts = moscowClock.formatToParts(new Date(iso));
   const get = (type: string): string => parts.find((item) => item.type === type)?.value ?? '0';
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) };
-}
-
-function greeting(): string {
-  const hour = moscowNow().hour;
-  if (hour < 6) return 'Доброй ночи';
-  if (hour < 12) return 'Доброе утро';
-  if (hour < 18) return 'Добрый день';
-  return 'Добрый вечер';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
 }
 
 function formatDate(value: string | null): string {
@@ -58,18 +69,9 @@ function formatDate(value: string | null): string {
   }).format(new Date(value));
 }
 
-function formatMoney(value: number): string {
-  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(value)} ₽`;
-}
-
-function taskIsMine(task: TaskItem, userId: string | undefined): boolean {
-  return Boolean(task.myAssignment || task.assignees.some((item) => item.id === userId && item.isActive));
-}
-
-function taskTime(task: TaskItem): string {
-  if (task.isOverdue) return task.dueAt ? `до ${formatDate(task.dueAt)}` : 'Просрочено';
+function taskTime(task: TaskItem, today: string): string {
   if (!task.dueAt) return 'Без срока';
-  if (task.dueAt.slice(0, 10) === moscowNow().date) return 'Сегодня';
+  if (task.dueAt.slice(0, 10) === today) return 'Сегодня';
   return formatDate(task.dueAt);
 }
 
@@ -77,15 +79,6 @@ function orderStatus(value: string): string {
   return ({
     in_progress: 'В работе', active: 'Активен', planned: 'Запланирован', new: 'Новый', draft: 'Черновик',
   } as Record<string, string>)[value] ?? value.replaceAll('_', ' ');
-}
-
-function orderDate(value: string | null): string {
-  if (!value) return 'Без даты';
-  const key = value.slice(0, 10);
-  const today = moscowNow().date;
-  if (key === today) return 'Сегодня';
-  if (key < today) return `Просрочен · ${formatDate(value)}`;
-  return formatDate(value);
 }
 
 function issueLabel(issue: LeadershipObjectIssue): string {
@@ -98,7 +91,6 @@ function issueLabel(issue: LeadershipObjectIssue): string {
 }
 
 function attentionHref(item: LeadershipAttentionItem): string {
-  if (item.kind === 'task' && item.taskId) return `/tasks/${item.taskId}`;
   if (item.kind === 'approval' && item.approval) {
     const params = new URLSearchParams({
       status: 'pending',
@@ -117,23 +109,57 @@ function summaryPreview(params: LeadershipSummaryPreview): LeadershipPreviewTarg
   return { kind: 'summary', item: params };
 }
 
+function LeadershipAccountability({ money }: { money: LeadershipDashboardResponse['money'] }): React.JSX.Element {
+  const rows = [
+    { label: 'Расходы на проверке', count: money.submittedExpenses, view: 'submitted' },
+    { label: 'Запросы на закрытие', count: money.closingRequestedAccounts, view: 'closing' },
+  ];
+
+  return (
+    <section className={styles.accountabilityPanel} aria-labelledby="leadership-accountability">
+      <header className={`${styles.head} ${styles.accountabilityHead}`}>
+        <h2 id="leadership-accountability">Подотчёт</h2>
+        <Link className={styles.compactLink} href="/accountability">Весь подотчёт →</Link>
+      </header>
+      {rows.some(row => row.count > 0) ? (
+        <div className={styles.rows}>
+          {rows.map(row => (
+            <Link className={styles.accountabilityRow} key={row.view} href={`/accountability/queue?view=${row.view}`}>
+              <span>{row.label}</span><strong>{row.count}</strong>
+            </Link>
+          ))}
+        </div>
+      ) : <p className={styles.accountabilityEmpty}>Нет расходов на проверке и запросов на закрытие.</p>}
+      <footer className={styles.accountabilityDetails}>
+        <Link className={styles.compactLink} href="/accountability/queue?view=one_time_receipts">Поступления по разовым заказам →</Link>
+      </footer>
+    </section>
+  );
+}
+
 export function LeadershipDashboard(): React.JSX.Element {
   const { user } = useAuth();
+  const userId = user?.id;
+  const showDesktopOverview = useSyncExternalStore(
+    subscribeToDesktopOverview, getDesktopOverviewSnapshot, getDesktopOverviewServerSnapshot,
+  );
   const [data, setData] = useState<LeadershipDashboardResponse | null>(null);
   const [expandedData, setExpandedData] = useState<LeadershipDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadWarning, setLoadWarning] = useState(false);
-  const [attentionExpanded, setAttentionExpanded] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [expansionFailed, setExpansionFailed] = useState(false);
+  const [expandedAttention, setExpandedAttention] = useState<{ revealFrom: number | null } | null>(null);
   const [tasksExpanded, setTasksExpanded] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<LeadershipPreviewTarget | null>(null);
+  const attentionExpanded = expandedAttention !== null;
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setLoadWarning(false);
+    setExpansionFailed(false);
     setExpandedData(null);
-    setAttentionExpanded(false);
+    setExpandedAttention(null);
     setTasksExpanded(false);
     setPreviewTarget(null);
 
@@ -142,36 +168,39 @@ export function LeadershipDashboard(): React.JSX.Element {
         if (!cancelled) setData(response);
       })
       .catch(() => {
-        if (!cancelled) {
-          setData(null);
-          setLoadWarning(true);
-        }
+        if (!cancelled) setData(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
 
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId, loadAttempt]);
 
   const ensureExpanded = async (): Promise<LeadershipDashboardResponse | null> => {
     if (expandedData) return expandedData;
+    setExpansionFailed(false);
     try {
       const response = await getLeadershipDashboard(true);
       setExpandedData(response);
       return response;
     } catch {
-      setLoadWarning(true);
+      setExpansionFailed(true);
       return null;
     }
   };
 
-  const toggleAttention = async (): Promise<void> => {
+  const toggleAttention = async (animate: boolean): Promise<void> => {
     if (attentionExpanded) {
-      setAttentionExpanded(false);
+      setExpandedAttention(null);
       return;
     }
-    if (await ensureExpanded()) setAttentionExpanded(true);
+    if ((data && data.attention.total <= PREVIEW_LIMIT) || await ensureExpanded()) {
+      const previewLimit = window.matchMedia(MOBILE_ATTENTION_QUERY).matches
+        ? MOBILE_ATTENTION_PREVIEW_LIMIT
+        : PREVIEW_LIMIT;
+      setExpandedAttention({ revealFrom: animate ? previewLimit : null });
+    }
   };
 
   const toggleTasks = async (): Promise<void> => {
@@ -182,24 +211,56 @@ export function LeadershipDashboard(): React.JSX.Element {
     if (await ensureExpanded()) setTasksExpanded(true);
   };
 
-  const source = data;
-  const attentionItems = attentionExpanded
-    ? expandedData?.attention.items ?? source?.attention.items ?? []
-    : source?.attention.items ?? [];
-  const taskItems = tasksExpanded
-    ? expandedData?.tasks.items ?? source?.tasks.items ?? []
-    : source?.tasks.items ?? [];
-  const attentionTotal = source?.attention.total ?? 0;
-  const taskTotal = source?.tasks.totalRelevant ?? 0;
-  const displayName = user ? getUserGreetingName(user) : '';
+  const source = expandedData ?? data;
+  if (!source) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
+
+  const attentionItems = attentionExpanded ? source.attention.items : source.attention.items.slice(0, PREVIEW_LIMIT);
+  const taskItems = tasksExpanded ? source.tasks.items : source.tasks.items.slice(0, PREVIEW_LIMIT);
+  const attentionTotal = source.attention.total;
+  const taskTotal = source.tasks.totalRelevant;
+  const snapshot = moscowSnapshot(source.generatedAt);
+  const attendanceDue = snapshot.minutes >= 8 * 60 + 30;
+  const today = source.today;
+  const todayMetrics: Array<LeadershipSummaryPreview & { label: string; value: number | '—'; alert?: boolean }> = [
+    {
+      eyebrow: 'Сегодня', title: 'Активные объекты', label: 'Активные объекты', value: today.activeObjects,
+      facts: [{ label: 'Объектов', value: String(today.activeObjects) }], href: '/objects?status=active',
+    },
+    {
+      eyebrow: 'Сегодня', title: 'Сотрудники с назначением', label: 'Сотрудники с назначением', value: today.employeesOnObjects,
+      subtitle: 'Сотрудники, назначенные на доступные активные объекты. Каждый сотрудник учитывается один раз.',
+      facts: [{ label: 'Сотрудников', value: String(today.employeesOnObjects) }],
+      href: '/employees?archiveState=active&hasActiveObjectAssignment=true',
+    },
+    {
+      eyebrow: 'Сегодня', title: 'Объекты без отметки', label: attendanceDue ? 'Объекты без отметки' : 'Отметки с 08:30',
+      value: attendanceDue ? today.objectsWithoutAttendanceMark : '—',
+      alert: attendanceDue && today.objectsWithoutAttendanceMark > 0,
+      subtitle: 'Проверяем обязательные отметки на доступных объектах с 08:30 мск.',
+      facts: [{ label: 'Объектов без отметки', value: attendanceDue ? String(today.objectsWithoutAttendanceMark) : 'Проверка с 08:30 мск' }],
+      href: '/objects?status=active&issue=attendance_missing',
+    },
+    {
+      eyebrow: 'Сегодня', title: 'Старты разовых заказов', label: 'Старты разовых заказов', value: today.oneTimeOrders,
+      facts: [{ label: 'Заказов', value: String(today.oneTimeOrders) }],
+      href: `/one-time-orders?dateFrom=${snapshot.date}&dateTo=${snapshot.date}&sortBy=executionStartDate&sortDirection=asc`,
+      actionLabel: 'Все заказы на эту дату',
+    },
+    {
+      eyebrow: 'Сегодня', title: 'Согласования к моему решению', label: 'Ждут моего решения', value: today.decisionsRequired,
+      alert: today.decisionsRequired > 0,
+      facts: [
+        { label: 'Могу согласовать или отклонить', value: String(today.decisionsRequired) },
+        { label: 'Всего видимых ожидающих', value: String(source.attention.pendingApprovals) },
+      ],
+      href: '/approvals?status=pending', actionLabel: 'Все ожидающие согласования',
+    },
+  ];
 
   const openAttentionPreview = (item: LeadershipAttentionItem): void => {
     if (item.kind === 'task' && item.taskId) {
-      const task = (expandedData?.tasks.items ?? source?.tasks.items ?? []).find((candidate) => candidate.id === item.taskId);
-      if (task) {
-        setPreviewTarget({ kind: 'task', item: task });
-        return;
-      }
+      setPreviewTarget({ kind: 'task-signal', item: { id: item.taskId, title: item.title, subtitle: item.subtitle, meta: item.meta } });
+      return;
     }
     setPreviewTarget(summaryPreview({
       eyebrow: item.kind === 'approval' ? 'Согласование' : item.kind === 'object_issue' ? 'Объекты' : 'Задача',
@@ -211,46 +272,110 @@ export function LeadershipDashboard(): React.JSX.Element {
     }));
   };
 
+  const accountabilityPanel = source.money.available ? <LeadershipAccountability money={source.money} /> : null;
+  const tasksPanel = (
+    <section className={styles.panel}>
+      <header className={`${styles.head} ${taskItems.length ? '' : styles.compactHeading}`}>
+        <div className={styles.headTitle}><h2>Мои задачи</h2>{taskTotal > 0 ? <span className={styles.count}>{taskTotal}</span> : null}</div>
+        <div className={styles.headActions}>{taskTotal > PREVIEW_LIMIT ? <button className={styles.expandButton} type="button" aria-expanded={tasksExpanded} onClick={() => void toggleTasks()}>{tasksExpanded ? 'Свернуть' : `Ещё ${taskTotal - PREVIEW_LIMIT}`}</button> : null}<Link className={taskItems.length ? undefined : styles.compactLink} href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">В реестр →</Link></div>
+      </header>
+      {taskItems.length ? <div className={styles.rows}>
+        {taskItems.map((task) => {
+          const dueToday = Boolean(task.dueAt && task.dueAt.slice(0, 10) === snapshot.date);
+          return (
+            <button className={`${styles.row} ${styles.taskRow} ${interactionStyles.entityRow}`} type="button" onClick={() => setPreviewTarget({ kind: 'task', item: task })} key={task.id}>
+              <span className={`${styles.badge} ${dueToday ? styles.warning : styles.neutral}`}>{dueToday ? 'Сегодня' : 'Назначено'}</span>
+              <span className={styles.copy}><strong>{task.title}</strong><small>{task.targetName || 'Без привязки'}</small></span>
+              <span className={styles.metaStrong}>{taskTime(task, snapshot.date)}</span>
+            </button>
+          );
+        })}
+      </div> : null}
+    </section>
+  );
+
   return (
     <>
       <div className={styles.root}>
-        <section className={styles.intro}>
-          <div>
-            <h1>{greeting()}{displayName ? `, ${displayName}` : ''}</h1>
-            <p>{loading ? 'Обновляем рабочую сводку…' : attentionTotal ? `На сегодня ${attentionTotal} ${attentionTotal === 1 ? 'сигнал требует' : 'сигналов требуют'} внимания` : 'На сегодня срочных вопросов нет'}</p>
-          </div>
-          <span className={`${styles.health} ${attentionTotal ? styles.healthAttention : ''}`}><i />{loading ? 'Обновление' : attentionTotal ? 'Есть приоритеты' : 'Спокойный контур'}</span>
-        </section>
+        <h1 className={styles.visuallyHidden}>Рабочий стол</h1>
 
-        {loadWarning ? <div className={styles.notice}>Рабочую сводку не удалось обновить полностью. Повторите загрузку страницы.</div> : null}
+        {expansionFailed ? <Alert tone="warning" role="alert">Не удалось загрузить дополнительные строки. Нажмите «Ещё», чтобы повторить.</Alert> : null}
 
-        <section className={styles.today} aria-label="Сегодня">
-          <div className={styles.todayLabel}>Сегодня</div>
-          <button className={styles.metricButton} type="button" onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Сегодня', title: 'Активные объекты', facts: [{ label: 'Объектов', value: String(source?.today.activeObjects ?? 0) }], href: '/objects?status=active' }))}><strong>{loading ? '—' : source?.today.activeObjects ?? 0}</strong><span>активных объектов</span></button>
-          <button className={styles.metricButton} type="button" onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Сегодня', title: 'Сотрудники на объектах', facts: [{ label: 'Сотрудников', value: String(source?.today.employeesOnObjects ?? 0) }], href: '/employees?archiveState=active&hasActiveObjectAssignment=true' }))}><strong>{loading ? '—' : source?.today.employeesOnObjects ?? 0}</strong><span>сотрудников на объектах</span></button>
-          <button className={`${styles.metricButton} ${source?.today.objectsWithoutAttendanceMark ? styles.alertLink : ''}`} type="button" onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Сегодня', title: 'Нет отметки присутствия', facts: [{ label: 'Объектов', value: String(source?.today.objectsWithoutAttendanceMark ?? 0) }, { label: 'Рабочее окно', value: '08:30–17:00' }], href: '/objects?status=active&issue=attendance_missing' }))}><strong>{loading ? '—' : source?.today.objectsWithoutAttendanceMark ?? 0}</strong><span>без отметки</span></button>
-          <button className={styles.metricButton} type="button" onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Сегодня', title: 'Разовые заказы на сегодня', facts: [{ label: 'Заказов', value: String(source?.today.oneTimeOrders ?? 0) }], href: `/one-time-orders?dateFrom=${moscowNow().date}&dateTo=${moscowNow().date}&sortBy=executionStartDate&sortDirection=asc` }))}><strong>{loading ? '—' : source?.today.oneTimeOrders ?? 0}</strong><span>разовых сегодня</span></button>
-          <button className={`${styles.metricButton} ${source?.today.decisionsRequired ? styles.alertLink : ''}`} type="button" onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Сегодня', title: 'Согласования от вас', facts: [{ label: 'Ожидают решения', value: String(source?.today.decisionsRequired ?? 0) }], href: '/approvals?status=pending' }))}><strong>{loading ? '—' : source?.today.decisionsRequired ?? 0}</strong><span>согласований от вас</span></button>
-        </section>
-
-        <div className={styles.grid}>
-          <div className={styles.column}>
-            <section className={styles.panel}>
+        <div className={showDesktopOverview ? styles.desktopOverview : styles.overview}>
+          <div className={showDesktopOverview ? styles.desktopMain : styles.overview}>
+            <section className={`${styles.panel} ${styles.attentionPanel}`} aria-labelledby="leadership-attention">
               <header className={styles.head}>
-                <div className={styles.headTitle}><h2>Требует внимания</h2><span className={styles.count}>{attentionTotal}</span></div>
-                {attentionTotal > PREVIEW_LIMIT ? <button className={styles.expandButton} type="button" onClick={() => void toggleAttention()}>{attentionExpanded ? 'Свернуть' : `Ещё ${attentionTotal - PREVIEW_LIMIT}`}</button> : null}
-              </header>
-              <div className={styles.rows}>
-                {!loading && !attentionItems.length ? <div className={styles.empty}><strong>Нет срочных вопросов</strong></div> : attentionItems.map((item) => (
-                  <button className={`${styles.row} ${styles.attentionRow} ${interactionStyles.entityRow}`} type="button" onClick={() => openAttentionPreview(item)} key={item.id}>
-                    <span className={`${styles.badge} ${styles[item.tone]}`}>{item.badge}</span>
-                    <span className={styles.copy}><strong>{attentionPresentation(item).title}</strong><small>{attentionPresentation(item).subtitle}</small></span>
-                    <span className={styles.meta}>{item.meta}</span>
+                <div className={styles.headTitle}><h2 id="leadership-attention">Требует внимания</h2><span className={styles.count}>{attentionTotal}</span></div>
+                {attentionTotal > MOBILE_ATTENTION_PREVIEW_LIMIT ? (
+                  <button
+                    className={`${styles.expandButton} ${styles.attentionExpand} ${attentionTotal <= PREVIEW_LIMIT ? styles.mobileOnly : ''}`}
+                    type="button"
+                    aria-controls="leadership-attention-rows"
+                    aria-expanded={attentionExpanded}
+                    onClick={event => void toggleAttention(event.detail > 0)}
+                  >
+                    {attentionExpanded ? 'Свернуть' : (
+                      <>
+                        <span className={styles.mobileOnly}>Ещё {attentionTotal - MOBILE_ATTENTION_PREVIEW_LIMIT}</span>
+                        {attentionTotal > PREVIEW_LIMIT ? <span className={styles.desktopOnly}>Ещё {attentionTotal - PREVIEW_LIMIT}</span> : null}
+                      </>
+                    )}
                   </button>
-                ))}
+                ) : null}
+              </header>
+              <div className={styles.rows} id="leadership-attention-rows">
+                {!attentionItems.length ? (
+                  <div className={`${styles.empty} ${styles.emptyAttention}`}>
+                    <span className={styles.emptyRobot} aria-hidden="true" />
+                    <strong>Нет срочных вопросов</strong>
+                  </div>
+                ) : attentionItems.map((item, index) => {
+                  const hideOnMobile = !attentionExpanded && index >= MOBILE_ATTENTION_PREVIEW_LIMIT;
+                  const revealFrom = expandedAttention?.revealFrom;
+                  const reveal = revealFrom != null && index >= revealFrom;
+                  const className = [
+                    styles.row, styles.attentionRow, interactionStyles.entityRow,
+                    hideOnMobile ? styles.desktopOnly : '', reveal ? styles.attentionReveal : '',
+                  ].join(' ');
+                  const { title, subtitle } = attentionPresentation(item);
+                  const content = (
+                    <>
+                      <span className={styles.copy}><strong>{title}</strong>{subtitle ? <small>{subtitle}</small> : null}</span>
+                      <span className={`${styles.badge} ${styles[item.tone]}`}>{item.badge}</span>
+                      <span className={styles.meta}>{item.meta}</span>
+                    </>
+                  );
+                  return item.kind === 'overdue_orders' ? (
+                    <Link className={className} href="/one-time-orders/attention?overdue=true" key={item.id}>{content}</Link>
+                  ) : (
+                    <button className={className} type="button" onClick={() => openAttentionPreview(item)} key={item.id}>{content}</button>
+                  );
+                })}
               </div>
             </section>
+            <section className={styles.today} aria-labelledby="leadership-today">
+              <h2 className={styles.todayLabel} id="leadership-today">Сегодня</h2>
+              {todayMetrics.map(metric => (
+                <button
+                  className={`${styles.metricButton} ${metric.alert ? styles.alertLink : ''}`}
+                  key={metric.label}
+                  type="button"
+                  onClick={() => setPreviewTarget(summaryPreview(metric))}
+                >
+                  <strong>{metric.value}</strong><span>{metric.label}</span>
+                </button>
+              ))}
+            </section>
+          </div>
+          {showDesktopOverview ? <div className={styles.desktopSidebar}>
+            {accountabilityPanel}
+            {tasksPanel}
+          </div> : null}
+        </div>
 
+        <div className={`${styles.grid} ${showDesktopOverview ? styles.desktopGrid : source.money.available ? styles.gridWithAccountability : ''}`}>
+          {!showDesktopOverview && accountabilityPanel}
+          <div className={styles.column}>
             <section className={styles.panel}>
               <header className={styles.head}>
                 <div className={styles.headTitle}><h2>Объекты</h2>{source?.objects.problematic ? <span className={styles.count}>{source.objects.problematic}</span> : null}</div>
@@ -267,58 +392,37 @@ export function LeadershipDashboard(): React.JSX.Element {
                 ))}
               </div>
             </section>
-          </div>
 
-          <div className={styles.column}>
-            <section className={styles.panel}>
-              <header className={styles.head}>
-                <div className={styles.headTitle}><h2>Мои задачи</h2><span className={styles.count}>{taskTotal}</span></div>
-                <div className={styles.headActions}>{taskTotal > PREVIEW_LIMIT ? <button className={styles.expandButton} type="button" onClick={() => void toggleTasks()}>{tasksExpanded ? 'Свернуть' : `Ещё ${taskTotal - PREVIEW_LIMIT}`}</button> : null}<Link href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">В реестр →</Link></div>
-              </header>
-              <div className={styles.rows}>
-                {!loading && !taskItems.length ? <div className={styles.empty}>Ближайших задач нет.</div> : taskItems.map((task) => {
-                  const mine = taskIsMine(task, user?.id);
-                  const dueToday = Boolean(task.dueAt && task.dueAt.slice(0, 10) === moscowNow().date);
-                  return (
-                    <button className={`${styles.row} ${styles.taskRow} ${interactionStyles.entityRow}`} type="button" onClick={() => setPreviewTarget({ kind: 'task', item: task })} key={task.id}>
-                      <span className={`${styles.badge} ${task.isOverdue ? styles.danger : dueToday ? styles.warning : styles.neutral}`}>{task.isOverdue ? 'Просрочено' : dueToday ? 'Сегодня' : mine ? 'Назначено' : 'Компания'}</span>
-                      <span className={styles.copy}><strong>{task.title}</strong><small>{task.targetName || 'Без привязки'}</small></span>
-                      <span className={styles.metaStrong}>{taskTime(task)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {source?.money.available ? <section className={styles.panel}>
-              <header className={styles.head}><div className={styles.headTitle}><h2>Деньги</h2>{source.money.submittedExpenses + source.money.closingRequestedAccounts ? <span className={styles.count}>{source.money.submittedExpenses + source.money.closingRequestedAccounts}</span> : null}</div><Link href="/accountability">Подотчёт →</Link></header>
-              <div className={styles.triplet}>
-                <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Деньги', title: 'Расходы на проверке', facts: [{ label: 'Записей', value: String(source.money.submittedExpenses) }], href: '/accountability/queue?view=submitted', secondaryHref: '/accountability', secondaryLabel: 'Весь подотчёт' }))}><span>Расходы на проверке</span><strong>{source.money.submittedExpenses}</strong><small>ожидают решения</small></Button>
-                <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Деньги', title: 'Закрытие подотчёта', facts: [{ label: 'Запросов', value: String(source.money.closingRequestedAccounts) }], href: '/accountability/queue?view=closing', secondaryHref: '/accountability', secondaryLabel: 'Весь подотчёт' }))}><span>Закрытие подотчёта</span><strong>{source.money.closingRequestedAccounts}</strong><small>ждут решения</small></Button>
-                <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Деньги', title: 'Приход по разовым', facts: [{ label: 'Сумма', value: formatMoney(source.money.oneTimeOrderReceipts.amount) }, { label: 'Поступлений', value: String(source.money.oneTimeOrderReceipts.count) }], href: '/accountability/queue?view=one_time_receipts', secondaryHref: '/accountability', secondaryLabel: 'Весь подотчёт' }))}><span>Приход по разовым</span><strong>{formatMoney(source.money.oneTimeOrderReceipts.amount)}</strong><small>{source.money.oneTimeOrderReceipts.count} поступлений</small></Button>
-              </div>
-            </section> : null}
-
-            <section className={styles.panel}>
+            <section className={`${styles.panel} ${styles.orderPanel}`}>
               <header className={styles.head}><div className={styles.headTitle}><h2>Разовые заказы</h2></div><Link href="/one-time-orders/attention">Горящие →</Link></header>
               <div className={styles.rows}>
-                {!loading && !(source?.orders.items.length ?? 0) ? <div className={styles.empty}>Нет активных заказов.</div> : (source?.orders.items ?? []).map((item) => (
+                {source.orders.items.length === 0 ? <div className={styles.empty}>Нет активных заказов.</div> : source.orders.items.map((item) => (
                   <button className={`${styles.row} ${styles.orderRow} ${interactionStyles.entityRow}`} type="button" onClick={() => setPreviewTarget({ kind: 'order', item })} key={item.id}>
                     <span className={styles.copy}><strong>{item.title}</strong><small>{item.linkedObject?.name ?? item.executionAddress}</small></span>
-                    <span className={`${styles.meta} ${styles.orderStatus}`}>{orderStatus(item.status)}</span>
-                    <span className={`${styles.meta} ${styles.orderDate} ${item.executionStartDate?.slice(0, 10) && item.executionStartDate.slice(0, 10) < moscowNow().date ? styles.problem : ''}`}>{orderDate(item.executionStartDate)}</span>
+                    <span className={styles.orderDetails}>
+                      <span>{orderStatus(item.status)}</span>
+                      {item.deadlineAt ? (
+                        <time className={item.isOverdue ? styles.problem : undefined} dateTime={item.deadlineAt}>
+                          {item.isOverdue ? 'Просрочен · ' : 'До '}{formatOrderDeadline(item.deadlineAt, source.generatedAt)}
+                        </time>
+                      ) : <span>Без срока</span>}
+                    </span>
                   </button>
                 ))}
               </div>
             </section>
+          </div>
 
-            {source?.people.available ? <section className={styles.panel}>
+          <div className={styles.column}>
+            {!showDesktopOverview && tasksPanel}
+
+            {source?.people.available ? <section className={`${styles.panel} ${styles.peoplePanel}`}>
               <header className={styles.head}><div className={styles.headTitle}><h2>Люди</h2></div><Link href="/user-absences">График отсутствий →</Link></header>
               <div className={styles.peopleGrid}>
                 <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Люди', title: 'Активные сотрудники', facts: [{ label: 'Сотрудников', value: String(source.people.activeEmployees) }], href: '/employees?archiveState=active' }))}><strong>{source.people.activeEmployees}</strong><span>активных сотрудников</span></Button>
                 <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Люди', title: 'Сотрудники без объекта', facts: [{ label: 'Сотрудников', value: String(source.people.employeesWithoutActiveObject) }], href: '/employees?archiveState=active&hasActiveObjectAssignment=false' }))}><strong>{source.people.employeesWithoutActiveObject}</strong><span>сотрудников без объекта</span></Button>
                 {source.people.overdueCandidateSla !== null ? <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Люди', title: 'Просроченный SLA кандидатов', facts: [{ label: 'Кандидатов', value: String(source.people.overdueCandidateSla ?? 0) }], href: '/candidates?archiveState=active&slaState=overdue' }))}><strong>{source.people.overdueCandidateSla}</strong><span>кандидатов с просроченным SLA</span></Button> : <div><strong>—</strong><span>кандидаты недоступны</span></div>}
-                {source.people.userAbsencesAvailable ? <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Люди', title: 'Отсутствуют сегодня', facts: [{ label: 'Пользователей CRM', value: String(source.people.userAbsencesToday ?? 0) }], href: `/user-absences?from=${moscowNow().date}&to=${moscowNow().date}`, secondaryHref: '/user-absences', secondaryLabel: 'График отсутствий' }))}><strong>{source.people.userAbsencesToday ?? 0}</strong><span>пользователей CRM отсутствуют сегодня</span></Button> : <div><strong>—</strong><span>график отсутствий недоступен</span></div>}
+                {source.people.userAbsencesAvailable ? <Button onClick={() => setPreviewTarget(summaryPreview({ eyebrow: 'Люди', title: 'Отсутствуют сегодня', facts: [{ label: 'Пользователей CRM', value: String(source.people.userAbsencesToday ?? 0) }], href: `/user-absences?from=${snapshot.date}&to=${snapshot.date}`, secondaryHref: '/user-absences', secondaryLabel: 'График отсутствий' }))}><strong>{source.people.userAbsencesToday ?? 0}</strong><span>пользователей CRM отсутствуют сегодня</span></Button> : <div><strong>—</strong><span>график отсутствий недоступен</span></div>}
               </div>
             </section> : null}
           </div>

@@ -133,6 +133,8 @@ export interface ListOneTimeOrdersParams {
   linkedObjectId?: string;
   dateFrom?: string;
   dateTo?: string;
+  activeOn?: string;
+  withoutAttendanceOn?: string;
   reviewStatus?: "missing" | "present";
   withoutDate?: boolean;
   withoutActiveManager?: boolean;

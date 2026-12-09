@@ -1,17 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import type { LeadershipDashboardResponse } from '@/entities/dashboard/model/dashboard.types';
+import { formatOrderDeadline } from '@/entities/one-time-order/model/order-deadline';
+import { getTaskById } from '@/entities/task/api/task-client';
 import type { TaskItem } from '@/entities/task/model/task.types';
+import { Drawer } from '@/shared/ui/overlays';
 
-import { CloseIcon } from '@/shared/ui/icons/icons';
 import styles from './leadership-preview-drawer.module.css';
-import { IconButton } from '@/shared/ui/foundation';
 
 type DashboardObject = LeadershipDashboardResponse['objects']['items'][number];
-type DashboardOrder = LeadershipDashboardResponse['orders']['items'][number];
+type DashboardOrder = Omit<LeadershipDashboardResponse['orders']['items'][number], 'deadlineAt' | 'isOverdue'> & {
+  deadlineAt?: string | null;
+};
 
 export interface LeadershipSummaryPreview {
   eyebrow: string;
@@ -27,6 +30,7 @@ export interface LeadershipSummaryPreview {
 export type LeadershipPreviewTarget =
   | { kind: 'object'; item: DashboardObject }
   | { kind: 'task'; item: TaskItem }
+  | { kind: 'task-signal'; item: { id: string; title: string; subtitle: string; meta: string } }
   | { kind: 'order'; item: DashboardOrder }
   | { kind: 'summary'; item: LeadershipSummaryPreview };
 
@@ -74,110 +78,118 @@ function orderStatus(value: string): string {
   }[value] ?? value.replaceAll('_', ' ');
 }
 
-export function LeadershipPreviewDrawer({ target, onClose }: Props): React.JSX.Element | null {
-  const panelRef = useRef<HTMLElement>(null);
+function TaskFacts({ task }: { task: TaskItem }): React.JSX.Element {
+  return (
+    <>
+      <div className={styles.fact}><span>Статус</span><strong>{taskStatus(task.status)}</strong></div>
+      <div className={styles.fact}><span>Срок</span><strong>{formatDate(task.dueAt)}</strong></div>
+      <div className={styles.fact}><span>Контекст</span><strong>{task.targetName || 'Без привязки'}</strong></div>
+      <section className={styles.section}>
+        <span className={styles.sectionLabel}>Исполнители</span>
+        <p>{task.assignees.filter(item => item.isActive).map(item => item.fullName).join(', ') || 'Не назначены'}</p>
+      </section>
+    </>
+  );
+}
 
+function TaskSignalFacts({ item }: { item: Extract<LeadershipPreviewTarget, { kind: 'task-signal' }>['item'] }): React.JSX.Element {
+  const [detail, setDetail] = useState<TaskItem | 'error' | null>(null);
   useEffect(() => {
-    if (!target) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [onClose, target]);
+    let active = true;
+    void getTaskById(item.id).then(task => {
+      if (active) setDetail(task);
+    }).catch(() => {
+      if (active) setDetail('error');
+    });
+    return () => { active = false; };
+  }, [item.id]);
 
+  if (detail && detail !== 'error') return <TaskFacts task={detail} />;
+
+  return (
+    <>
+      <div className={styles.fact}><span>Срок</span><strong>{item.meta}</strong></div>
+      <div className={styles.fact}><span>Контекст</span><strong>{item.subtitle}</strong></div>
+      <p className={styles.sectionLabel} role="status">{detail === 'error' ? 'Подробности задачи временно недоступны.' : 'Загружаем подробности задачи…'}</p>
+    </>
+  );
+}
+
+export function LeadershipPreviewDrawer({ target, onClose }: Props): React.JSX.Element | null {
   if (!target) return null;
 
+  const isTask = target.kind === 'task' || target.kind === 'task-signal';
   const fullHref = target.kind === 'object'
     ? `/objects/${target.item.id}`
-    : target.kind === 'task'
+    : isTask
       ? `/tasks/${target.item.id}`
       : target.kind === 'order'
         ? `/one-time-orders/${target.item.id}`
         : target.item.href;
-  const title = target.kind === 'object'
-    ? target.item.name
-    : target.kind === 'summary'
-      ? target.item.title
-      : target.item.title;
+  const title = target.kind === 'object' ? target.item.name : target.item.title;
   const eyebrow = target.kind === 'object'
     ? 'Объект'
-    : target.kind === 'task'
+    : isTask
       ? 'Задача'
       : target.kind === 'order'
         ? 'Разовый заказ'
         : target.item.eyebrow;
 
   return (
-    <div
-      className={styles.backdrop}
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <Drawer
+      open
+      className={styles.drawer}
+      onOpenChange={open => { if (!open) onClose(); }}
+      title={<><span className={styles.eyebrow}>{eyebrow}</span>{title}</>}
+      description={target.kind === 'summary' ? target.item.subtitle : undefined}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) onClose();
       }}
-    >
-      <aside className={styles.drawer} ref={panelRef} aria-label="Краткое превью">
-        <header className={styles.header}>
-          <div>
-            <span className={styles.eyebrow}>{eyebrow}</span>
-            <h2>{title}</h2>
-            {target.kind === 'summary' && target.item.subtitle ? <p>{target.item.subtitle}</p> : null}
-          </div>
-          <IconButton aria-label="Закрыть превью" title="Закрыть" onClick={onClose}><CloseIcon size={18} /></IconButton>
-        </header>
-
-        <div className={styles.body}>
-          {target.kind === 'object' ? (
-            <>
-              <div className={styles.fact}><span>Адрес</span><strong>{target.item.address || 'Не указан'}</strong></div>
-              <div className={styles.fact}><span>Ответственный</span><strong>{target.item.responsible?.fullName ?? 'Не назначен'}</strong></div>
-              <div className={styles.fact}><span>Сотрудники</span><strong>{target.item.employeeCount}</strong></div>
-              <section className={styles.section}>
-                <span className={styles.sectionLabel}>Состояние</span>
-                {target.item.issues.length ? (
-                  <div className={styles.chips}>{target.item.issues.map((issue) => <span className={styles.warningChip} key={issue}>{issueLabel(issue)}</span>)}</div>
-                ) : <p className={styles.ok}>Операционных проблем не обнаружено.</p>}
-              </section>
-            </>
-          ) : target.kind === 'task' ? (
-            <>
-              <div className={styles.fact}><span>Статус</span><strong>{taskStatus(target.item.status)}</strong></div>
-              <div className={styles.fact}><span>Срок</span><strong>{formatDate(target.item.dueAt)}</strong></div>
-              <div className={styles.fact}><span>Контекст</span><strong>{target.item.targetName || 'Без привязки'}</strong></div>
-              <section className={styles.section}>
-                <span className={styles.sectionLabel}>Исполнители</span>
-                <p>{target.item.assignees.filter((item) => item.isActive).map((item) => item.fullName).join(', ') || 'Не назначены'}</p>
-              </section>
-            </>
-          ) : target.kind === 'order' ? (
-            <>
-              <div className={styles.fact}><span>Статус</span><strong>{orderStatus(target.item.status)}</strong></div>
-              <div className={styles.fact}><span>Дата исполнения</span><strong>{formatDate(target.item.executionStartDate)}</strong></div>
-              <div className={styles.fact}><span>Объект</span><strong>{target.item.linkedObject?.name ?? 'Без привязки'}</strong></div>
-              <div className={styles.fact}><span>Адрес</span><strong>{target.item.executionAddress || 'Не указан'}</strong></div>
-            </>
-          ) : (
-            <>
-              {(target.item.facts ?? []).map((fact) => (
-                <div className={styles.fact} key={`${fact.label}-${fact.value}`}><span>{fact.label}</span><strong>{fact.value}</strong></div>
-              ))}
-            </>
-          )}
-        </div>
-
-        <footer className={styles.footer}>
+      footer={
+        <div className={styles.actions}>
           {target.kind === 'object' ? <Link className={styles.secondary} href="/objects">Все объекты</Link> : null}
-          {target.kind === 'task' ? <Link className={styles.secondary} href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">Мои задачи</Link> : null}
+          {isTask ? <Link className={styles.secondary} href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">Мои задачи</Link> : null}
           {target.kind === 'order' ? <Link className={styles.secondary} href="/one-time-orders/attention">Горящие заказы</Link> : null}
           {target.kind === 'summary' && target.item.secondaryHref ? <Link className={styles.secondary} href={target.item.secondaryHref}>{target.item.secondaryLabel ?? 'Открыть раздел'}</Link> : null}
           <Link className={styles.primary} href={fullHref}>{target.kind === 'summary' ? target.item.actionLabel ?? 'Открыть выборку →' : 'Открыть полностью →'}</Link>
-        </footer>
-      </aside>
-    </div>
+        </div>
+      }
+    >
+      {target.kind === 'object' ? (
+        <>
+          <div className={styles.fact}><span>Адрес</span><strong>{target.item.address || 'Не указан'}</strong></div>
+          <div className={styles.fact}><span>Ответственный</span><strong>{target.item.responsible?.fullName ?? 'Не назначен'}</strong></div>
+          <div className={styles.fact}><span>Сотрудники</span><strong>{target.item.employeeCount}</strong></div>
+          <section className={styles.section}>
+            <span className={styles.sectionLabel}>Состояние</span>
+            {target.item.issues.length ? (
+              <div className={styles.chips}>{target.item.issues.map((issue) => <span className={styles.warningChip} key={issue}>{issueLabel(issue)}</span>)}</div>
+            ) : <p className={styles.ok}>Операционных проблем не обнаружено.</p>}
+          </section>
+        </>
+      ) : target.kind === 'task' ? (
+        <TaskFacts task={target.item} />
+      ) : target.kind === 'task-signal' ? (
+        <TaskSignalFacts item={target.item} key={target.item.id} />
+      ) : target.kind === 'order' ? (
+        <>
+          <div className={styles.fact}><span>Статус</span><strong>{orderStatus(target.item.status)}</strong></div>
+          <div className={styles.fact}><span>Дата исполнения</span><strong>{formatDate(target.item.executionStartDate)}</strong></div>
+          {target.item.deadlineAt !== undefined ? (
+            <div className={styles.fact}><span>Срок</span><strong>{target.item.deadlineAt ? formatOrderDeadline(target.item.deadlineAt) : 'Не указан'}</strong></div>
+          ) : null}
+          <div className={styles.fact}><span>Объект</span><strong>{target.item.linkedObject?.name ?? 'Без привязки'}</strong></div>
+          <div className={styles.fact}><span>Адрес</span><strong>{target.item.executionAddress || 'Не указан'}</strong></div>
+        </>
+      ) : (
+        <>
+          {(target.item.facts ?? []).map((fact) => (
+            <div className={styles.fact} key={`${fact.label}-${fact.value}`}><span>{fact.label}</span><strong>{fact.value}</strong></div>
+          ))}
+        </>
+      )}
+    </Drawer>
   );
 }

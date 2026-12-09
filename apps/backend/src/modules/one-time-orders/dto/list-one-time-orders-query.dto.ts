@@ -43,6 +43,14 @@ export class ListOneTimeOrdersQueryDto {
   dateTo?: string;
 
   @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  activeOn?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  withoutAttendanceOn?: string;
+
+  @IsOptional()
   @IsIn(['missing', 'present'])
   reviewStatus?: 'missing' | 'present';
 

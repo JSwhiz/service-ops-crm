@@ -9,6 +9,7 @@ import { getUserGreetingName } from '@/shared/lib/display-name';
 
 import {
   DashboardEmpty,
+  DashboardLoadState,
   DashboardKpi,
   DashboardKpiGrid,
   DashboardMetric,
@@ -41,22 +42,25 @@ function absenceLabel(value: string): string {
 
 export function HrDashboard(): React.JSX.Element {
   const { user } = useAuth();
+  const userId = user?.id;
   const [data, setData] = useState<HrDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [preview, setPreview] = useState<LeadershipPreviewTarget | null>(null);
 
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setFailed(false);
     setPreview(null);
     void getHrDashboard()
       .then((response) => { if (!cancelled) setData(response); })
-      .catch(() => { if (!cancelled) { setData(null); setFailed(true); } })
+      .catch(() => { if (!cancelled) setData(null); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [userId, loadAttempt]);
+
+  if (!data) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
   const name = user ? getUserGreetingName(user) : '';
 
@@ -70,8 +74,6 @@ export function HrDashboard(): React.JSX.Element {
           </div>
           <span className={`${styles.health} ${data?.attention.total ? styles.healthAttention : ''}`}><i />{loading ? 'Обновление' : data?.attention.total ? 'Есть приоритеты' : 'Спокойный контур'}</span>
         </section>
-
-        {failed ? <div className={styles.notice}>Кадровую сводку не удалось обновить полностью. Повторите загрузку страницы.</div> : null}
 
         <DashboardSummaryStrip label="Сегодня">
           <DashboardMetric value={data?.today.activeEmployees ?? '—'} label="активных сотрудников" href="/employees?archiveState=active" />

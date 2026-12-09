@@ -78,6 +78,11 @@ import { UpdateOneTimeOrderReviewDto } from "./dto/update-one-time-order-review.
 import { UpdateOneTimeOrderSpecificationItemDto } from "./dto/update-one-time-order-specification-item.dto";
 import { OneTimeOrderConflictService } from "./one-time-order-conflict.service";
 import {
+  loadOrderAttendanceSubmissions,
+  orderAttendanceClock,
+  orderAttendanceIsDue,
+} from "./utils/one-time-order-attendance-signals";
+import {
   buildOneTimeOrderCapabilities,
   canOpenLinkedObjectCard,
 } from "./utils/one-time-order-capabilities.util";
@@ -491,6 +496,18 @@ export class OneTimeOrdersService {
         },
       });
     }
+    for (const value of new Set([query.activeOn, query.withoutAttendanceOn])) {
+      if (!value) continue;
+      const date = this.parseRegistryDate(value);
+      clauses.push({
+        status: { notIn: ["completed", "cancelled"] },
+        executionStartDate: { lte: date },
+        OR: [
+          { executionEndDate: { gte: date } },
+          { executionEndDate: null, executionStartDate: date },
+        ],
+      });
+    }
     if (query.reviewStatus === "missing") {
       clauses.push({
         status: "completed",
@@ -540,8 +557,8 @@ export class OneTimeOrdersService {
       { [sortBy]: sortDirection },
       { id: "desc" },
     ];
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.oneTimeOrder.findMany({
+    const listPage = (client: Prisma.TransactionClient, where: Prisma.OneTimeOrderWhereInput) => [
+      client.oneTimeOrder.findMany({
         where,
         include: {
           ...this.getOrderInclude(),
@@ -554,8 +571,30 @@ export class OneTimeOrdersService {
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.oneTimeOrder.count({ where }),
-    ]);
+      client.oneTimeOrder.count({ where }),
+    ] as const;
+    const attendanceDay = query.withoutAttendanceOn;
+    const [rows, total] = attendanceDay
+      ? await this.prisma.$transaction(async (tx) => {
+          const eligibleOrders = orderAttendanceIsDue(attendanceDay, orderAttendanceClock(new Date()))
+            ? await tx.oneTimeOrder.findMany({
+                where: { AND: [where, buildOneTimeOrderAccessWhere({
+                  subject: currentUser,
+                  actionCode: "one_time_orders.attendance.read",
+                  currentUserId: currentUser.id,
+                  roleCodes: this.getRoleCodes(currentUser),
+                  permissionCodes: this.getPermissionCodes(currentUser),
+                })] },
+                select: { id: true, workCycle: true },
+              })
+            : [];
+          const submitted = await loadOrderAttendanceSubmissions(tx, eligibleOrders.map((order) => order.id), attendanceDay);
+          const missingIds = eligibleOrders
+            .filter(({ id, workCycle }) => !submitted.has(`${id}:${workCycle}`))
+            .map(({ id }) => id);
+          return Promise.all(listPage(tx, { AND: [where, { id: { in: missingIds } }] }));
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+      : await this.prisma.$transaction([...listPage(this.prisma, where)]);
     const orders = rows as OneTimeOrderListView[];
     const orderIds = orders.map((order) => order.id);
     const taskCountRows =
