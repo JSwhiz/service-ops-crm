@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { getAccessGeneration, getAccessSessionGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
@@ -148,6 +149,7 @@ export default function OneTimeOrderDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }): React.JSX.Element {
+  const requestedSection = useSearchParams().get('section');
   const { user, refreshUser, capabilitiesRefreshError } = useAuth();
   const resourceRenderSession = getAccessSessionGeneration();
   const accessRevision = useAccessRevision();
@@ -295,8 +297,8 @@ export default function OneTimeOrderDetailPage({
 
   useEffect(() => {
     const syncFromUrl = async (): Promise<void> => {
-      const candidate = new URL(window.location.href).searchParams.get('section');
-      const next = sections.some((section) => section.value === candidate) ? candidate! : 'overview';
+      const next = sections.find((section) => section.value === requestedSection)?.value ?? 'overview';
+      if (next === activeSectionRef.current) return;
       if (isEditing && isEditFormDirty && next !== activeSectionRef.current) {
         const accepted = await confirm({
           title: 'Покинуть редактирование?',
@@ -317,9 +319,7 @@ export default function OneTimeOrderDetailPage({
       setActiveSection(next);
     };
     void syncFromUrl();
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
-  }, [confirm, isEditing, isEditFormDirty]);
+  }, [confirm, isEditing, isEditFormDirty, requestedSection, sections]);
 
   useEffect(() => {
     if (isLoading || activeSection !== 'execution') return;
