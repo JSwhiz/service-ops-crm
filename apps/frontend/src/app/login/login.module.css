@@ -32,7 +32,7 @@
   position: absolute;
   z-index: 0;
   inset: 0;
-  background-image: url('./cleaning-illustration.png');
+  background-image: url('./cleaning-illustration.webp');
   background-position: center;
   background-repeat: no-repeat;
   background-size: 100% 100%;
@@ -81,23 +81,12 @@
 .brandCopy {
   margin: auto 0;
   max-width: 390px;
-}
-
-.brandCopy h1 {
-  margin: 0;
   color: var(--ui-text);
   font-size: clamp(30px, 3.5vw, 44px);
   font-weight: 730;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
   line-height: 1.04;
-}
-
-.brandCopy p {
-  max-width: 360px;
-  margin: 18px 0 0;
-  color: var(--ui-text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
+  text-wrap: balance;
 }
 
 .formPane {
@@ -119,22 +108,17 @@
   }
 
   .brandPane {
-    gap: 30px;
-    padding: 22px;
+    padding: 16px 22px;
     border-right: 0;
     border-bottom: 1px solid var(--ui-border);
   }
 
+  .brandPane::before {
+    background-image: none;
+    content: none;
+  }
+
   .brandCopy {
-    margin: 16px 0 4px;
-  }
-
-  .brandCopy h1 {
-    max-width: 520px;
-    font-size: 30px;
-  }
-
-  .brandCopy p {
     display: none;
   }
 

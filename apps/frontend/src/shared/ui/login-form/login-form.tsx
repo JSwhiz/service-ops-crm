@@ -31,7 +31,7 @@ export function LoginForm(): React.JSX.Element {
       await login(form);
       router.push('/dashboard');
     } catch {
-      setError('Не удалось войти. Проверь логин и пароль.');
+      setError('Не удалось войти. Проверьте логин и пароль.');
     } finally {
       setIsSubmitting(false);
     }
@@ -39,16 +39,16 @@ export function LoginForm(): React.JSX.Element {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
-      <div className={styles.header}>
-        <h2>Вход</h2>
-      </div>
+      <h1 className={styles.title}>Вход</h1>
 
       <div className={styles.fields}>
         <label className={styles.field}>
           <span>Логин</span>
           <input
-            autoFocus
+            name="login"
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             value={form.login}
             onChange={(event) =>
               setForm((prev) => ({ ...prev, login: event.target.value }))
@@ -63,6 +63,7 @@ export function LoginForm(): React.JSX.Element {
           <span className={styles.passwordControl}>
             <input
               id={passwordInputId}
+              name="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={form.password}
