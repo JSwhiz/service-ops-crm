@@ -1,0 +1,2 @@
+// Independent of the object registry pilot. Build again without this flag to roll back.
+export const workspaceShell = process.env.NEXT_PUBLIC_WORKSPACE_SHELL === '1';

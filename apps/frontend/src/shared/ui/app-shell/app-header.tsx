@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-import { listChatRooms } from '@/entities/chat/api/chat-client';
 import { NotificationBell, readBrowserNotificationsPreference } from '@/features/notification-bell/ui/notification-bell';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import { useAuth } from '@/shared/auth/use-auth';
@@ -20,9 +19,14 @@ import {
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { AvatarPhotoDialog } from '@/shared/ui/user-avatar/avatar-photo-dialog';
 import { avatarPhotoUrl } from '@/shared/ui/user-avatar/avatar-photo';
-import { CheckIcon, ChevronDownIcon } from '@/shared/ui/icons/icons';
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon } from '@/shared/ui/icons/icons';
 import { compactPersonName } from '@/shared/ui/person-presentation/compact-person-name';
 import { useActionMenu } from '@/shared/ui/overflow-menu/use-action-menu';
+
+import { workspaceShell } from '@/shared/config/workspace';
+import type { NavigationProps } from './app-sidebar';
+import type { WorkspaceLayers } from './use-workspace-layer';
+import { matchesCommandKey, workspaceContext } from './workspace-navigation';
 
 import styles from './app-shell.client.module.css';
 
@@ -67,15 +71,30 @@ function ChatIcon(): React.JSX.Element {
 
 type HeaderPanel = 'account' | 'create' | 'notifications' | 'search';
 
-export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen: boolean; onOpenMobileMenu: () => void }): React.JSX.Element {
+interface HeaderProps {
+  mobileMenuOpen: boolean;
+  onOpenMobileMenu: () => void;
+  navigation: NavigationProps;
+  layers: WorkspaceLayers;
+  onPin: (id: string) => void;
+  showDock: boolean;
+}
+
+export function AppHeader({
+  mobileMenuOpen, onOpenMobileMenu, navigation, layers, onPin, showDock,
+}: HeaderProps): React.JSX.Element {
   const pathname = usePathname();
+  const router = useRouter();
+  const { links, pins, unread: chatUnreadCount } = navigation;
+  const { root, group } = workspaceContext(links, pathname);
+  const nested = root && pathname !== root.href && !pathname.endsWith('/new') && !pathname.endsWith('/edit');
+  const pinned = !!root && pins.includes(root.id);
+  const searchOpen = layers.layer === 'search';
   const { user, logout, refreshUser } = useAuth();
   const accessRevision = useAccessRevision();
   const accessBlocked = useContext(AccessSnapshotBlockedContext);
   const [panel, setPanel] = useState<HeaderPanel | null>(null);
   const [avatarAccountId, setAvatarAccountId] = useState<string | null>(null);
-  const [chatUnread, setChatUnread] = useState<{ revision: string; count: number } | null>(null);
-  const chatUnreadCount = chatUnread?.revision === accessRevision ? chatUnread.count : 0;
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const changePanel = useCallback((target: HeaderPanel, open: boolean): void => {
     setPanel((current) => open ? target : current === target ? null : current);
@@ -104,40 +123,23 @@ export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent): void => {
-      if (!accessBlocked && !mobileMenuOpen && !avatarOpen && canAccessSearch
-        && !document.querySelector('dialog[open]')
-        && (event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === 'k') {
-        event.preventDefault();
-        if (!event.repeat) setPanel((current) => current === 'search' ? null : 'search');
-      }
+      if (event.defaultPrevented || accessBlocked || mobileMenuOpen || avatarOpen || !canAccessSearch) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (workspaceShell && document.querySelector('[role="dialog"]:not(.command-dialog)')) return;
+      const shortcut = workspaceShell ? matchesCommandKey(event)
+        : (event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === 'k';
+      if (!shortcut) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (workspaceShell) {
+        setPanel(null);
+        if (searchOpen) layers.close();
+        else layers.open('search');
+      } else setPanel(current => current === 'search' ? null : 'search');
     };
     document.addEventListener('keydown', handleShortcut);
     return () => document.removeEventListener('keydown', handleShortcut);
-  }, [accessBlocked, avatarOpen, canAccessSearch, mobileMenuOpen]);
-
-  useEffect(() => {
-    if (!canAccessChats) {
-      setChatUnread(null);
-      return;
-    }
-
-    let active = true;
-    const refreshUnreadCount = (): void => {
-      void listChatRooms({ view: 'active' })
-        .then((rooms) => {
-          if (!active) return;
-          setChatUnread({ revision: accessRevision, count: rooms.reduce((total, room) => total + Math.max(0, room.unreadCount), 0) });
-        })
-        .catch(() => undefined);
-    };
-
-    refreshUnreadCount();
-    const timer = window.setInterval(refreshUnreadCount, 30_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [accessRevision, canAccessChats, pathname]);
+  }, [accessBlocked, avatarOpen, canAccessSearch, mobileMenuOpen, layers.close, layers.open, searchOpen]);
 
   useEffect(() => {
     setPanel(null);
@@ -147,7 +149,24 @@ export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen
     <>
       <header className="app-header">
         <div className="app-header__context">
-          <IconButton
+          {workspaceShell && nested ? (
+            <Link href={root.href} replace className="workspace-back" aria-label="Назад" title="Назад"
+              onNavigate={event => {
+                // A direct link has no trusted previous route. Keep its registry fallback.
+                const nav = (window as Window & { navigation?: {
+                  currentEntry?: { index: number }; entries(): { url?: string }[];
+                } }).navigation;
+                const prev = nav?.entries()[(nav.currentEntry?.index ?? 0) - 1]?.url;
+                if (!prev) return;
+                const url = new URL(prev);
+                if (url.origin !== location.origin || url.pathname === pathname || !workspaceContext(links, url.pathname).root) return;
+                event.preventDefault();
+                router.back();
+              }}>
+              <ChevronLeftIcon size={19} />
+            </Link>
+          ) : null}
+          {!showDock && <IconButton
             className={styles.mobileMenuTrigger}
             aria-label="Открыть меню разделов"
             aria-haspopup="dialog"
@@ -162,15 +181,29 @@ export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <path d="M4.5 6.5h15m-15 5.5h15m-15 5.5h15" />
             </svg>
-          </IconButton>
-          <div className="app-header__title">{getRouteTitle(pathname)}</div>
-          <div className="app-header__workspace-label">Service Ops CRM</div>
+          </IconButton>}
+          {workspaceShell ? <>
+            {!nested && <span className="workspace-logo">Clean<span>40</span></span>}
+            {group && <span className="workspace-trail">{group}<span aria-hidden="true">/</span></span>}
+            <span className="app-header__title">{getRouteTitle(pathname)}</span>
+            {root && <button type="button" className="workspace-pin" aria-pressed={pinned}
+              aria-label={`${pinned ? 'Открепить' : 'Закрепить'} раздел «${root.label}»`}
+              title={pinned ? 'Убрать из избранного' : 'Добавить в избранное'} onClick={() => onPin(root.id)}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor"
+                strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                <path d="m10 1.8 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L1.5 8l5.9-.9Z" />
+              </svg>
+            </button>}
+          </> : <>
+            <div className="app-header__title">{getRouteTitle(pathname)}</div>
+            <div className="app-header__workspace-label">Service Ops CRM</div>
+          </>}
         </div>
 
         {canAccessSearch ? <div className="app-header__command-zone">
           <GlobalCommandTrigger
             triggerRef={searchTriggerRef}
-            onClick={() => changePanel('search', true)}
+            onClick={() => { if (workspaceShell) { setPanel(null); layers.open('search'); } else changePanel('search', true); }}
           />
         </div> : null}
 
@@ -180,7 +213,7 @@ export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen
             onOpenChange={(open) => changePanel('create', open)}
           />
 
-          {canAccessChats ? (
+          {canAccessChats && !showDock ? (
             <Link
               href="/chats"
               className={`app-header__icon-link app-header__icon-link--with-badge${pathname.startsWith('/chats') ? ' app-header__icon-link--active' : ''}`}
@@ -264,8 +297,10 @@ export function AppHeader({ mobileMenuOpen, onOpenMobileMenu }: { mobileMenuOpen
         </div>
       </header>
 
-      {canAccessSearch ? <GlobalCommandPalette key={accessRevision} open={!accessBlocked && panel === 'search'}
-        returnFocusRef={searchTriggerRef} onOpenChange={(open) => changePanel('search', open)} /> : null}
+      {canAccessSearch ? <GlobalCommandPalette key={accessRevision} open={!accessBlocked && (workspaceShell ? searchOpen : panel === 'search')}
+        returnFocusRef={searchTriggerRef}
+        onRun={workspaceShell ? layers.close : undefined}
+        onOpenChange={(open) => { if (workspaceShell && !open) layers.close(); else changePanel('search', open); }} /> : null}
     </>
   );
 }

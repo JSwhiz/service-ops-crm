@@ -3,17 +3,28 @@
 import Link from 'next/link';
 import React from 'react';
 
-import { useAuth } from '@/shared/auth/use-auth';
+import { workspaceShell } from '@/shared/config/workspace';
+import { usePathname } from 'next/navigation';
+import type { CommandItem } from '../global-command/global-command-registry';
+import { dockItems, workspaceSections } from './workspace-navigation';
 import { NavLink } from '@/shared/ui/nav-link/nav-link';
 
 import styles from './app-shell.client.module.css';
 
-interface AppSidebarProps {
+export interface NavigationProps {
+  links: CommandItem[];
+  pins: string[];
+  unread: number;
+}
+
+interface AppSidebarProps extends NavigationProps {
   expanded: boolean;
   onToggle: () => void;
 }
 
 type IconName =
+  | 'chats'
+  | 'plan'
   | 'workspace'
   | 'approvals'
   | 'objects'
@@ -41,6 +52,10 @@ function Icon({ name }: { name: IconName }): React.JSX.Element {
   };
 
   switch (name) {
+    case 'chats':
+      return <svg viewBox="0 0 24 24" {...common}><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>;
+    case 'plan':
+      return <svg viewBox="0 0 24 24" {...common}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>;
     case 'workspace':
       return <svg viewBox="0 0 24 24" {...common}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>;
     case 'approvals':
@@ -84,84 +99,131 @@ function ToggleIcon({ expanded }: { expanded: boolean }): React.JSX.Element {
   );
 }
 
-export function AppNavigation({ onNavigate }: { onNavigate?: () => void }): React.JSX.Element {
-  const { user } = useAuth();
-  const canAccessApprovals = user?.capabilities?.canAccessApprovals ?? false;
-  const canAccessEmployeesHr = user?.capabilities?.canAccessEmployeesHr ?? false;
-  const canAccessOneTimeOrders = user?.capabilities?.canAccessOneTimeOrders ?? false;
-  const canViewOneTimeOrderReviews = user?.capabilities?.canViewAllOneTimeOrderReviews ?? false;
-  const canAccessAccountability = user?.capabilities?.canAccessAccountability ?? false;
-  const canAccessInventory = user?.capabilities?.canAccessInventory ?? false;
-  const canAccessEquipment = user?.capabilities?.canAccessEquipment ?? false;
-  const canAccessCandidates = user?.capabilities?.canAccessCandidates ?? false;
-  const canAccessCounterparties =
-    user?.capabilities?.canAccessCounterparties ?? false;
-  const canAccessDashboard = user?.capabilities?.canAccessDashboard ?? true;
-  const canAccessObjects = user?.capabilities?.canAccessObjects ?? true;
-  const canAccessMats = user?.capabilities?.canAccessMats ?? true;
-  const canAccessTasks = user?.capabilities?.canAccessTasks ?? true;
-  const canAccessTimesheet = user?.capabilities?.canAccessTimesheet ?? true;
-  const canAccessUserAbsences = user?.capabilities?.canAccessUserAbsences ?? true;
-  const canAccessVisitPlans = user?.capabilities?.canAccessVisitPlans ?? true;
-  const canAccessUserSubstitutions = user?.capabilities?.canAccessUserSubstitutions ?? true;
-  const canManageUserAccess = user?.capabilities?.canManageUserAccess ?? false;
+const icons: Record<string, IconName> = {
+  'nav-dashboard': 'workspace',
+  'nav-approvals': 'approvals',
+  'nav-objects': 'objects',
+  'nav-counterparties': 'counterparties',
+  'nav-orders': 'orders',
+  'nav-accountability': 'accountability',
+  'nav-inventory': 'inventory',
+  'nav-mats': 'mats',
+  'nav-equipment': 'equipment',
+  'nav-tasks': 'tasks',
+  'nav-timesheet': 'timesheet',
+  'nav-user-absences': 'calendar',
+  'nav-plan': workspaceShell ? 'plan' : 'tasks',
+  'nav-user-substitutions': 'substitutions',
+  'nav-candidates': 'candidates',
+  'nav-employees': 'employees',
+  'nav-settings': 'settings',
+  'nav-chats': 'chats',
+};
 
-  const links: ReadonlyArray<readonly [boolean, string, string, IconName]> = [
-    [canAccessDashboard, '/dashboard', 'Рабочий стол', 'workspace'],
-    [canAccessApprovals, '/approvals', 'Согласования', 'approvals'],
-    [canAccessObjects, '/objects', 'Объекты', 'objects'],
-    [canAccessCounterparties, '/counterparties', 'Контрагенты', 'counterparties'],
-    [canAccessOneTimeOrders || canViewOneTimeOrderReviews, '/one-time-orders', 'Разовые заказы', 'orders'],
-    [canAccessAccountability, '/accountability', 'Подотчёт', 'accountability'],
-    [canAccessInventory, '/inventory', 'Расходники', 'inventory'],
-    [canAccessMats, '/rubber-mats', 'Ковры', 'mats'],
-    [canAccessEquipment, '/equipment', 'Оборудование', 'equipment'],
-    [canAccessTasks, '/tasks', 'Задачи', 'tasks'],
-    [canAccessTimesheet, '/timesheet', 'Табель', 'timesheet'],
-    [canAccessUserAbsences, '/user-absences', 'Календарь', 'calendar'],
-    [canAccessVisitPlans, '/visit-plans', 'План на день', 'tasks'],
-    [canAccessUserSubstitutions, '/user-substitutions', 'Замещения', 'substitutions'],
-    [canAccessCandidates, '/candidates', 'Кандидаты', 'candidates'],
-    [canAccessEmployeesHr, '/employees', 'Сотрудники', 'employees'],
-  ];
+function NavigationIcon({ item, unread }: { item: CommandItem; unread: number }) {
+  return <>
+    <Icon name={icons[item.id] ?? 'workspace'} />
+    {item.id === 'nav-chats' && unread > 0 && <span className="workspace-count">{unread > 99 ? '99+' : unread}</span>}
+  </>;
+}
+
+function accessibleLabel(item: CommandItem, unread: number) {
+  return item.id === 'nav-chats' && unread > 0 ? `Чаты, непрочитанных: ${unread}` : item.label;
+}
+
+export function AppNavigation({ links, pins, unread, onNavigate }: NavigationProps & { onNavigate?: (sameSection: boolean) => void }) {
+  const panel = React.useRef<HTMLElement>(null);
+  const pathname = usePathname();
+  React.useEffect(() => {
+    if (!workspaceShell) return;
+    const nav = panel.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!active || !nav) return;
+    const row = active.getBoundingClientRect();
+    const region = nav.getBoundingClientRect();
+    if (row.top < region.top || row.bottom > region.bottom) active.scrollIntoView({ block: 'nearest' });
+  }, [pathname, pins]);
+
+  const render = (item: CommandItem) => (
+    <NavLink key={item.id} href={item.href} label={item.label} accessibleName={accessibleLabel(item, unread)}
+      icon={<NavigationIcon item={item} unread={unread} />} onNavigate={onNavigate}
+      replace={workspaceShell && Boolean(onNavigate)} showTooltip={!onNavigate} />
+  );
 
   return (
-    <nav className={onNavigate ? styles.mobileNavigation : 'app-sidebar__nav'} aria-label={onNavigate ? 'Основная навигация' : undefined}>
-      <div className="app-sidebar__nav-main">
-        {links.filter(([allowed]) => allowed).map(([, href, label, icon]) => (
-          <NavLink key={href} href={href} label={label} icon={<Icon name={icon} />} onNavigate={onNavigate} showTooltip={!onNavigate} />
-        ))}
-      </div>
-      <div className="app-sidebar__nav-bottom">
-        {canManageUserAccess ? <NavLink href="/settings" label="Пользователи и доступы" icon={<Icon name="settings" />} onNavigate={onNavigate} showTooltip={!onNavigate} /> : null}
-      </div>
+    <nav ref={panel} className={onNavigate ? styles.mobileNavigation : 'app-sidebar__nav'} aria-label={onNavigate ? 'Основная навигация' : undefined}>
+      {workspaceShell ? workspaceSections(links, pins).map(group => (
+        <div className="workspace-group" key={group.label} role="group" aria-label={group.label}>
+          <div className="workspace-group-label" aria-hidden="true">{group.label}</div>
+          {group.items.map(render)}
+        </div>
+      )) : <>
+        <div className="app-sidebar__nav-main">{links.filter(item => item.id !== 'nav-settings').map(render)}</div>
+        <div className="app-sidebar__nav-bottom">{links.filter(item => item.id === 'nav-settings').map(render)}</div>
+      </>}
     </nav>
   );
 }
 
-export function AppSidebar({ expanded, onToggle }: AppSidebarProps): React.JSX.Element {
+export function MobileDock({ links, unread, open, onOpen }: NavigationProps & { open: boolean; onOpen: () => void }) {
+  const pathname = usePathname();
+  const items = dockItems(links);
+  const active = items.some(item => item.href === pathname);
+  return (
+    <nav className="workspace-dock" aria-label="Быстрые разделы">
+      {items.map(item => (
+        <Link key={item.id} href={item.href} aria-label={item.id === 'nav-chats' ? accessibleLabel(item, unread) : item.caption}
+          aria-current={pathname === item.href ? 'page' : undefined}>
+          <span aria-hidden="true"><NavigationIcon item={item} unread={unread} /></span>
+          {item.caption}
+        </Link>
+      ))}
+      <button type="button" aria-controls="mobile-navigation" aria-expanded={open} aria-haspopup="dialog"
+        data-current={!active} onClick={onOpen}>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            {[5, 12, 19].map(x => <circle key={x} cx={x} cy="12" r="1.8" />)}
+          </svg>
+        </span>Ещё
+      </button>
+    </nav>
+  );
+}
+
+export function AppSidebar({ expanded, onToggle, ...navigation }: AppSidebarProps): React.JSX.Element {
+  const home = navigation.links.find(item => item.href === '/dashboard');
+  const mark = <span className="workspace-logo">{expanded ? 'Clean' : 'C'}<span>40</span></span>;
   return (
     <aside className="app-sidebar" aria-label="Основная навигация">
       <div className="app-sidebar__brand-row">
-        <Link className="app-sidebar__brand" href="/dashboard" aria-label="Рабочий стол">
+        {workspaceShell ? (home
+          ? <Link className="workspace-home" aria-label="Clean40 — рабочий стол" href={home.href}>{mark}</Link>
+          : mark) : <Link className="app-sidebar__brand" href="/dashboard" aria-label="Рабочий стол">
           <span className="app-sidebar__brand-mark" aria-hidden="true">SO</span>
           <span className="app-sidebar__brand-copy">
             <span className="app-sidebar__brand-name">Service Ops</span>
             <span className="app-sidebar__brand-subtitle">Workspace</span>
           </span>
-        </Link>
+        </Link>}
         <button
           type="button"
           className="app-sidebar__toggle"
           onClick={onToggle}
+          title={expanded ? 'Свернуть боковую панель' : 'Развернуть боковую панель'}
           aria-label={expanded ? 'Свернуть боковую панель' : 'Развернуть боковую панель'}
           aria-pressed={expanded}
         >
-          <ToggleIcon expanded={expanded} />
+          {workspaceShell ? <>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M7 3v14" />
+              <path d={expanded ? 'm14 7-3 3 3 3' : 'm11 7 3 3-3 3'} />
+            </svg>
+            {expanded && 'Свернуть'}
+          </> : <ToggleIcon expanded={expanded} />}
         </button>
       </div>
 
-      <AppNavigation />
+      <AppNavigation {...navigation} />
     </aside>
   );
 }

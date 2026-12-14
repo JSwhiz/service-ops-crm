@@ -10,8 +10,14 @@ import { Drawer } from '@/shared/ui/overlays';
 
 import { AppHeader } from './app-header';
 import styles from './app-shell.client.module.css';
-import { AppNavigation, AppSidebar } from './app-sidebar';
+import { listChatRooms } from '@/entities/chat/api/chat-client';
+import { workspaceShell } from '@/shared/config/workspace';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
+import { resolveGlobalNavigation } from '../global-command/global-command-registry';
+import { useWorkspaceLayer } from './use-workspace-layer';
+import { AppNavigation, AppSidebar, MobileDock } from './app-sidebar';
 
+const emptyPins: string[] = [];
 const SIDEBAR_STORAGE_KEY = 'service-ops.sidebar.expanded';
 
 interface AppShellClientProps {
@@ -24,7 +30,67 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
   const accessBlocked = useContext(AccessSnapshotBlockedContext);
   const contentRef = useRef<HTMLElement>(null);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const accessRevision = useAccessRevision();
+  const layers = useWorkspaceLayer(accessRevision, accessBlocked);
+  const [legacyOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuOpen = workspaceShell ? layers.layer === 'sections' : legacyOpen;
+  const openMenu = () => workspaceShell ? layers.open('sections') : setMobileMenuOpen(true);
+  const dismissMenu = () => workspaceShell ? layers.close() : setMobileMenuOpen(false);
+  const canAccessChats = user?.capabilities?.canAccessChats ?? false;
+  const [chatUnread, setChatUnread] = useState<{ revision: string; count: number } | null>(null);
+  const chatUnreadCount = chatUnread?.revision === accessRevision ? chatUnread.count : 0;
+  useEffect(() => {
+    if (!canAccessChats) {
+      setChatUnread(null);
+      return;
+    }
+
+    let active = true;
+    const refreshUnreadCount = (): void => {
+      void listChatRooms({ view: 'active' })
+        .then((rooms) => {
+          if (!active) return;
+          setChatUnread({ revision: accessRevision, count: rooms.reduce((total, room) => total + Math.max(0, room.unreadCount), 0) });
+        })
+        .catch(() => undefined);
+    };
+
+    refreshUnreadCount();
+    const timer = window.setInterval(refreshUnreadCount, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [accessRevision, canAccessChats, pathname]);
+
+
+  const pinKey = `clean40.sections:${user?.id}`;
+  const [pinned, setPinned] = useState<{ key: string; ids: string[] }>();
+  const pins = pinned?.key === pinKey ? pinned.ids : emptyPins;
+  useEffect(() => {
+    if (!workspaceShell || !user) return;
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(pinKey) ?? '[]');
+      if (Array.isArray(ids)) setPinned({ key: pinKey, ids: ids.filter(id => typeof id === 'string') });
+    } catch { /* Optional local preference. */ }
+  }, [pinKey, user]);
+  const togglePin = (id: string) => {
+    const ids = pins.includes(id) ? pins.filter(value => value !== id) : [id, ...pins];
+    setPinned({ key: pinKey, ids });
+    try { localStorage.setItem(pinKey, JSON.stringify(ids)); } catch { /* Session only. */ }
+  };
+
+  const links = React.useMemo(() => {
+    const visible = resolveGlobalNavigation(user, true).filter(item => item.id !== 'nav-order-calendar')
+      .map(item => item.id === 'nav-user-absences' ? { ...item, label: 'Календарь' } : item);
+    if (workspaceShell) return visible;
+    const order = ['dashboard', 'approvals', 'objects', 'counterparties', 'orders', 'accountability', 'inventory',
+      'mats', 'equipment', 'tasks', 'timesheet', 'user-absences', 'plan', 'user-substitutions', 'candidates', 'employees', 'settings'];
+    return order.flatMap(id => visible.filter(item => item.id === 'nav-' + id));
+  }, [user]);
+  const navigation = { links, pins, unread: chatUnreadCount };
+  const showDock = workspaceShell && pathname !== '/chats' && links.some(item => item.href === pathname);
+
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -34,12 +100,12 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
     if (!mobileMenuOpen) return;
     const mobile = window.matchMedia('(max-width: 760px)');
     const closeOnDesktop = (): void => {
-      if (!mobile.matches) setMobileMenuOpen(false);
+      if (!mobile.matches) { if (workspaceShell) layers.close(); else setMobileMenuOpen(false); }
     };
     closeOnDesktop();
     mobile.addEventListener('change', closeOnDesktop);
     return () => mobile.removeEventListener('change', closeOnDesktop);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, layers.close]);
 
   useEffect(() => {
     try {
@@ -69,7 +135,7 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
 
   return (
     <>
-      <div className="app-shell" data-sidebar-expanded={sidebarExpanded ? 'true' : 'false'}>
+      <div className="app-shell" data-workspace={workspaceShell || undefined} data-dock={showDock || undefined} data-sidebar-expanded={sidebarExpanded ? 'true' : 'false'}>
         <a
           className={`ui-button ui-button--primary ${styles.skipLink}`}
           href="#main-content"
@@ -81,37 +147,46 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
         >
           Перейти к содержимому
         </a>
-        <AppSidebar expanded={sidebarExpanded} onToggle={toggleSidebar} />
+        <AppSidebar {...navigation} expanded={sidebarExpanded} onToggle={toggleSidebar} />
 
         <div className="app-main">
           <div className={styles.topbarAnchor}>
-            <AppHeader mobileMenuOpen={mobileMenuOpen} onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+            <AppHeader mobileMenuOpen={mobileMenuOpen} onOpenMobileMenu={openMenu} navigation={navigation}
+              layers={layers} onPin={togglePin} showDock={showDock} />
           </div>
           <main
             id="main-content"
+            data-workspace-content={workspaceShell && !/^\/(chats|files)(\/|$)/.test(pathname) || undefined}
             ref={contentRef}
             tabIndex={-1}
             className={`app-content${dashboardWide ? ` ${styles.dashboardWide}` : ''}`}
           >
             {children}
           </main>
+          {showDock && <MobileDock {...navigation} open={mobileMenuOpen} onOpen={openMenu} />}
         </div>
       </div>
       <Drawer
         id="mobile-navigation"
+        data-workspace={workspaceShell || undefined}
         className={styles.mobileMenu}
         open={mobileMenuOpen}
-        onOpenChange={setMobileMenuOpen}
+        onOpenChange={open => { if (!open) dismissMenu(); }}
         title="Разделы CRM"
         onClick={(event) => {
           if (event.target !== event.currentTarget) return;
           const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
           if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) {
-            setMobileMenuOpen(false);
+            dismissMenu();
           }
         }}
       >
-        {mobileMenuOpen ? <AppNavigation onNavigate={() => setMobileMenuOpen(false)} /> : null}
+        {mobileMenuOpen && (
+          <AppNavigation {...navigation} onNavigate={sameSection => {
+            if (!workspaceShell || sameSection) dismissMenu();
+            else layers.consume();
+          }} />
+        )}
       </Drawer>
     </>
   );

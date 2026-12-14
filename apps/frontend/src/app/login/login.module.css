@@ -126,3 +126,15 @@
     padding: 32px 22px 36px;
   }
 }
+
+.page[data-workspace] .shell { border-radius: 16px; }
+.page[data-workspace] .brandPane {
+  --ws-ink: var(--ui-accent-contrast);
+  background: var(--ui-accent-pressed);
+  border: none;
+}
+.page[data-workspace] .brandCopy { color: var(--ui-accent-contrast); }
+.page[data-workspace] .brandPane::before { mix-blend-mode: luminosity; opacity: .13; }
+@media (max-width: 760px) {
+  .page[data-workspace] input { font-size: 16px; }
+}

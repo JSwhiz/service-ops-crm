@@ -46,7 +46,7 @@ export const CREATE_GROUP_ORDER: CreateGroup[] = [
   'Справочники',
 ];
 
-export function resolveGlobalNavigation(user: AuthUser | null): CommandItem[] {
+export function resolveGlobalNavigation(user: AuthUser | null, includeOperations = false): CommandItem[] {
   const capabilities = user?.capabilities;
 
   const items: CommandItem[] = [
@@ -68,6 +68,14 @@ export function resolveGlobalNavigation(user: AuthUser | null): CommandItem[] {
     ...(capabilities?.canAccessChats ? [{ id: 'nav-chats', group: 'Навигация' as const, label: 'Чаты', href: '/chats', kind: 'navigation' as const }] : []),
     { id: 'nav-settings', group: 'Навигация', label: 'Настройки', href: '/settings', kind: 'navigation' },
   ];
+  if (includeOperations && user) {
+    if (capabilities?.canAccessMats !== false) items.push({
+      id: 'nav-mats', group: 'Навигация', label: 'Ковры', href: '/rubber-mats', kind: 'navigation',
+    });
+    if (capabilities?.canAccessVisitPlans !== false) items.push({
+      id: 'nav-plan', group: 'Навигация', label: 'План на день', href: '/visit-plans', kind: 'navigation', keywords: 'визиты',
+    });
+  }
   const moduleVisibility: Record<string, boolean | undefined> = {
     'nav-dashboard': capabilities?.canAccessDashboard,
     'nav-objects': capabilities?.canAccessObjects,

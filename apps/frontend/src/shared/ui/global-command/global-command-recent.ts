@@ -77,7 +77,11 @@ export function recordRecentRef(
     (entry) => entry.type !== ref.type || entry.id !== ref.id,
   );
   const next = [ref, ...current].slice(0, MAX_RECENT_ITEMS);
-  window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+  try {
+    window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+  } catch {
+    // A blocked or full local store must never prevent navigation.
+  }
 }
 
 export function recordRecentPath(
