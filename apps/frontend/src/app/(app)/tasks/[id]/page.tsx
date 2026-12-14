@@ -1,5 +1,8 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
+import Link from 'next/link';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
@@ -415,13 +418,15 @@ function TaskDetailContent({ taskId }: { taskId: string }): React.JSX.Element {
       {error ? <Alert tone="danger">{error}</Alert> : <LoadingState label="Обновляем доступ к задаче…" />}
     </> : null}
     <AccessSnapshotBoundary blocked={!taskCapabilitiesCurrent || isLoading}>
-    <Stack gap="xl" className={`ui-page ${taskStyles.taskDetailPage}`}>
+    <Stack gap="xl" data-ops={workspaceOperations ? 'task' : undefined} className={`ui-page ${taskStyles.taskDetailPage}`}>
       {confirmDialog}
       <AccessSnapshotBoundary blocked={reasonAction !== null && item.capabilities[reasonAction] !== true}>
         {reasonDialog}
       </AccessSnapshotBoundary>
       <div className={taskStyles.taskPageHeading}>
-        <BackLink href="/tasks">Задачи</BackLink>
+        {workspaceOperations ? <Link href="/tasks">Все задачи</Link> : <BackLink href="/tasks">Задачи</BackLink>}
+        {workspaceOperations && (item.capabilities.canCompleteMyAssignment || item.capabilities.canUndoMyCompletion)
+          ? <a href="#task-result">К выполнению ↓</a> : null}
         <div className="ui-inline">
           {item.capabilities.canEdit ? (
             <Button
@@ -487,7 +492,7 @@ function TaskDetailContent({ taskId }: { taskId: string }): React.JSX.Element {
         <Alert tone="danger">{error}</Alert>
       ) : null}
       <TaskSummaryCard item={item} autoCloseSeconds={autoCloseSeconds} />
-      <Surface padding="md">
+      <Surface padding="md" as="section">
         <h2 className="ui-section-title">Вложения к задаче</h2>
         <AttachmentPreviewList files={attachments} emptyText="Вложений пока нет." />
         <AccessSnapshotBoundary key={attachmentTarget} blocked={!canUploadTaskFiles}>
@@ -535,7 +540,7 @@ function TaskDetailContent({ taskId }: { taskId: string }): React.JSX.Element {
                     <StatusBadge tone={!assignee.isActive ? 'neutral' : assignee.isCompleted ? 'success' : 'info'}>
                       {!assignee.isActive ? 'Не в составе' : assignee.isCompleted ? 'Выполнено' : 'В работе'}
                     </StatusBadge>
-                    <div className="ui-section-subtitle">
+                    <div className="ui-section-subtitle" hidden={workspaceOperations && assignee.isActive && !assignee.isCompleted}>
                       {!assignee.isActive
                         ? 'Удалён из текущего состава'
                         : assignee.isCompleted && assignee.completedAt

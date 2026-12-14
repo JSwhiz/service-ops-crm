@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import React, { useEffect, useState } from 'react';
 
 import { getOperationManagerDashboard } from '@/entities/dashboard/api/dashboard-client';
@@ -13,6 +15,7 @@ import { useAuth } from '@/shared/auth/use-auth';
 import { getUserGreetingName } from '@/shared/lib/display-name';
 
 import {
+  DashboardHeading,
   DashboardEmpty,
   DashboardLoadState,
   DashboardMetric,
@@ -74,6 +77,8 @@ export function OperationManagerDashboard(): React.JSX.Element {
 
   if (!data) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
+  const highlighted = new Set(data.attention.items.filter(item => item.kind === 'task').map(item => item.taskId));
+  const remainingTasks = workspaceOperations ? data.tasks.items.filter(task => !highlighted.has(task.id)) : data.tasks.items;
   const name = user ? getUserGreetingName(user) : '';
   const attention = data?.attention.items ?? [];
 
@@ -95,14 +100,15 @@ export function OperationManagerDashboard(): React.JSX.Element {
 
   return (
     <>
-      <div className={styles.root}>
-        <section className={styles.intro}>
+      <div className={styles.root} data-ops={workspaceOperations ? 'dashboard' : undefined}>
+        {workspaceOperations ? <DashboardHeading generatedAt={data.generatedAt}
+          title={name ? `${greeting()}, ${name}` : greeting()} /> : <section className={styles.intro}>
           <div>
             <h1>{greeting()}{name ? `, ${name}` : ''}</h1>
             <p>{loading ? 'Обновляем оперативную сводку…' : data?.attention.total ? `На сегодня ${data.attention.total} сигналов требуют внимания` : 'На сегодня срочных вопросов нет'}</p>
           </div>
           <span className={`${styles.health} ${data?.attention.total ? styles.healthAttention : ''}`}><i />{loading ? 'Обновление' : data?.attention.total ? 'Есть приоритеты' : 'Спокойный контур'}</span>
-        </section>
+        </section>}
 
         <DashboardSummaryStrip label="Сегодня">
           <DashboardMetric value={data?.today.activeObjects ?? '—'} label="моих объектов" href="/objects?status=active" />
@@ -115,7 +121,7 @@ export function OperationManagerDashboard(): React.JSX.Element {
         <div className={styles.grid}>
           <div className={styles.column}>
             <div className={styles.wide}>
-              <DashboardPanel title="Требует внимания" count={data?.attention.total ?? 0}>
+              <DashboardPanel title="Требует внимания" previewCount={workspaceOperations ? data.attention.items.length : undefined} count={data?.attention.total ?? 0}>
                 <DashboardRows>
                   {loading ? <DashboardEmpty>Загружаем сигналы…</DashboardEmpty> : attention.length === 0 ? <DashboardEmpty><strong>Нет срочных вопросов</strong></DashboardEmpty> : attention.map((item) => (
                     <DashboardRow key={item.id} badge={item.badge} tone={item.tone} title={item.title} subtitle={item.subtitle} meta={item.meta} onClick={() => openAttention(item)} />
@@ -153,7 +159,9 @@ export function OperationManagerDashboard(): React.JSX.Element {
           <div className={styles.column}>
             <DashboardPanel title="Мои задачи" count={data?.tasks.totalRelevant ?? 0} actionHref="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" actionLabel="В реестр →">
               <DashboardRows>
-                {(data?.tasks.items ?? []).length === 0 && !loading ? <DashboardEmpty>Ближайших задач нет.</DashboardEmpty> : (data?.tasks.items ?? []).map((task) => (
+                {remainingTasks.length === 0 && !loading ? <DashboardEmpty>
+                  {data.tasks.items.length ? 'Задачи показаны в разделе «Требует внимания».' : 'Ближайших задач нет.'}
+                </DashboardEmpty> : remainingTasks.map((task) => (
                   <DashboardRow key={task.id} badge={task.myAssignment ? 'Моя' : 'Контур'} tone={task.isOverdue ? 'danger' : 'neutral'} title={task.title} subtitle={task.targetName || 'Без привязки'} meta={taskTime(task)} onClick={() => setPreview({ kind: 'task', item: task })} />
                 ))}
               </DashboardRows>

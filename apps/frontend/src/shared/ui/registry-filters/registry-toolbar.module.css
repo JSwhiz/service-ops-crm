@@ -330,3 +330,34 @@
   .toolbar .quickSearch input { font-size: 16px; }
   .toolbar[data-layout='workspace'] .filters { flex: 0 0 auto; }
 }
+
+:global([data-ops]) .toolbar[data-layout='workspace'] {
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+:global([data-ops]) .toolbar[data-layout='workspace'] .filters {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+:global([data-ops]) .toolbar .filterControl { max-width: 100%; }
+:global([data-ops]) .toolbar .customFilterControl { min-width: 0; max-width: 100%; }
+@media (max-width: 760px) {
+  :global([data-ops]) .toolbar .quickSearch { flex: 1 1 220px; }
+  :global([data-ops]) .toolbar[data-layout='workspace'] .filters:has(.filterControl) { flex-basis: 100%; }
+  :global([data-ops]) .toolbar[data-layout='workspace'] .filters:not(:has(.filterControl)) { flex: 0 0 auto; }
+  :global([data-ops]) .toolbar .addFilterButton { min-height: 44px; }
+}
+
+/* When search and filter share a line the trigger sits at the right edge. */
+@media (max-width: 760px) {
+  :global([data-ops]) .toolbar .filters:not(:has(.filterControl)) .addFilterMenu {
+    left: auto;
+    right: 0;
+  }
+  :global([data-ops]) .toolbar .filters:has(.filterControl) :is(.filterControl, .addFilterRoot) {
+    width: 100%;
+  }
+  :global([data-ops]) .toolbar :is(.addFilterOption, .filterOption) { min-height: 44px; }
+}

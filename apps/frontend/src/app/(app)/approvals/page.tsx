@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -542,18 +544,22 @@ export default function ApprovalsPage(): React.JSX.Element {
   };
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-ops={workspaceOperations ? 'approvals' : undefined}>
+      {workspaceOperations && <header className="ops-heading">
+        <h1>Согласования</h1>
+        {!isLoading && !loadError && loadedAccessRevision === accessRevision && <span>{total}</span>}
+      </header>}
       {savedNotice ? <Alert tone="success" role="status">{savedNotice}</Alert> : null}
       {detailAccessNotice ? <Alert tone="info" role="status">Согласование больше недоступно. Очередь обновлена.</Alert> : null}
-      <div className="ui-inline" role="group" aria-label="Быстрый выбор статуса согласований">
+      <div className={workspaceOperations ? 'ops-scopes' : 'ui-inline'} role="group" aria-label="Быстрый выбор статуса согласований">
         <Button size="sm" aria-pressed={status === 'pending'} onClick={() => updateQuery({ status: 'pending', page: '' })}>Ожидают решения</Button>
         <Button size="sm" aria-pressed={!status} onClick={() => updateQuery({ status: '', page: '' })}>Все статусы</Button>
       </div>
       <div className={styles.filters} role="region" aria-label="Фильтры согласований">
-        <RegistryToolbar
+        <RegistryToolbar layout={workspaceOperations ? 'workspace' : 'default'}
           searchValue={searchDraft}
           searchLabel="Поиск в согласованиях"
-          searchPlaceholder="По названию, объекту, сотруднику или автору"
+          searchPlaceholder={workspaceOperations ? 'Запрос, объект, человек' : 'По названию, объекту, сотруднику или автору'}
           onSearchChange={(value) => {
             setSearchDraft(value);
             setSelectedId(null);
@@ -608,7 +614,7 @@ export default function ApprovalsPage(): React.JSX.Element {
             <span className={styles.scopeLabel}>Контекст очереди</span>
             <strong>{getApprovalSourceLabel(sourceEntityType)}</strong>
             <span>
-              Контекст задан ссылкой и сохраняется при сбросе фильтров.
+              {workspaceOperations ? 'Сохранится при сбросе фильтров' : 'Контекст задан ссылкой и сохраняется при сбросе фильтров.'}
             </span>
           </div>
         ) : null}
@@ -668,7 +674,7 @@ export default function ApprovalsPage(): React.JSX.Element {
           role="region"
           aria-labelledby="approvals-queue-title"
         >
-          <div className={styles.queueHeader}>
+          <div className={styles.queueHeader} hidden={workspaceOperations}>
             <div>
               <h2
                 className={styles.sectionTitle}
@@ -722,6 +728,8 @@ export default function ApprovalsPage(): React.JSX.Element {
                   {typeLabel !== title ? (
                     <span className={styles.queueType}>{typeLabel}</span>
                   ) : null}
+                  {workspaceOperations && (item.capabilities.canApprove || item.capabilities.canReject) && item.status === 'pending'
+                    ? <span className="ops-decision">Ждёт вашего решения</span> : null}
                   <span className={styles.queueMeta}>
                     <span>{getUserDisplayName(item.createdBy)}</span>
                     <time dateTime={item.createdAt}>
@@ -860,7 +868,7 @@ function ApprovalDetail({
   const relatedEntityLink = getRelatedEntityLink(item);
 
   return (
-    <div className={styles.detailContent}>
+    <div className={styles.detailContent} data-ops={workspaceOperations ? 'decision' : undefined}>
       <div className={styles.detailStatusLine}>
         <ApprovalStatusBadge status={item.status} />
       </div>

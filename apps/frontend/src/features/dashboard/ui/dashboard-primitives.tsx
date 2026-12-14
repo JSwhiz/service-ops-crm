@@ -8,6 +8,20 @@ import styles from './dashboard-primitives.module.css';
 
 export type DashboardTone = 'neutral' | 'warning' | 'danger';
 
+const snapshotLabel = new Intl.DateTimeFormat('ru-RU', {
+  weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Moscow',
+});
+
+export function DashboardHeading({ title, scope, generatedAt }: {
+  title: string; scope?: string; generatedAt: string;
+}): React.JSX.Element {
+  return <header className="ops-heading">
+    <h1>{title}</h1>
+    {scope && <span>{scope}</span>}
+    <time dateTime={generatedAt}>{snapshotLabel.format(new Date(generatedAt))}</time>
+  </header>;
+}
+
 export function DashboardLoadState({ loading, onRetry }: { loading: boolean; onRetry: () => void }): React.JSX.Element {
   return (
     <Stack>
@@ -27,16 +41,21 @@ export function DashboardPanel(props: {
   count?: number | null;
   actionHref?: string;
   actionLabel?: string;
+  previewCount?: number;
   children: React.ReactNode;
 }): React.JSX.Element {
   const { title, count, actionHref, actionLabel, children } = props;
+  const [expanded, setExpanded] = React.useState(false);
+  const remaining = Math.max(0, (props.previewCount ?? 0) - 3);
   return (
-    <section className={styles.panel}>
+    <section className={styles.panel} data-preview={remaining ? (expanded ? 'full' : 'short') : undefined}>
       <header className={styles.head}>
         <div className={styles.headTitle}>
           <h2>{title}</h2>
           {typeof count === 'number' ? <span className={styles.count}>{count}</span> : null}
         </div>
+        {remaining > 0 && <button className="ops-more" type="button" aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}>{expanded ? 'Свернуть' : `Ещё ${remaining}`}</button>}
         {actionHref && actionLabel ? <Link className={styles.headAction} href={actionHref}>{actionLabel}</Link> : null}
       </header>
       {children}

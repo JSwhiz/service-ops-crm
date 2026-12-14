@@ -38,7 +38,7 @@ export function TablePagination({
     : pageSizeOptions;
 
   return (
-    <nav className={styles.pagination} aria-label={label} aria-busy={pending}>
+    <nav data-single={safeTotalPages === 1 || undefined} className={styles.pagination} aria-label={label} aria-busy={pending}>
       <div className={styles.summary}>{summary}</div>
       <div className={styles.navigation}>
         {onPageSizeChange && pageSize ? (

@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 
@@ -80,7 +82,8 @@ export function NotificationBell({ open, onOpenChange }: {
   const titleId = useId();
   const [hasNativeNotifications, setHasNativeNotifications] = useState(false);
   useOpenAccessRefresh(open || hasNativeNotifications, undefined, hasNativeNotifications);
-  const [count, setCount] = useState(0);
+  const [confirmedCount, setCount] = useState<number | null>(null);
+  const count = confirmedCount ?? 0;
   const [list, setList] = useState<NotificationListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [listFailure, setListFailure] = useState<ListRequest | null>(null);
@@ -441,7 +444,7 @@ export function NotificationBell({ open, onOpenChange }: {
   const items = list?.items.filter((item) => !dismissedIds.current.has(item.id)) ?? [];
 
   return (
-    <div className="notification-bell" ref={rootRef} onKeyDown={(event) => {
+    <div className="notification-bell" data-ops={workspaceOperations ? 'bell' : undefined} ref={rootRef} onKeyDown={(event) => {
       if (open && event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -456,7 +459,7 @@ export function NotificationBell({ open, onOpenChange }: {
         type="button"
         className="notification-bell__trigger"
         onClick={() => onOpenChange(!open)}
-        aria-label={`Уведомления, непрочитанных: ${count}`}
+        aria-label={workspaceOperations && confirmedCount === null ? 'Уведомления' : `Уведомления, непрочитанных: ${count}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         title="Уведомления"
@@ -478,6 +481,10 @@ export function NotificationBell({ open, onOpenChange }: {
               </Button>
             ) : null}
           </div>
+          {workspaceOperations && <IconButton className="ops-close" aria-label="Закрыть уведомления" onClick={() => {
+            triggerRef.current?.focus({ preventScroll: true });
+            onOpenChange(false);
+          }}><CloseIcon /></IconButton>}
           {browserPermission !== 'unsupported' && browserPermission !== 'denied' ? (
             <button type="button" className="notification-browser-permission" onClick={requestBrowserPermission}>
               {browserNotificationsEnabled ? 'Отключить уведомления браузера' : 'Включить уведомления браузера'}
@@ -493,7 +500,10 @@ export function NotificationBell({ open, onOpenChange }: {
                   aria-disabled={busy} onClick={() => void openNotification(item)}>
                   <strong>{item.title}</strong>
                   {item.body ? <span>{item.body}</span> : null}
-                  <small>{new Date(item.createdAt).toLocaleString('ru-RU')}</small>
+                  <small>
+                    {workspaceOperations && !item.readAt && <span className="ops-unread">Новое · </span>}
+                    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU')}</time>
+                  </small>
                 </button>
                 {item.readAt ? <IconButton aria-label={`Скрыть уведомление: ${item.title}`} aria-disabled={busy}
                   onClick={() => void dismiss(item)}><CloseIcon /></IconButton> : null}

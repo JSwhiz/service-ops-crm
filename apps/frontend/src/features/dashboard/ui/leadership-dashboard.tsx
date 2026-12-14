@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
@@ -15,7 +17,7 @@ import { useAuth } from '@/shared/auth/use-auth';
 import { getApprovalTypeLabel } from '@/shared/lib/approval-presentation';
 import { getInventoryMovementTypeLabel } from '@/shared/lib/inventory-presentation';
 
-import { DashboardLoadState } from './dashboard-primitives';
+import { DashboardHeading, DashboardLoadState } from './dashboard-primitives';
 import interactionStyles from './leadership-dashboard-interactions.module.css';
 import styles from './leadership-dashboard.module.css';
 import {
@@ -296,8 +298,9 @@ export function LeadershipDashboard(): React.JSX.Element {
 
   return (
     <>
-      <div className={styles.root}>
-        <h1 className={styles.visuallyHidden}>Рабочий стол</h1>
+      <div className={styles.root} data-ops={workspaceOperations ? 'dashboard' : undefined}>
+        {workspaceOperations ? <DashboardHeading title="Сегодня" generatedAt={source.generatedAt} />
+          : <h1 className={styles.visuallyHidden}>Рабочий стол</h1>}
 
         {expansionFailed ? <Alert tone="warning" role="alert">Не удалось загрузить дополнительные строки. Нажмите «Ещё», чтобы повторить.</Alert> : null}
 

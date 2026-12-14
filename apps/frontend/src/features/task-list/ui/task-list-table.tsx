@@ -82,11 +82,13 @@ export function ObjectTaskList({ items }: { items: TaskItem[] }): React.JSX.Elem
 
 export function TaskListTable({
   items,
+  workspace = false,
   embedded = false,
   objectContext = false,
   emptyText = 'Задачи не найдены.',
 }: {
   items: TaskItem[];
+  workspace?: boolean;
   embedded?: boolean;
   objectContext?: boolean;
   emptyText?: string;
@@ -94,6 +96,40 @@ export function TaskListTable({
   if (items.length === 0) {
     return <div className={embedded ? 'ui-text-muted' : 'ui-empty-state'}>{emptyText}</div>;
   }
+
+  if (workspace) return (
+    <ul className="ops-tasks" aria-label="Список задач">
+      <li className="ops-task-labels" aria-hidden="true">
+        <span>Задача и автор</span><span>Связи</span><span>Исполнители</span><span>Срок</span><span>Статус</span>
+      </li>
+      {items.map(item => (
+        <li key={item.id}>
+          <div className="ops-task-name">
+            <Link className="task-table__title" href={`/tasks/${item.id}`}>{item.title}</Link>
+            <small>{getTaskPriorityLabel(item.priority)} · {getUserDisplayName(item.createdBy)}</small>
+          </div>
+          <div className="ops-task-links">
+            {item.object && <Link href={`/objects/${item.object.id}`}>{item.object.name}</Link>}
+            {item.oneTimeOrder && <Link href={`/one-time-orders/${item.oneTimeOrder.id}`}>{item.oneTimeOrder.title}</Link>}
+            {!item.object && !item.oneTimeOrder && <span>Без привязки</span>}
+          </div>
+          <div className="ops-task-people">
+            <PeopleList people={item.assignees.filter(person => person.isActive)} label="Исполнители задачи" />
+            <small>Выполнено {item.completionProgress.completed} из {item.completionProgress.total}</small>
+          </div>
+          <div className="ops-task-due" data-overdue={item.isOverdue || undefined}>
+            {item.isOverdue && <strong>Просрочено</strong>}
+            <span>{formatTaskDueDate(item)}</span>
+          </div>
+          <div className="ops-task-status">
+            <StatusBadge status={item.status}>{getTaskStatusLabel(item.status)}</StatusBadge>
+            {item.requiresConfirmation && <small>С подтверждением</small>}
+          </div>
+          <RegistryOpenLink href={`/tasks/${item.id}`} label={`Открыть задачу ${item.title}`} />
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <DataTable

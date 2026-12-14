@@ -908,3 +908,26 @@
     text-align: left;
   }
 }
+
+.root[data-ops] :is(.panel,.attentionPanel,.accountabilityPanel,.today) { background: transparent; border: none; border-radius: 0; }
+.root[data-ops] .head { min-height: 48px; padding-inline: 0; border-bottom: 1px solid var(--ui-border); }
+.root[data-ops] .head h2 { font-weight: 600; letter-spacing: -.025em; }
+.root[data-ops] .head a { color: var(--ui-accent); font-weight: 550; }
+.root[data-ops] .head .count { background: none; border: 0; padding: 0; font-size: 14px; }
+.root[data-ops] .row { padding-inline: 4px; }
+.root[data-ops] .copy strong { font-weight: 600; }
+.root[data-ops] .copy small { color: var(--ui-text-secondary); }
+.root[data-ops] .empty { color: var(--ui-text-secondary); padding-inline: 4px; }
+.root[data-ops] .today { background: var(--ui-canvas); border-radius: var(--ui-radius-lg); }
+.root[data-ops] .todayLabel { display: none; }
+.root[data-ops] .grid, .root[data-ops] .desktopOverview { gap: 24px; }
+.root[data-ops] .peopleGrid > :is(button,div) { border-inline: none; min-height: 70px; }
+.root[data-ops] .sectionSummary { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .root[data-ops] .grid { gap: 14px; }
+  .root[data-ops] .today .metricButton:last-child { grid-column: 1/-1; }
+}
+
+@media (min-width: 1001px) {
+  .root[data-ops] .today { grid-template-columns: repeat(5,minmax(0,1fr)); }
+}

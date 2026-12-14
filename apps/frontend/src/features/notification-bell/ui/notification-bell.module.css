@@ -38,3 +38,6 @@
 .more {
   min-height: 1px;
 }
+
+:global([data-ops]) .row + .row { border-top: 1px solid var(--ui-border); }
+:global([data-ops]) .row > button + button { margin-block: 4px; min-width: 44px; min-height: 44px; }

@@ -534,3 +534,45 @@
     flex-direction: column;
   }
 }
+
+.taskDetailPage[data-ops] { gap: 18px; max-width: 1230px; margin-inline: auto; }
+.taskDetailPage[data-ops] .taskPageHeading { flex-wrap: wrap; gap: 8px; }
+.taskDetailPage[data-ops] :is(.taskSummary,.taskDetailGrid > section,.taskCompletionPanel),
+.taskDetailPage[data-ops] > section {
+  border: none;
+  border-top: 1px solid var(--ui-border);
+  padding-inline: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.taskDetailPage[data-ops] .taskTitle {
+  font-size: clamp(23px,2.1vw,30px);
+  font-weight: 620;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.taskDetailPage[data-ops] .taskAssigneeRow { border: none; border-top: 1px solid var(--ui-border); border-radius: 0; padding-inline: 0; }
+.taskDetailPage[data-ops] .taskHistoryItem { background: transparent; padding-inline: 0; }
+.taskForm[data-ops] .taskFormSection {
+  padding: 14px 0 0;
+  border: none;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0;
+}
+.taskForm[data-ops] .taskFormSection legend { padding: 0 12px 0 0; font-size: 15px; color: var(--ui-text); font-weight: 600; }
+.taskForm[data-ops] .taskField { min-width: 0; }
+@media (max-width: 760px) {
+  .taskForm[data-ops] :is(input:not([type="checkbox"],[type="radio"]), select, textarea),
+  .taskDetailPage[data-ops] .taskCompletionPanel textarea { font-size: 16px; }
+  .taskDetailPage[data-ops] .taskPageHeading :global(.ui-button) { min-height: 44px; }
+  .taskDetailPage[data-ops] .taskDetailGrid { grid-template-columns: minmax(0,1fr); }
+}
+
+.taskDetailPage[data-ops] .taskCompletionPanel { scroll-margin-top: 72px; }
+.taskDetailPage[data-ops] .taskPageHeading a { display: inline-flex; min-height: 44px; align-items: center; }
+.taskDetailPage[data-ops] :global(.ui-fact-strip) { grid-template-columns: repeat(4,minmax(0,1fr)); border: none; }
+.taskDetailPage[data-ops] .taskProgress { height: 4px; background: var(--ui-border); }
+.taskDetailPage[data-ops] :global(.ui-fact-strip__item) { grid-template-columns: minmax(0,1fr); gap: 4px; border: none; padding: 6px 6px 6px 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .taskDetailPage[data-ops] :global(.ui-fact-strip) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

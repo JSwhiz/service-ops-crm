@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError } from '@/shared/api/fetcher';
@@ -123,7 +125,7 @@ export function PushDeviceSettings(): React.JSX.Element {
   const lastTestFeedback = device.lastTest ? pushTestFeedback(device.lastTest) : null;
 
   return (
-    <div className={`ui-page ${styles.page}`}>
+    <div className={`ui-page ${styles.page}`} data-ops={workspaceOperations ? 'device' : undefined}>
       <PageHeader title="Уведомления на устройстве" description="Получайте общее уведомление, даже когда CRM закрыта. Содержимое записей открывается только после проверки доступа." />
       {notice ? <Alert tone="success" role="status">{notice}</Alert> : null}
       {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
@@ -145,7 +147,8 @@ export function PushDeviceSettings(): React.JSX.Element {
               {device.id || browserSubscription ? <Button variant="default" disabled={!!busy} pending={busy === 'disconnect'} onClick={() => run('disconnect', disconnect)}>Отключить на этом устройстве</Button> : null}
               <Button variant="ghost" disabled={!!busy} onClick={() => run('refresh', load)}>Обновить состояние</Button>
             </div>
-            <p className="ui-text-muted">Эти push-уведомления содержат только общее сообщение без имён, сумм и текста записи. Настройка уведомлений открытой вкладки в колокольчике остаётся отдельной. Выход из учётной записи прекращает дальнейшую серверную доставку. Уже отправленное системное уведомление может оставаться в центре уведомлений.</p>
+            <details open={!workspaceOperations}><summary hidden={!workspaceOperations}>Что увидят на экране</summary>
+            <p className="ui-text-muted">Эти push-уведомления содержат только общее сообщение без имён, сумм и текста записи. Настройка уведомлений открытой вкладки в колокольчике остаётся отдельной. Выход из учётной записи прекращает дальнейшую серверную доставку. Уже отправленное системное уведомление может оставаться в центре уведомлений.</p></details>
           </>}
         </Stack>
       </Surface>

@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -16,9 +18,10 @@ import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-selec
 import { TASK_STATUS_OPTIONS } from '@/shared/lib/task-presentation';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { useAuth } from '@/shared/auth/use-auth';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
-import { Surface } from '@/shared/ui/foundation';
+import { Button, EmptyState, Surface } from '@/shared/ui/foundation';
 import { CreateNavigationLink } from '@/shared/create-navigation';
 import { PlusIcon } from '@/shared/ui/icons/icons';
 import taskStyles from '@/entities/task/ui/task-ui.module.css';
@@ -26,7 +29,8 @@ import taskStyles from '@/entities/task/ui/task-ui.module.css';
 const EMPTY_RESULT: TaskListResponse = { items: [], page: 1, limit: 20, total: 0, totalPages: 1 };
 
 export default function TasksPage(): React.JSX.Element {
-  return <Suspense fallback={<Surface padding="md">Загрузка…</Surface>}><TasksRegistry /></Suspense>;
+  const revision = useAccessRevision();
+  return <Suspense fallback={<Surface padding="md">Загрузка…</Surface>}><TasksRegistry key={workspaceOperations ? revision : undefined} /></Suspense>;
 }
 
 function TasksRegistry(): React.JSX.Element {
@@ -36,6 +40,7 @@ function TasksRegistry(): React.JSX.Element {
   const searchParams = useSearchParams();
   const { pageSize, pageSizeOptions, setPageSize } = usePageSizeParam(20);
   const queryKey = searchParams.toString();
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(EMPTY_RESULT);
   const [objects, setObjects] = useState<ServiceObject[]>([]);
   const [users, setUsers] = useState<SystemUserOption[]>([]);
@@ -100,7 +105,7 @@ function TasksRegistry(): React.JSX.Element {
     });
 
     return () => { cancelled = true; };
-  }, [filters, pageSize, queryKey, searchParams]);
+  }, [filters, pageSize, queryKey, searchParams, attempt]);
 
   const updateQuery = (changes: Record<string, string | boolean | number>): void => {
     const next = new URLSearchParams(searchParams.toString());
@@ -132,7 +137,7 @@ function TasksRegistry(): React.JSX.Element {
   const selectedAssignee = users.find((user) => user.id === filters.assigneeUserId);
 
   const activeFilters = [
-    filters.mode !== 'all' ? { id: 'mode', label: 'Контур', value: filters.mode, options: filterOptions.mode, onChange: (value: string) => updateQuery({ mode: value }), onRemove: () => updateQuery({ mode: 'all' }) } : null,
+    !workspaceOperations && filters.mode !== 'all' ? { id: 'mode', label: 'Контур', value: filters.mode, options: filterOptions.mode, onChange: (value: string) => updateQuery({ mode: value }), onRemove: () => updateQuery({ mode: 'all' }) } : null,
     filters.status ? { id: 'status', label: 'Статус', value: filters.status, options: filterOptions.status, onChange: (value: string) => updateQuery({ status: value }), onRemove: () => updateQuery({ status: '' }) } : null,
     objectFilterActive || filters.objectId ? { id: 'object', label: 'Объект', value: filters.objectId, options: filterOptions.object, onChange: (value: string) => updateQuery({ objectId: value }), onRemove: () => { setObjectFilterActive(false); updateQuery({ objectId: '' }); }, customControl: <SearchableSelect label="Объект" hideLabel value={filters.objectId} options={filterOptions.object} placeholder="Все объекты" searchPlaceholder="Введите название объекта" minimumSearchLength={2} searchPromptText="Введите не менее 2 символов, чтобы найти объект" searchInputVariant="registry" onChange={(value) => updateQuery({ objectId: value })} /> } : null,
     assigneeFilterActive || filters.assigneeUserId ? { id: 'assignee', label: 'Исполнитель', value: filters.assigneeUserId, options: selectedAssignee ? [{ value: selectedAssignee.id, label: getUserDisplayName(selectedAssignee) }] : [], onChange: (value: string) => updateQuery({ assigneeUserId: value }), onRemove: () => { setAssigneeFilterActive(false); updateQuery({ assigneeUserId: '' }); }, customControl: <SearchableSelect label="Исполнитель" hideLabel value={filters.assigneeUserId} options={filterOptions.assignee} selectedOption={selectedAssignee ? { value: selectedAssignee.id, label: getUserDisplayName(selectedAssignee) } : null} placeholder="Все исполнители" searchPlaceholder="Введите имя исполнителя" minimumSearchLength={2} searchPromptText="Введите не менее 2 символов, чтобы найти исполнителя" searchInputVariant="registry" onChange={(value) => updateQuery({ assigneeUserId: value })} /> } : null,
@@ -141,7 +146,7 @@ function TasksRegistry(): React.JSX.Element {
   ].filter((filter): filter is NonNullable<typeof filter> => filter !== null);
 
   const availableFilters = [
-    filters.mode === 'all' ? { id: 'mode', label: 'Контур', options: filterOptions.mode, onAdd: (value: string) => updateQuery({ mode: value }) } : null,
+    !workspaceOperations && filters.mode === 'all' ? { id: 'mode', label: 'Контур', options: filterOptions.mode, onAdd: (value: string) => updateQuery({ mode: value }) } : null,
     !filters.status ? { id: 'status', label: 'Статус', options: filterOptions.status, onAdd: (value: string) => updateQuery({ status: value }) } : null,
     !objectFilterActive && !filters.objectId ? { id: 'object', label: 'Объект', options: [{ value: 'object', label: 'Выбрать объект' }], onAdd: () => setObjectFilterActive(true) } : null,
     !assigneeFilterActive && !filters.assigneeUserId ? { id: 'assignee', label: 'Исполнитель', options: [{ value: 'assignee', label: 'Выбрать исполнителя' }], onAdd: () => setAssigneeFilterActive(true) } : null,
@@ -149,21 +154,47 @@ function TasksRegistry(): React.JSX.Element {
     filters.sortBy === 'createdAt' && filters.sortDirection === 'desc' ? { id: 'sort', label: 'Сортировка', options: filterOptions.sort, onAdd: (value: string) => { const [sortBy, sortDirection] = value.split(':') as [TaskFilterValue['sortBy'], TaskFilterValue['sortDirection']]; updateQuery({ sortBy, sortDirection }); } } : null,
   ].filter((filter): filter is NonNullable<typeof filter> => filter !== null);
 
+  const createAction = canCreateTask ? <CreateNavigationLink className="ui-button ui-button--primary" href="/tasks/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать задачу</CreateNavigationLink> : undefined;
+  const filtered = Boolean(filters.q || filters.mode !== 'all' || activeFilters.length);
   return (
-    <div className={`ui-page ${taskStyles.taskRegistry}`}>
-      <RegistryToolbar
+    <div className={`ui-page ${taskStyles.taskRegistry}`} data-ops={workspaceOperations ? 'tasks' : undefined}>
+      {workspaceOperations && <>
+        <header className="ops-heading">
+          <h1>Задачи</h1>
+          {!isLoading && !error && <span>{result.total}</span>}
+          {createAction}
+        </header>
+        <div className="ops-scopes" role="group" aria-label="Выбор задач">
+          {[{ value: 'all', label: 'Все' }, ...filterOptions.mode].map(option => (
+            <button type="button" key={option.value} aria-pressed={filters.mode === option.value}
+              onClick={() => updateQuery({ mode: option.value })}>
+              {option.value === 'assigned' ? 'Мне' : option.value === 'created' ? 'От меня' : option.label}
+            </button>
+          ))}
+        </div>
+      </>}
+      <RegistryToolbar layout={workspaceOperations ? 'workspace' : 'default'}
         searchValue={filters.q}
         searchLabel="Поиск по задачам"
-        searchPlaceholder="Задача, объект, автор или исполнитель"
+        searchPlaceholder={workspaceOperations ? 'Задача, объект, человек' : 'Задача, объект, автор или исполнитель'}
         onSearchChange={(value) => updateQuery({ q: value })}
         activeFilters={activeFilters}
         availableFilters={availableFilters}
-        actions={canCreateTask ? <CreateNavigationLink className="ui-button ui-button--primary" href="/tasks/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать задачу</CreateNavigationLink> : undefined}
+        actions={workspaceOperations ? undefined : createAction}
       />
       {isLoading ? <Surface padding="md">Загрузка…</Surface> : error ? (
-        <Surface padding="md" className={taskStyles.taskError} role="alert">{error}</Surface>
-      ) : <TaskListTable items={result.items} />}
-      {!isLoading && !error ? <TablePagination page={result.page} totalPages={result.totalPages} label="Страницы задач"
+        <Surface padding="md" className={taskStyles.taskError} role="alert">{error}
+          {workspaceOperations && <Button onClick={() => setAttempt(n => n + 1)}>Повторить</Button>}
+        </Surface>
+      ) : workspaceOperations && !result.total ? (
+        <EmptyState title={filtered ? 'Нет задач по этим условиям' : 'Пока нет задач'}
+          action={filtered ? <Button onClick={() => {
+            setObjectFilterActive(false);
+            setAssigneeFilterActive(false);
+            updateQuery({ q: '', mode: 'all', status: '', overdue: false, objectId: '', assigneeUserId: '', sortBy: '', sortDirection: '' });
+          }}>Сбросить фильтры</Button> : undefined} />
+      ) : <TaskListTable items={result.items} workspace={workspaceOperations} />}
+      {!isLoading && !error && (!workspaceOperations || result.total > 0) ? <TablePagination page={result.page} totalPages={result.totalPages} label="Страницы задач"
         summary={result.total > 0 ? `Показано ${(result.page - 1) * result.limit + 1}–${Math.min(result.page * result.limit, result.total)} из ${result.total}` : 'Задачи не найдены'}
         onPageChange={(page) => updateQuery({ page })}
         pageSize={pageSize} pageSizeOptions={pageSizeOptions} onPageSizeChange={setPageSize} /> : null}
