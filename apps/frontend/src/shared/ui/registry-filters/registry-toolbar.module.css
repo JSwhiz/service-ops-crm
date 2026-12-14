@@ -292,3 +292,41 @@
 .dateDash {
   color: var(--ui-text-tertiary);
 }
+
+.toolbar[data-layout='workspace'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  align-items: center;
+}
+
+.toolbar[data-layout='workspace'] .filters {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+}
+
+.toolbar .quickSearch {
+  flex: 1 1 260px;
+  max-width: 380px;
+  border-radius: 100px;
+  background: var(--ui-canvas);
+  border-color: transparent;
+}
+
+.toolbar .quickSearch:focus-within {
+  background: var(--ui-surface);
+  border-color: var(--ui-focus-border);
+}
+
+.toolbar .quickSearch input::placeholder { color: var(--ui-text-secondary); }
+
+.toolbar[data-layout='workspace'] .addFilterButton {
+  color: var(--ui-text-secondary);
+}
+
+@media (max-width: 760px) {
+  .toolbar[data-layout='workspace'] { flex-wrap: nowrap; }
+  .toolbar .quickSearch { flex-basis: 0; max-width: none; }
+  .toolbar .quickSearch input { font-size: 16px; }
+  .toolbar[data-layout='workspace'] .filters { flex: 0 0 auto; }
+}

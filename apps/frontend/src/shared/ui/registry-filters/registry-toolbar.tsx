@@ -8,7 +8,7 @@ import { SearchField } from '@/shared/ui/search-field/search-field';
 
 import styles from './registry-toolbar.module.css';
 
-import { ChevronDownIcon, PlusIcon } from '@/shared/ui/icons/icons';
+import { ChevronDownIcon, FilterIcon, PlusIcon } from '@/shared/ui/icons/icons';
 
 export interface RegistryFilterOption {
   value: string;
@@ -33,6 +33,7 @@ export interface AvailableRegistryFilter {
 }
 
 interface RegistryToolbarProps {
+  layout?: 'default' | 'workspace';
   showSearch?: boolean;
   searchValue: string;
   searchLabel: string;
@@ -44,6 +45,7 @@ interface RegistryToolbarProps {
 }
 
 export function RegistryToolbar({
+  layout = 'default',
   showSearch = true,
   searchValue,
   searchLabel,
@@ -75,6 +77,7 @@ export function RegistryToolbar({
     };
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        if (layout === 'workspace') popoverAnchorRef.current?.querySelector('button')?.focus();
         setOpenFilterId(null);
         setAddMenuOpen(false);
       }
@@ -86,12 +89,13 @@ export function RegistryToolbar({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [addMenuOpen, openFilterId]);
+  }, [addMenuOpen, openFilterId, layout]);
 
   return (
-    <div className={styles.toolbar} data-search={showSearch ? 'true' : 'false'} ref={rootRef}>
+    <div className={styles.toolbar} data-layout={layout} data-search={showSearch ? 'true' : 'false'} ref={rootRef}>
       {showSearch ? (
         <SearchField
+          className={layout === 'workspace' ? styles.quickSearch : undefined}
           value={searchValue}
           onChange={onSearchChange}
           placeholder={searchPlaceholder}
@@ -190,8 +194,8 @@ export function RegistryToolbar({
               setAddMenuOpen((value) => !value);
             }}
           >
-            <PlusIcon />
-            <span>{availableFilters.length > 0 ? 'Добавить фильтр' : 'Все фильтры добавлены'}</span>
+            {layout === 'workspace' ? <FilterIcon /> : <PlusIcon />}
+            <span>{layout === 'workspace' ? 'Фильтр' : availableFilters.length > 0 ? 'Добавить фильтр' : 'Все фильтры добавлены'}</span>
           </button>
 
           {addMenuOpen && availableFilters.length > 0 ? (

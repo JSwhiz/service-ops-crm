@@ -95,3 +95,14 @@ export function DownloadIcon(props: IconProps): React.JSX.Element {
 export function PencilIcon(props: IconProps): React.JSX.Element {
   return <Icon {...props}><path d="M13.5 3.5a1.8 1.8 0 0 1 2.5 2.5L7 15l-3.5 1 1-3.5 9-9Z" /><path d="m12 5 3 3" /></Icon>;
 }
+
+export function PreviewIcon(props: IconProps): React.JSX.Element {
+  return <Icon {...props}>
+    <path d="M1.5 10c2.4-4.1 5.2-6 8.5-6s6.1 1.9 8.5 6c-2.4 4.1-5.2 6-8.5 6S3.9 14.1 1.5 10Z" />
+    <circle cx="10" cy="10" r="2.6" />
+  </Icon>;
+}
+
+export function FilterIcon(props: IconProps): React.JSX.Element {
+  return <Icon {...props}><path d="M2 5h16M5 10h10M8 15h4" /></Icon>;
+}

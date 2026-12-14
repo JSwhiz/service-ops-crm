@@ -39,3 +39,135 @@
   color: var(--ui-accent);
   background: var(--ui-accent-subtle);
 }
+
+:global(.app-content):has(.page[data-pilot]) { flex: 1; background: var(--ui-surface); }
+
+.page[data-pilot] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-3) var(--ui-space-5);
+}
+
+.page[data-pilot] .pageTitle {
+  position: static;
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: baseline;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--ui-text);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: var(--ui-leading-tight);
+}
+
+.pageTitle span {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-md);
+  font-weight: 500;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.create { grid-column: 3; }
+.page[data-pilot] .viewBar { justify-content: flex-start; gap: var(--ui-space-4); }
+.page[data-pilot] .tabs > [role='tablist'] {
+  padding: 0;
+  gap: var(--ui-space-4);
+  border: none;
+  background: transparent;
+}
+
+.page[data-pilot] .viewBar button {
+  min-height: 40px;
+  padding: 0 2px;
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.page[data-pilot] .viewBar button:is([aria-selected='true'], [aria-pressed='true'], :hover) {
+  color: var(--ui-accent);
+  box-shadow: inset 0 -2px var(--ui-accent);
+}
+
+.page[data-pilot] .viewBar button:focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: -2px;
+}
+
+.tools, .page[data-pilot] .panel { grid-column: 1 / -1; }
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.tools > [data-layout] { flex: 1 1 480px; }
+.order { width: min(250px, 100%); }
+.order :global(.searchable-select__trigger) {
+  border-color: transparent;
+  background: transparent;
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-secondary);
+  font-weight: 600;
+}
+
+.order :global(.searchable-select__trigger):hover { background: var(--ui-surface-hover); }
+.refine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1); }
+.page[data-pilot] .panel { gap: var(--ui-space-1); }
+.page[data-pilot] .panel > nav { border: none; padding-inline: var(--ui-space-2); }
+
+/* Keep page-size selection available, even when there is no other page. */
+.page[data-pilot] .panel[data-single-page] > nav :is(button:disabled, [aria-current='page']) {
+  display: none;
+}
+
+.sheet.sheet {
+  inset: auto 0 0;
+  margin: 0 auto;
+  height: auto;
+  width: min(540px, 100%);
+  max-height: 92dvh;
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
+}
+
+.choices { margin: 0; border: 0; padding: 0; min-width: 0; }
+.choices + .choices { margin-top: var(--ui-space-4); }
+.choices legend { padding: 0; font-weight: 650; }
+.choices label { display: flex; align-items: center; gap: var(--ui-space-2); min-height: 44px; cursor: pointer; }
+.choices input { width: 18px; height: 18px; accent-color: var(--ui-accent); }
+
+@media (max-width: 940px) {
+  .page[data-pilot] { gap: var(--ui-space-2); }
+  .page[data-pilot] .pageTitle { font-size: var(--ui-text-2xl); }
+  .page[data-pilot] .viewBar { grid-row: 2; grid-column: 1 / -1; }
+  .create { grid-row: 1; }
+  .tools > [data-layout] { flex-basis: 360px; }
+  .order { width: min(220px, 100%); }
+}
+
+@media (max-width: 760px) {
+  .page[data-pilot] .viewBar { gap: var(--ui-space-2); }
+  .page[data-pilot] .tabs > [role='tablist'] { gap: var(--ui-space-2); }
+  .page[data-pilot] .viewBar button { min-height: 44px; font-size: 12px; }
+  .tools > [data-layout] { flex-basis: 100%; }
+  .tools { gap: 0; }
+  .order :global(.searchable-select__trigger) { min-height: 44px; padding-left: 0; }
+  .refine { margin-left: auto; }
+  .page[data-pilot] .panel > nav { padding-inline: 0; }
+  .page[data-pilot] .panel[data-single-page] > nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--ui-space-3);
+    align-items: center;
+  }
+  .page[data-pilot] .panel[data-single-page] > nav > div:last-child { white-space: normal; }
+  .refine button { min-height: 44px; }
+}
