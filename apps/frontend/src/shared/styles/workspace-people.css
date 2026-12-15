@@ -223,3 +223,21 @@
   }
   [data-people=sheet] #sheet-filters > button { grid-column: auto; }
 }
+
+.sheet-week { display: grid; grid-template-columns: repeat(9,minmax(0,1fr)); margin-block: 8px; }
+.sheet-week button {
+  font: 500 13px/1.35 var(--ui-font-sans);
+  min-height: 48px;
+  padding: 0;
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--ui-radius-md);
+}
+.sheet-week button:disabled { opacity: .4; }
+.sheet-week strong { display: block; font-size: 15px; }
+.sheet-week button[aria-pressed=true] { background: var(--ui-accent); color: var(--ui-accent-contrast); }
+[data-people=sheet] [data-day-grid] table[data-people-grid] { width: 100%; min-width: 0; table-layout: fixed; }
+[data-day-grid] [data-people-grid] :is(td[hidden],.is-summary:not(.is-total),col:nth-last-child(2),col:nth-last-child(3)) { display: none; }
+[data-day-grid] [data-people-grid] col:last-child { width: 30% !important; }
+[data-day-grid] [data-people-grid] :is(td,th).is-total { min-width: 0; width: auto; overflow-wrap: anywhere; white-space: normal; }
