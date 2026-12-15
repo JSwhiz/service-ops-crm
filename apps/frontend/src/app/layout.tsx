@@ -6,6 +6,7 @@ import '@/shared/styles/global-command.css';
 import '@/shared/styles/workspace.css';
 import '@/shared/styles/workspace-operations.css';
 import '@/shared/styles/workspace-object.css';
+import '@/shared/styles/workspace-orders.css';
 import type { Metadata } from 'next';
 import React from 'react';
 

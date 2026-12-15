@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/shared/auth/use-auth';
@@ -684,7 +685,7 @@ export default function OneTimeOrderDetailPage({
       {capabilitiesRefreshError ? <Alert tone="warning" role="alert">{capabilitiesRefreshError}</Alert> : null}
       <AccessSnapshotBoundary blocked={!snapshotReady}>
       {item ? (
-        <div key={item.id} className="ui-stack ui-stack--lg order-detail-workspace">
+        <div key={item.id} className="ui-stack ui-stack--lg order-detail-workspace" data-orders={workspaceOrders ? "card" : undefined}>
           <OneTimeOrderSummaryCard
             item={item}
             isEditing={isEditing}
@@ -1219,10 +1220,18 @@ export default function OneTimeOrderDetailPage({
           </div>
 
           <div className={`ui-stack ${styles.content} ${orderStyles.orderDetailContent}`} id="workspace-panel-execution" role="tabpanel" aria-labelledby="workspace-tab-execution" hidden={activeSection !== 'execution'}>
+          {workspaceOrders ? (
+            <nav className="work-links" aria-label="Выполнение заказа">
+              {canRead('canReadSpecification') ? <a href="#one-time-order-specification">ТЗ</a> : null}
+              {canRead('canReadServiceLines') ? <a href="#order-services">Услуги</a> : null}
+              {canRead('canReadReports') ? <a href="#one-time-order-daily-report">Отчёт</a> : null}
+              {canRead('canReadTasks') ? <a href="#one-time-order-tasks">Задачи</a> : null}
+            </nav>
+          ) : null}
           <AccessSnapshotBoundary blocked={!canRead('canReadSpecification')}><section id="one-time-order-specification" className={styles.executionAnchor} tabIndex={-1} aria-label="Техническое задание">
-          <OneTimeOrderSpecificationPanel key={item.id} orderId={item.id} readSnapshot={item} canManage={item.capabilities.canManageSpecification} canEditStructure={item.capabilities.canEditSpecification} canCommentSpecification={item.capabilities.canCommentSpecification} canDetachSpecificationFiles={item.capabilities.canDetachSpecificationFiles} orderStatus={item.status} onOpenDailyReport={() => { void selectSection('execution').then(() => { if (activeSectionRef.current === 'execution') window.setTimeout(() => document.getElementById('one-time-order-daily-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); }); }} />
+          <OneTimeOrderSpecificationPanel key={item.id} orderId={item.id} readSnapshot={item} canManage={item.capabilities.canManageSpecification} canEditStructure={item.capabilities.canEditSpecification} canCommentSpecification={item.capabilities.canCommentSpecification} canDetachSpecificationFiles={item.capabilities.canDetachSpecificationFiles} orderStatus={item.status} onOpenDailyReport={workspaceOrders ? undefined : () => { void selectSection('execution').then(() => { if (activeSectionRef.current === 'execution') window.setTimeout(() => document.getElementById('one-time-order-daily-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); }); }} />
           </section></AccessSnapshotBoundary>
-          {canRead('canReadServiceLines') ? <section className="ui-stack ui-stack--lg" aria-label="Услуги заказа">
+          {canRead('canReadServiceLines') ? <section id={workspaceOrders ? "order-services" : undefined} className="ui-stack ui-stack--lg" aria-label="Услуги заказа">
                 <OneTimeOrderServiceLinesPanel key={`${item.id}:${user?.accessVersion ?? 0}`} orderId={item.id} onChanged={() => loadAll(item.id)} />
                 <div className="ui-section-subtitle">
                   Услуги относятся к заказу «{item.title}»

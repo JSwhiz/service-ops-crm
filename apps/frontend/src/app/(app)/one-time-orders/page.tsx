@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
+import { OrderNavigation } from '@/features/one-time-order-operations/ui/order-navigation';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -206,7 +208,20 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
     !activeFilters.has('period') ? { id: 'period', label: 'Период', options: [{ value: 'period', label: 'Выбрать даты' }], onAdd: () => activateFilter('period') } : null,
   ].filter(Boolean) as AvailableRegistryFilter[];
 
-  return <div className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
+  const create = canCreate ? (
+    <CreateNavigationLink className="ui-button ui-button--primary" href="/one-time-orders/new">
+      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать заказ
+    </CreateNavigationLink>
+  ) : null;
+  const catalog = canManageSpecificationCatalog
+    ? <ButtonLink href="/one-time-orders/specification-catalog">Каталог ТЗ</ButtonLink>
+    : null;
+  return <div data-ops={workspaceOrders ? "orders" : undefined} data-orders={workspaceOrders ? 'registry' : undefined} className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
+    {workspaceOrders && !reviewOnly ? <OrderNavigation current="orders" /> : null}
+    {workspaceOrders ? <div className="order-heading">
+      <h1>{reviewOnly ? 'Отзывы о заказах' : 'Разовые заказы'}</h1>
+      {!reviewOnly ? <div className="ui-inline">{catalog}{create}</div> : null}
+    </div> : null}
     {!reviewOnly ? <div className={orderStyles.quickFilters} aria-label="Быстрые фильтры заказов">
       {activeOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ activeOn: null, page: null })}>Заказы на {formatDate(activeOn)}</Button> : null}
       {withoutAttendanceOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ withoutAttendanceOn: null, page: null })}>Без отметки за {formatDate(withoutAttendanceOn)}</Button> : null}
@@ -215,7 +230,22 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
       <Button variant={status === 'in_progress' ? 'primary' : 'ghost'} aria-pressed={status === 'in_progress'} onClick={() => replaceQuery({ status: status === 'in_progress' ? null : 'in_progress', page: null })}>В работе</Button>
       {(activeOn || withoutAttendanceOn || withoutDate || withoutActiveManager || status) ? <Button variant="ghost" onClick={() => replaceQuery({ activeOn: null, withoutAttendanceOn: null, withoutDate: null, withoutActiveManager: null, status: null, page: null })}>Сбросить</Button> : null}
     </div> : null}
-    <RegistryToolbar searchValue={searchInput} searchLabel="Поиск по разовым заказам" searchPlaceholder={reviewOnly ? 'Заказ, менеджер или текст отзыва' : 'Заказ, адрес, контакт, объект, менеджер, отзыв'} onSearchChange={setSearchInput} activeFilters={registryFilters} availableFilters={reviewOnly ? availableRegistryFilters.filter((filter) => filter.id === 'status' || filter.id === 'manager' || filter.id === 'period') : availableRegistryFilters} actions={!reviewOnly ? <>{canManageSpecificationCatalog ? <ButtonLink href="/one-time-orders/specification-catalog">Каталог ТЗ</ButtonLink> : null}{canViewCalendar ? <ButtonLink icon={<CalendarIcon />} href="/one-time-orders/calendar">Календарь</ButtonLink> : null}{canCreate ? <CreateNavigationLink className="ui-button ui-button--primary" href="/one-time-orders/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать заказ</CreateNavigationLink> : null}</> : null} />
+    <RegistryToolbar
+      layout={workspaceOrders ? 'workspace' : 'default'}
+      searchValue={searchInput}
+      searchLabel="Поиск по разовым заказам"
+      searchPlaceholder={reviewOnly ? 'Заказ, менеджер или текст отзыва' : workspaceOrders ? 'Найти заказ' : 'Заказ, адрес, контакт, объект, менеджер, отзыв'}
+      onSearchChange={setSearchInput}
+      activeFilters={registryFilters}
+      availableFilters={reviewOnly
+        ? availableRegistryFilters.filter(filter => ['status', 'manager', 'period'].includes(filter.id))
+        : availableRegistryFilters}
+      actions={!reviewOnly && !workspaceOrders ? <>
+        {catalog}
+        {canViewCalendar ? <ButtonLink icon={<CalendarIcon />} href="/one-time-orders/calendar">Календарь</ButtonLink> : null}
+        {create}
+      </> : null}
+    />
     {isLoading ? <div className="ui-empty-state">Загрузка...</div> : error ? <Alert tone="warning">{error}</Alert> : reviewOnly ? <ReviewTable reviews={reviews} /> : <OneTimeOrderListTable items={result.items} sortBy={sortBy} sortDirection={sortDirection} onSort={(field) => replaceQuery({ sortBy: field, sortDirection: field === sortBy ? (sortDirection === 'asc' ? 'desc' : 'asc') : field === 'title' ? 'asc' : 'desc', page: null })} />}
     {!isLoading && !error ? <TablePagination page={currentPage} totalPages={totalPages} label={reviewOnly ? 'Страницы отзывов' : 'Страницы разовых заказов'}
       summary={total > 0 ? `Показано ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, total)} из ${total}` : 'Записей не найдено'}

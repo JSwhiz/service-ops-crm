@@ -1,0 +1,348 @@
+/* Workspace 4.4. Keep portal dialogs and other workspaces out of the scope. */
+.app-content:has([data-orders]) {
+  flex: 1 0 auto;
+  max-width: none;
+  background: var(--ui-surface);
+}
+[data-orders] { min-width: 0; }
+[data-orders] .order-heading, .order-switch, .order-switch nav, .work-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.order-heading { justify-content: space-between; }
+.order-heading h1 {
+  margin: 0;
+  font-size: clamp(21px, 2.2vw, 29px);
+  letter-spacing: -.03em;
+  line-height: 1.18;
+}
+.order-switch nav {
+  flex: 1 1 auto;
+  border-bottom: 1px solid var(--ui-border);
+  gap: 2px 22px;
+}
+.order-switch :is(a,span), .work-links a, .order-date-link, .order-facts summary {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--ui-accent);
+}
+.order-switch :is(a,span) { color: var(--ui-text-secondary); }
+.order-switch [aria-current], .order-switch a:hover {
+  color: var(--ui-accent);
+  box-shadow: inset 0 -2px currentColor;
+}
+.order-switch [aria-disabled] { color: var(--ui-text-tertiary); }
+.order-switch:empty, .work-links:empty { display: none; }
+.order-facts summary { cursor: pointer; display: list-item; align-content: center; }
+.order-facts[open] { padding-bottom: 8px; }
+[data-orders="card"] .hero-card.ui-surface, [data-orders="calendar"] .filter-panel,
+[data-orders="attention"] .registry-header {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  gap: 4px;
+}
+[data-orders="card"] .ui-entity-header__title { letter-spacing: -.025em; line-height: 1.22; }
+[data-orders="card"] [role=tablist] {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 0 6px;
+  padding: 0;
+}
+[data-orders="card"] [role=tab] {
+  padding: 0 9px;
+  min-height: 42px;
+  font-size: 13px;
+  border-radius: 0;
+}
+[data-orders="card"] [role=tab][aria-selected=true] {
+  color: var(--ui-accent);
+  background: transparent;
+  box-shadow: inset 0 -2px currentColor;
+}
+[data-orders="card"].order-detail-workspace { gap: 8px; }
+[data-orders="card"] [role=tabpanel]:not([hidden]) { gap: 14px; padding-top: 6px; }
+[data-orders="card"] [role=tabpanel] section[id] { scroll-margin-top: 82px; }
+[data-orders="card"] #workspace-panel-execution > section.ui-surface,
+[data-orders="card"] #workspace-panel-execution > section > .ui-surface {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+.work-links { gap: 4px 20px; }
+.work-links a:hover, .order-date-link:hover { text-decoration: underline; }
+[data-orders="team"] nav[aria-label] {
+  flex-wrap: wrap;
+  gap: 0 4px;
+  overflow: visible;
+}
+[data-orders="team"] nav[aria-label] a { min-height: 44px; padding-inline: 8px; }
+[data-orders="team"] section[id] { scroll-margin-top: 76px; }
+[data-orders="team"] section:target { border-color: var(--ui-accent); }
+.order-find {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  font: inherit;
+  padding: 8px 12px;
+}
+.order-check { color: var(--ui-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+[data-orders="team"] #attendance label:has(input[type=checkbox]) { min-height: 52px; cursor: pointer; }
+[data-orders="team"] #attendance input[type=checkbox] { width: 21px; height: 21px; }
+[data-orders="visits"] .ui-surface { box-shadow: none; }
+[data-orders="create"] fieldset[data-create-section] { min-width: 0; }
+[data-agenda] button[data-today] { scroll-margin-block: 100px; }
+[data-agenda] button[data-today]:focus { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  [data-orders="attention"] .table-scroll { overflow: visible; border: 0; }
+  [data-orders="attention"] table.data-table, [data-orders="attention"] table tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  [data-orders="attention"] table thead { display: none; }
+  [data-orders="attention"] table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  [data-orders="attention"] table tbody td[data-label] {
+    display: block;
+    border: 0;
+    padding: 0;
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  [data-orders="attention"] td:is(:nth-child(2),:nth-child(6)) { grid-column: 1 / -1; }
+  [data-orders="attention"] td:nth-child(2) { grid-row: 1; }
+  [data-orders="attention"] td:nth-child(5) { grid-area: 2 / 2; }
+  [data-orders="attention"] td[data-label]::before { content: none; }
+  [data-orders="attention"] td:is(:nth-child(3),:nth-child(4),:nth-child(7))[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+  }
+  [data-orders="attention"] td a { min-height: 44px; display: flex; align-items: center; }
+}
+
+@media (max-width: 760px) {
+  .order-switch nav { justify-content: space-between; gap: 0 6px; }
+  .order-heading h1 { font-size: 20px; }
+  .order-switch :is(a,span), .work-links a, .order-date-link, .order-facts summary { min-height: 44px; }
+  [data-orders] :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size: 16px; }
+  [data-orders="registry"].ui-page, [data-orders="visits"].ui-page { gap: 8px; }
+  [data-orders="registry"].ui-page table tbody tr:has([data-label="Заказ"]) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto 42px;
+    gap: 5px 8px;
+    padding: 13px 0;
+    align-items: center;
+    border: none;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    margin: 0;
+  }
+  [data-orders="registry"].ui-page table tbody tr td[data-label]:is(:nth-child(-n+5),:last-child) {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--ui-text-secondary);
+  }
+  [data-orders="registry"].ui-page table tbody td[data-label]::before { content: none; }
+  [data-orders="registry"] td[data-label="Заказ"] { grid-area: 1 / 1 / 2 / 3; }
+  [data-orders="registry"] td[data-label="Заказ"] a { font-size: 15px; color: var(--ui-text); }
+  [data-orders="registry"] td[data-label="Адрес"] { grid-area: 2 / 1 / 3 / 3; }
+  [data-orders="registry"] td[data-label="Даты"] { grid-area: 3 / 1; }
+  [data-orders="registry"] td[data-label="Даты"] > span { display: inline; margin-right: 5px; }
+  [data-orders="registry"] td[data-label="Статус"] { grid-area: 3 / 2; }
+  [data-orders="registry"] td[data-label="Менеджеры"] { grid-area: 4 / 1 / 5 / 3; }
+  [data-orders="registry"] td[data-label=""] { grid-area: 1 / 3 / 5 / 4; }
+  [data-orders="card"] .ui-entity-header__title { font-size: 20px; }
+  [data-orders="card"] .ui-entity-header { gap: 8px; }
+  [data-orders="card"] .one-time-order-summary__actions { gap: 5px; }
+  [data-orders="card"] .one-time-order-summary__actions .ui-button { padding-inline: 8px; font-size: 13px; }
+  [data-orders="card"] [role=tab] { min-height: 44px; padding-inline: 6px; }
+  [data-orders="team"] nav[aria-label] a { padding-inline: 5px; }
+  [data-agenda] button span { overflow-wrap: anywhere; }
+
+}
+
+
+[data-orders="visits"] .ui-surface[id], [data-orders="visits"] .visit-entry {
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  padding: 14px 0;
+  scroll-margin-top: 78px;
+}
+[data-orders="visits"] .ui-button[hidden], .roster-actions[hidden] { display: none; }
+.roster-actions summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ui-accent);
+  min-height: 44px;
+  align-content: center;
+}
+.roster-actions:not([open]) summary { text-align: right; }
+[data-orders="card"] [aria-label="Фильтр пунктов технического задания"] { gap: 4px; }
+[data-orders="card"] [aria-label="Фильтр пунктов технического задания"] .ui-button {
+  font-size: 13px;
+  padding-inline: 8px;
+}
+[data-orders="card"] [role=tablist] { background: var(--ui-surface); }
+
+@media (max-width: 800px) {
+  [data-orders="calendar"] .data-table-shell { display: none; }
+  [data-orders="calendar"] [data-agenda] { display: grid; gap: 0; }
+  [data-orders="calendar"] [data-agenda] > button {
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    min-height: 56px;
+    height: auto;
+    white-space: normal;
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  }
+  [data-orders="calendar"] [data-agenda] > button[data-conflict] {
+    box-shadow: inset 3px 0 var(--ui-warning-border);
+  }
+  [data-orders="calendar"] [data-calendar-actions] {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 6px;
+  }
+  [data-orders="calendar"] [data-calendar-actions] :is(button,a) {
+    width: auto;
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  [data-orders="calendar"] .filter-panel { gap: 12px; background: var(--ui-surface); }
+  [data-orders="calendar"] .order-heading { gap: 0 12px; }
+  .agenda-options { display: flex; flex-wrap: wrap; padding: 6px 0; }
+  .agenda-options .ui-button { padding-inline: 10px; min-height: 44px; }
+  .agenda-options .ui-button[aria-pressed=true] { background: var(--ui-accent-subtle); color: var(--ui-accent); }
+  .agenda-options .ui-button:last-child:not([aria-pressed]) { margin-inline-start: auto; }
+}
+@media (max-width: 760px) {
+  [data-orders="team"] #roster div:has(> .roster-actions:not([open])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  [data-orders="team"] .roster-actions[open] { grid-column: 1 / -1; }
+  [data-orders="registry"] .table-scroll:has(td[data-label="Заказ"]) {
+    padding: 0;
+    border: 0;
+  }
+  [data-orders="card"] [aria-label="Фильтр пунктов технического задания"] .ui-button { font-size: 12px; }
+  dialog:has([data-orders="create"]) [aria-label="Разделы формы"] button { min-height: 44px; }
+}
+
+.order-day, .order-day label {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.order-day label { gap: 7px; }
+.order-day > * { min-width: 0; }
+.order-day label > span { font-size: 13px; color: var(--ui-text-secondary); }
+.order-day :is(input,textarea,select) { max-width: 100%; }
+@media (max-width: 760px) {
+  .order-day :is(input,textarea,select) { font-size: 16px; }
+}
+
+
+/* On a phone, keep daily values and payout totals in the same employee row. */
+@media (max-width: 760px) {
+  [data-orders="team"] #timesheet :is(table,tbody) { display: block; min-width: 0; }
+  [data-orders="team"] #timesheet thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-orders="team"] #timesheet tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  [data-orders="team"] #timesheet tbody td {
+    position: static;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-orders="team"] #timesheet tbody td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  [data-orders="team"] #timesheet tbody td:nth-last-child(4) { grid-column-start: 1; }
+  [data-orders="team"] #timesheet tbody td[data-field]::before {
+    content: attr(data-field);
+    display: block;
+    font-weight: 500;
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+  }
+}
+
+
+@media (min-width: 761px) {
+  [data-orders="registry"].ui-page:has(> .order-switch nav) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: start;
+    gap: 14px 20px;
+  }
+  [data-orders="registry"] > :not(.order-switch, .order-heading) { grid-column: 1 / -1; }
+  [data-orders="registry"] .order-switch:has(nav) + .order-heading h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (min-width: 1080px) {
+  [data-orders="registry"].ui-page:has(> .order-switch nav) {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 46%);
+  }
+  [data-orders="registry"] > .order-heading { justify-content: flex-end; }
+  [data-orders="registry"] > [aria-label="Быстрые фильтры заказов"] { grid-column: 1; }
+  [data-orders="registry"] > [aria-label="Быстрые фильтры заказов"] + [data-layout="workspace"] { grid-column: 2; }
+}

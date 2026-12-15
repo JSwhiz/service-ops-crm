@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { getAccessGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
@@ -75,6 +76,8 @@ export default function OneTimeOrderWorkforcePage({
   const [attendance, setAttendance] = useState<OneTimeAttendance | null>(null);
   const [coverage, setCoverage] = useState<OneTimeAttendanceCoverage | null>(null);
   const [timesheet, setTimesheet] = useState<OneTimeTimesheet | null>(null);
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [attendanceSearch, setAttendanceSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [employeeToAdd, setEmployeeToAdd] = useState('');
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, string>>({});
@@ -113,6 +116,7 @@ export default function OneTimeOrderWorkforcePage({
   };
   useEffect(() => {
     dirtyPayments.current.clear(); dirtyAttendance.current = false;
+    setRosterSearch(''); setAttendanceSearch('');
     setPaymentDrafts({}); setSelected(new Set()); setCorrectionReason('');
     setEmployeeToAdd(''); setAttendanceDate(''); setExportEmployeeId('');
   }, [params, user?.id]);
@@ -207,8 +211,22 @@ export default function OneTimeOrderWorkforcePage({
     [workforce],
   );
 
+  // The fragment can arrive before the permission snapshot mounts its target.
+  useEffect(() => {
+    if (!workspaceOrders || !ready || window.location.hash !== '#attendance') return;
+    const frame = requestAnimationFrame(() => document.getElementById('attendance')?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, [ready, orderId]);
+
+  function matches(employee: { fullName: string; position: string | null }, query: string) {
+    return [employee.fullName, employee.position].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  }
+  const roster = activeWorkforce.filter(person => matches(person, rosterSearch));
+  const presentList = attendance?.employees ?? [];
+  const visiblePeople = presentList.filter(person => matches(person, attendanceSearch));
+
   return (
-    <div className={`ui-page ${styles.root}`}>
+    <div data-orders={workspaceOrders ? "team" : undefined} className={`ui-page ${styles.root}`}>
       <PageTitle title="Команда заказа" />
       {!ready ? <Surface padding="md" role="status">{capabilitiesRefreshError || accessError || 'Проверяем доступ к команде заказа…'}</Surface> : null}
       <AccessSnapshotBoundary blocked={!ready}>
@@ -288,8 +306,11 @@ export default function OneTimeOrderWorkforcePage({
               }}>Добавить в состав</Button>
             </div></AccessSnapshotBoundary>
 
+            {workspaceOrders && (activeWorkforce.length > 5 || rosterSearch) ? (
+              <input className="order-find" type="search" aria-label="Поиск по составу" placeholder="Имя или должность" value={rosterSearch} onChange={event => setRosterSearch(event.target.value)} />
+            ) : null}
             <div className={styles.list}>
-              {activeWorkforce.length === 0 ? <div className={styles.empty}>Состав ещё не сформирован.</div> : activeWorkforce.map((employee) => (
+              {activeWorkforce.length === 0 ? <div className={styles.empty}>Состав ещё не сформирован.</div> : roster.length === 0 ? <p role="status">Никого не нашли</p> : roster.map((employee) => (
                 <div className={styles.row} key={employee.employeeId}>
                   <div className={styles.copy}>
                     <strong>{employee.fullName}</strong>
@@ -299,63 +320,65 @@ export default function OneTimeOrderWorkforcePage({
                       <span><small>Сумма по заказу</small><strong>{money(employee.orderPayment)}</strong></span>
                     </div>
                   </div>
-                  <div className={styles.employeeActions}>
-                    <AccessSnapshotBoundary blocked={!order?.capabilities.canEditEmployeePayment}><label className={styles.paymentField}>
-                      <span>Сумма по заказу</span>
-                      <input
-                        className={styles.paymentInput}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={paymentDrafts[employee.employeeId] ?? ''}
-                        placeholder="Не задана"
-                        aria-label={`Сумма по заказу для ${employee.fullName}`}
-                        onChange={(event) => {
-                          dirtyPayments.current.add(employee.employeeId);
-                          setPaymentDrafts((current) => ({
-                            ...current,
-                            [employee.employeeId]: event.target.value,
-                          }));
-                        }}
-                      />
-                      <small>Отдельно от ставки за выход и табеля</small>
-                    </label>
-                      <Button disabled={saving} onClick={async () => {
-                        const current = captureAction('canEditEmployeePayment');
-                        if (!current()) return;
-                        const raw = (paymentDrafts[employee.employeeId] ?? '').trim();
-                        const amount = raw === '' ? null : Number(raw);
-                        if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
-                          setError('Оплата за заказ должна быть неотрицательной суммой.');
-                          return;
-                        }
-                        setSaving(true);
-                        setError(null);
-                        try {
-                          await updateOneTimeWorkforceEmployeePayment(
-                            orderId,
-                            employee.employeeId,
-                            amount,
-                          );
+                  <EmployeeControls editable={Boolean(order?.capabilities.canEditEmployeePayment || order?.capabilities.canManageEmployees)}>
+                    <div className={styles.employeeActions}>
+                      <AccessSnapshotBoundary blocked={!order?.capabilities.canEditEmployeePayment}><label className={styles.paymentField}>
+                        <span>Сумма по заказу</span>
+                        <input
+                          className={styles.paymentInput}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={paymentDrafts[employee.employeeId] ?? ''}
+                          placeholder="Не задана"
+                          aria-label={`Сумма по заказу для ${employee.fullName}`}
+                          onChange={(event) => {
+                            dirtyPayments.current.add(employee.employeeId);
+                            setPaymentDrafts((current) => ({
+                              ...current,
+                              [employee.employeeId]: event.target.value,
+                            }));
+                          }}
+                        />
+                        <small>Отдельно от ставки за выход и табеля</small>
+                      </label>
+                        <Button disabled={saving} onClick={async () => {
+                          const current = captureAction('canEditEmployeePayment');
                           if (!current()) return;
-                          dirtyPayments.current.delete(employee.employeeId);
-                          await reloadWorkforce();
-                        } catch (saveError) {
-                          setError(errorText(saveError));
-                        } finally {
-                          setSaving(false);
-                        }
-                      }}
-                      >Сохранить сумму</Button></AccessSnapshotBoundary>
-                    <AccessSnapshotBoundary blocked={!order?.capabilities.canManageEmployees}>
-                      <Button variant="ghost" disabled={saving} onClick={async () => {
-                      setSaving(true); setError(null);
-                      try { const current = captureAction('canManageEmployees'); if (!current()) return; await removeOneTimeWorkforceEmployee(orderId, employee.employeeId); if (current()) await reloadWorkforce(); }
-                      catch (saveError) { setError(errorText(saveError)); }
-                      finally { setSaving(false); }
-                      }}>Убрать из состава</Button>
-                    </AccessSnapshotBoundary>
-                  </div>
+                          const raw = (paymentDrafts[employee.employeeId] ?? '').trim();
+                          const amount = raw === '' ? null : Number(raw);
+                          if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+                            setError('Оплата за заказ должна быть неотрицательной суммой.');
+                            return;
+                          }
+                          setSaving(true);
+                          setError(null);
+                          try {
+                            await updateOneTimeWorkforceEmployeePayment(
+                              orderId,
+                              employee.employeeId,
+                              amount,
+                            );
+                            if (!current()) return;
+                            dirtyPayments.current.delete(employee.employeeId);
+                            await reloadWorkforce();
+                          } catch (saveError) {
+                            setError(errorText(saveError));
+                          } finally {
+                            setSaving(false);
+                          }
+                        }}
+                        >Сохранить сумму</Button></AccessSnapshotBoundary>
+                      <AccessSnapshotBoundary blocked={!order?.capabilities.canManageEmployees}>
+                        <Button variant="ghost" disabled={saving} onClick={async () => {
+                        setSaving(true); setError(null);
+                        try { const current = captureAction('canManageEmployees'); if (!current()) return; await removeOneTimeWorkforceEmployee(orderId, employee.employeeId); if (current()) await reloadWorkforce(); }
+                        catch (saveError) { setError(errorText(saveError)); }
+                        finally { setSaving(false); }
+                        }}>Убрать из состава</Button>
+                      </AccessSnapshotBoundary>
+                    </div>
+                  </EmployeeControls>
                 </div>
               ))}
             </div>
@@ -375,6 +398,7 @@ export default function OneTimeOrderWorkforcePage({
                 if (!current()) return;
                 const nextDate = nextValue;
                 dirtyAttendance.current = false;
+                setAttendanceSearch('');
                 setAttendanceDate(nextDate);
                 setCorrectionReason('');
                 if (!nextDate || !orderId) return;
@@ -388,7 +412,13 @@ export default function OneTimeOrderWorkforcePage({
             </label>
             {!order?.capabilities.canEditAttendance ? <Alert tone="info">Отметки выхода доступны только для просмотра.</Alert> : null}
             {attendance?.submittedAt ? <div className={styles.savedBy}>Отметил: {attendance.submittedBy?.fullName ?? 'пользователь'} · {new Date(attendance.submittedAt).toLocaleString('ru-RU')}</div> : null}
-            {(attendance?.employees ?? []).length === 0 ? <div className={styles.empty}>Сначала добавьте сотрудников в состав заказа.</div> : (attendance?.employees ?? []).map((employee) => (
+            {workspaceOrders && presentList.length > 0 ? <>
+              <div className="order-check" role="status">Выбрано {presentList.filter(person => selected.has(person.employeeId)).length} из {presentList.length}</div>
+              {presentList.length > 5 || attendanceSearch ? (
+                <input className="order-find" type="search" aria-label="Поиск для отметки" placeholder="Имя или должность" value={attendanceSearch} onChange={event => setAttendanceSearch(event.target.value)} />
+              ) : null}
+            </> : null}
+            {presentList.length === 0 ? <div className={styles.empty}>Сначала добавьте сотрудников в состав заказа.</div> : visiblePeople.length === 0 ? <p role="status">Никого не нашли</p> : visiblePeople.map((employee) => (
               <label className={styles.attendanceRow} key={employee.employeeId}>
                 <input className={styles.checkbox} type="checkbox" checked={selected.has(employee.employeeId)} disabled={!order?.capabilities.canEditAttendance} onChange={(event) => {
                   if (!captureAction('canEditAttendance')()) return;
@@ -511,8 +541,13 @@ export default function OneTimeOrderWorkforcePage({
                     const byDate = new Map(row.days.map((day) => [day.operationDate.slice(0, 10), day]));
                     return <tr key={row.employeeId}><td>{row.fullName}</td>{dayColumns.map((date) => {
                       const day = byDate.get(date);
-                      return <td className={day?.present ? styles.present : styles.absent} key={date}>{day ? money(day.finalValue) : '—'}</td>;
-                    })}<td className={styles.total}>{money(row.total)}</td><td>{money(row.paidTotal)}</td><td>{money(row.pendingPayoutTotal)}</td><td>{row.paidTotal === null ? '—' : money(row.total - row.paidTotal)}</td></tr>;
+                      return <td data-field={workspaceOrders ? shortDate(date) : undefined} className={day?.present ? styles.present : styles.absent} key={date}>{day ? money(day.finalValue) : '—'}</td>;
+                    })}
+                      <td data-field="Начислено" className={styles.total}>{money(row.total)}</td>
+                      <td data-field="Выплачено">{money(row.paidTotal)}</td>
+                      <td data-field="Не подтверждено">{money(row.pendingPayoutTotal)}</td>
+                      <td data-field="Остаток">{row.paidTotal === null ? '—' : money(row.total - row.paidTotal)}</td>
+                    </tr>;
                   })}
                 </tbody>
               </table>
@@ -522,5 +557,15 @@ export default function OneTimeOrderWorkforcePage({
       </section></AccessSnapshotBoundary>
       </AccessSnapshotBoundary>
     </div>
+  );
+}
+
+function EmployeeControls({ editable, children }: { editable: boolean; children: React.ReactNode }) {
+  if (!workspaceOrders) return <>{children}</>;
+  return (
+    <details className="roster-actions" hidden={!editable}>
+      <summary>Управление</summary>
+      {children}
+    </details>
   );
 }

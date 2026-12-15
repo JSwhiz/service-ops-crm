@@ -1,3 +1,4 @@
+import { workspaceOrders } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React from 'react';
@@ -25,10 +26,15 @@ export function OneTimeOrderSummaryCard({
   const router = useRouter();
   const createNavigation = useCreateNavigation();
   const status = <StatusBadge status={item.status}>{getOneTimeOrderStatusLabel(item.status)}</StatusBadge>;
+  const executionDate = item.executionDate ? new Date(item.executionDate).toLocaleDateString('ru-RU') : 'Не назначена';
+  const period = workspaceOrders && item.executionStartDate
+    ? [item.executionStartDate, item.executionEndDate !== item.executionStartDate ? item.executionEndDate : null]
+        .filter(Boolean).map(date => date?.slice(0, 10).split('-').reverse().join('.')).join(' – ')
+    : executionDate;
   const facts = [
     {
       label: 'Дата исполнения',
-      value: item.executionDate ? new Date(item.executionDate).toLocaleDateString('ru-RU') : 'Не назначена',
+      value: period,
     },
     {
       label: 'Контакт',
@@ -48,6 +54,20 @@ export function OneTimeOrderSummaryCard({
     },
   ];
 
+  const visibleFacts = workspaceOrders && item.capabilities.canReadFinance === false
+    ? facts.filter(fact => fact.label !== 'Сумма заказа')
+    : facts;
+  const factsGrid = (
+    <div className={`ui-detail-grid ${styles.facts}`}>
+      {visibleFacts.map((fact) => (
+        <div className="ui-detail-field" key={fact.label}>
+          <div className="ui-detail-label">{fact.label}</div>
+          <div className={`ui-detail-value ${styles.factValue}`}>{fact.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <Surface as="section" padding="md" className={`hero-card ${styles.summary}`}>
       <EntityHeader
@@ -56,8 +76,11 @@ export function OneTimeOrderSummaryCard({
         metadata={item.executionAddress || 'Адрес выполнения не указан'}
         actions={(
           <div className="ui-inline one-time-order-summary__actions">
+            {workspaceOrders && !isEditing && item.capabilities.canReadAttendance === true ? (
+              <Link className="ui-button ui-button--primary" href={`/one-time-orders/${item.id}/workforce#attendance`}>Выходы</Link>
+            ) : null}
             {onComplete && item.capabilities.canComplete ? (
-              <Button variant="primary" onClick={onComplete}>Завершить заказ</Button>
+              <Button variant={workspaceOrders ? 'default' : 'primary'} onClick={onComplete}>{workspaceOrders ? 'Завершить' : 'Завершить заказ'}</Button>
             ) : null}
             {onReopen && item.capabilities.canReopen ? (
               <Button variant="primary" onClick={onReopen}>Возобновить работу</Button>
@@ -81,14 +104,12 @@ export function OneTimeOrderSummaryCard({
           </div>
         )}
       />
-      <div className={`ui-detail-grid ${styles.facts}`}>
-        {facts.map((fact) => (
-          <div className="ui-detail-field" key={fact.label}>
-            <div className="ui-detail-label">{fact.label}</div>
-            <div className={`ui-detail-value ${styles.factValue}`}>{fact.value}</div>
-          </div>
-        ))}
-      </div>
+      {workspaceOrders ? (
+        <details className="order-facts">
+          <summary>{period} · Контакт и условия</summary>
+          {factsGrid}
+        </details>
+      ) : factsGrid}
     </Surface>
   );
 }
