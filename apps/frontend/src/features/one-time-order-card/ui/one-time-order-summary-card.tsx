@@ -5,7 +5,7 @@ import React from 'react';
 
 import type { OneTimeOrderItem } from '@/entities/one-time-order/model/one-time-order.types';
 import { getOneTimeOrderStatusLabel } from '@/shared/lib/one-time-order-presentation';
-import { Button, EntityHeader, StatusBadge, Surface } from '@/shared/ui/foundation';
+import { BackLink, Button, EntityHeader, StatusBadge, Surface } from '@/shared/ui/foundation';
 import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
 import { useCreateNavigation } from '@/shared/create-navigation';
 import styles from './one-time-order-summary-card.module.css';
@@ -32,6 +32,7 @@ export function OneTimeOrderSummaryCard({
   const status = <StatusBadge status={item.status}>{getOneTimeOrderStatusLabel(item.status)}</StatusBadge>;
   return (
     <Surface as="section" padding="md" className={`hero-card ${styles.summary}`}>
+      {workspaceOrders && !isEditing && <BackLink href="/one-time-orders">Разовые заказы</BackLink>}
       <EntityHeader
         title={item.title}
         status={status}

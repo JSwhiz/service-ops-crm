@@ -17,6 +17,7 @@ import { useAuth } from '@/shared/auth/use-auth';
 import { getApprovalTypeLabel } from '@/shared/lib/approval-presentation';
 import { getInventoryMovementTypeLabel } from '@/shared/lib/inventory-presentation';
 
+import { CreateNavigationLink } from '@/shared/create-navigation';
 import { DashboardHeading, DashboardLoadState } from './dashboard-primitives';
 import interactionStyles from './leadership-dashboard-interactions.module.css';
 import styles from './leadership-dashboard.module.css';
@@ -299,7 +300,10 @@ export function LeadershipDashboard(): React.JSX.Element {
   return (
     <>
       <div className={styles.root} data-ops={workspaceOperations ? 'dashboard' : undefined}>
-        {workspaceOperations ? <DashboardHeading title="Сегодня" generatedAt={source.generatedAt} />
+        {workspaceOperations ? <DashboardHeading title="Сегодня" generatedAt={source.generatedAt}
+          action={user?.capabilities?.canCreateTask && user.capabilities.canAccessTasks !== false
+            ? <CreateNavigationLink className="ui-button ui-button--primary" aria-label="Создать задачу" href="/tasks/new">＋ Задача</CreateNavigationLink>
+            : undefined} />
           : <h1 className={styles.visuallyHidden}>Рабочий стол</h1>}
 
         {expansionFailed ? <Alert tone="warning" role="alert">Не удалось загрузить дополнительные строки. Нажмите «Ещё», чтобы повторить.</Alert> : null}

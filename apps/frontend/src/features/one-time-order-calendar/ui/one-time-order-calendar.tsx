@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderNavigation } from '@/features/one-time-order-operations/ui/order-navigation';
 import { workspaceOrders } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -459,6 +460,7 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
         {canCreateOrder && <CreateNavigationLink className="ui-button ui-button--primary calendar-create"
           title="Создать заказ" aria-label="Создать заказ" href="/one-time-orders/new"><PlusIcon /></CreateNavigationLink>}
       </div> : null}
+      {workspaceOrders && <OrderNavigation current="calendar" />}
       <Surface padding="md" className={`filter-panel ${calendarStyles.oneTimeCalendarToolbar}`}>
         <div className={calendarStyles.oneTimeCalendarMonthNav}>
           <MonthPeriodPicker

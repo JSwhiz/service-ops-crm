@@ -216,11 +216,11 @@ export default function VisitPlansPage(): React.JSX.Element {
   return (
     <div data-orders={workspaceOrders ? 'visits' : undefined} className={`ui-page ${styles.page}`}>
       {workspaceOrders ? <>
-        <OrderNavigation current="visits" locked={pending || reportDirty} />
         <div className="order-heading">
-          <h1>План посещений</h1>
+          <h1>План на день</h1>
           <OrdersOnDate date={date} managerId={managerId} locked={!data || loadedAccessRevision !== accessRevision || pending || reportDirty || loading || Boolean(error)} />
         </div>
+        <OrderNavigation current="visits" locked={pending || reportDirty} />
       </> : <PageHeader title="План посещений на день" />}
       <Stack gap="lg">
         <div className={styles.dateToolbar} role="group" aria-label="Дата плана">

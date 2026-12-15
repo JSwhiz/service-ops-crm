@@ -16,7 +16,7 @@ import type { TaskFilterValue } from '@/features/task-filters/ui/task-filters';
 import { TaskListTable } from '@/features/task-list/ui/task-list-table';
 import { RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
-import { TASK_STATUS_OPTIONS } from '@/shared/lib/task-presentation';
+import { TASK_STATUS_OPTIONS, getTaskStatusLabel, getTaskPriorityLabel } from '@/shared/lib/task-presentation';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -51,6 +51,9 @@ function TasksRegistry(): React.JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(EMPTY_RESULT);
   const selected = React.useSyncExternalStore(watchTask, () => location.hash.slice(1), () => '');
+  // The initial pane uses only fields already returned for this page. Details,
+  // attachments and history are requested only after explicit selection.
+  const preview = workspaceOperations && !selected ? result.items[0] : undefined;
   const active = workspaceOperations && result.items.find(item => 'task-' + item.id === selected);
   const detail = useMemo(() => active ? Promise.resolve({ id: active.id }) : null, [active]);
   const [objects, setObjects] = useState<ServiceObject[]>([]);
@@ -205,8 +208,19 @@ function TasksRegistry(): React.JSX.Element {
             updateQuery({ q: '', mode: 'all', status: '', overdue: false, objectId: '', assigneeUserId: '', sortBy: '', sortDirection: '' });
           }}>Сбросить фильтры</Button> : undefined} />
       ) : !workspaceOperations ? <TaskListTable items={result.items} /> : (
-        <div className="ops-task-space" data-split={Boolean(detail)}>
+        <div className="ops-task-space" data-split={Boolean(detail || preview)}>
           <TaskListTable items={result.items} workspace selectedId={active ? active.id : undefined} />
+          {preview && <aside className="ops-task-preview" aria-label="Кратко о первой задаче">
+            <div className="ui-text-muted">{getTaskStatusLabel(preview.status)} · {getTaskPriorityLabel(preview.priority)}</div>
+            <h2>{preview.title}</h2>
+            <dl>
+              <div><dt>Автор</dt><dd>{getUserDisplayName(preview.createdBy)}</dd></div>
+              {preview.assignees.some(a => a.isActive) && <div><dt>Исполнители</dt><dd>{preview.assignees.filter(a => a.isActive).map(a => getUserDisplayName(a)).join(', ')}</dd></div>}
+              {preview.object && <div><dt>Объект</dt><dd>{preview.object.name}</dd></div>}
+              {preview.oneTimeOrder && <div><dt>Разовый заказ</dt><dd>{preview.oneTimeOrder.title}</dd></div>}
+            </dl>
+            <a className="ui-button ui-button--primary" href={`#task-${preview.id}`}>Открыть задачу</a>
+          </aside>}
           {detail && active && <aside key={active.id} className="ops-read" aria-label="Выбранная задача">
             <div><a href="#task-queue" onClick={() => setAttempt(value => value + 1)}>Закрыть</a>
               <a href={'/tasks/' + active.id}>Во весь экран ↗</a></div>

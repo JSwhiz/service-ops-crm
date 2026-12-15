@@ -217,11 +217,11 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
     ? <ButtonLink href="/one-time-orders/specification-catalog">Каталог ТЗ</ButtonLink>
     : null;
   return <div data-ops={workspaceOrders ? "orders" : undefined} data-orders={workspaceOrders ? 'registry' : undefined} className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
-    {workspaceOrders && !reviewOnly ? <OrderNavigation current="orders" /> : null}
     {workspaceOrders ? <div className="order-heading">
       <h1>{reviewOnly ? 'Отзывы о заказах' : 'Разовые заказы'}</h1>
       {!reviewOnly ? <div className="ui-inline">{catalog}{create}</div> : null}
     </div> : null}
+    {workspaceOrders && !reviewOnly ? <OrderNavigation current="orders" /> : null}
     {!reviewOnly ? <div className={orderStyles.quickFilters} aria-label="Быстрые фильтры заказов">
       {activeOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ activeOn: null, page: null })}>Заказы на {formatDate(activeOn)}</Button> : null}
       {withoutAttendanceOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ withoutAttendanceOn: null, page: null })}>Без отметки за {formatDate(withoutAttendanceOn)}</Button> : null}

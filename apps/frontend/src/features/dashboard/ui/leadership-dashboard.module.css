@@ -956,3 +956,16 @@
   }
   .root[data-ops] .desktopMain .metricButton strong { font-size: 22px; font-weight: 600; }
 }
+
+
+.root[data-ops] :global(.ops-day) { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.root[data-ops] :global(.ops-day) > span { grid-column: 1; }
+.root[data-ops] :global(.ops-day) > a { grid-column: 2; grid-row: 1 / span 2; }
+.root[data-ops] .head h2 { font-size: 19px; line-height: 1.25; }
+.root[data-ops] .copy strong { font-size: 15px; line-height: 1.35; letter-spacing: -.018em; }
+.root[data-ops] .copy small { font-size: 13px; line-height: 1.36; }
+@media (max-width: 760px) {
+  .root[data-ops] .today { background: transparent; border-block: 1px solid var(--ui-border); border-radius: 0; }
+  .root[data-ops] .attentionRow { gap: 5px 10px; }
+  .root[data-ops] .head h2 { font-size: 18px; }
+}

@@ -72,7 +72,7 @@ export default function OneTimeOrderAttentionPage(): React.JSX.Element {
 
   return (
     <div data-orders={workspaceOrders ? "attention" : undefined} className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
-      {workspaceOrders ? <OrderNavigation current="attention" /> : <BackLink href="/one-time-orders">Все разовые заказы</BackLink>}
+      {!workspaceOrders && <BackLink href="/one-time-orders">Все разовые заказы</BackLink>}
       <Surface padding="md" className="ui-section-header registry-header">
         <div>
           <h1 className="ui-section-title">{overdue ? 'Просроченные разовые заказы' : 'Горящие заказы'}</h1>
@@ -80,6 +80,7 @@ export default function OneTimeOrderAttentionPage(): React.JSX.Element {
         </div>
         <ButtonLink href={attentionUrl(!overdue, pageSize)}>{overdue ? 'Все открытые' : 'Только просроченные'}</ButtonLink>
       </Surface>
+      {workspaceOrders && <OrderNavigation current="attention" />}
       {error ? <Alert tone="warning">{error}</Alert> : !result ? <LoadingState label="Загружаем заказы…" /> : result.items.length === 0 ? (
         <div className="ui-empty-state">{overdue ? 'Просроченных заказов нет.' : 'Открытых разовых заказов нет.'}</div>
       ) : (
