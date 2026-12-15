@@ -151,7 +151,15 @@ export function InventoryMovementList({
 
   return (
     <div data-movements={workspaceResources || undefined} className="record-list local-scroll local-scroll--lg">
-      {items.map((item) => (
+      {items.map((item) => {
+        const status = item.status === 'pending_approval'
+                  ? 'Ожидает согласования'
+                  : item.status === 'rejected'
+                    ? 'Отклонено'
+                    : item.status === 'cancelled'
+                      ? 'Отменено'
+                      : 'Применено';
+        const content = (
         <Surface padding="md"
           key={item.id}
 
@@ -206,13 +214,7 @@ export function InventoryMovementList({
             <div>
               <div className="ui-text-muted">Статус движения</div>
               <div>
-                {item.status === 'pending_approval'
-                  ? 'Ожидает согласования'
-                  : item.status === 'rejected'
-                    ? 'Отклонено'
-                    : item.status === 'cancelled'
-                      ? 'Отменено'
-                      : 'Применено'}
+                {status}
               </div>
             </div>
           </div>
@@ -306,7 +308,29 @@ export function InventoryMovementList({
             emptyText="Подтверждающие файлы пока не приложены."
           />
         </Surface>
-      ))}
+        );
+        if (!workspaceResources) return content;
+        return (
+          <details key={item.id} className="movement-entry">
+            <summary>
+              <span>
+                <strong>{item.inventoryItem.name}</strong>
+                <small>{getInventoryMovementTypeLabel(item.movementType)}
+                  {item.relatedObject ? ' · ' + item.relatedObject.name : ''}
+                  {' · '}{new Date(item.createdAt).toLocaleDateString('ru-RU')}</small>
+              </span>
+              <span>{status}</span>
+              <span>
+                <strong data-applied={item.status === 'applied' && item.signedQuantity > 0 || undefined}>
+                  {item.signedQuantity > 0 ? '+' : ''}{formatInventoryQuantity(item.signedQuantity, item.inventoryItem.unit)}
+                </strong>
+                <small>{item.totalAmountSnapshot.toLocaleString('ru-RU')} ₽</small>
+              </span>
+            </summary>
+            {content}
+          </details>
+        );
+      })}
     </div>
   );
 }

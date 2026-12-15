@@ -355,8 +355,12 @@ export function CandidateRegistry({
   if (!canAccess)
     return <Surface padding="md">У вас нет доступа к кандидатам.</Surface>;
   return (
-    <div className="candidate-registry ui-page">
-      {workspaceHR && !fixedType && <h1 className="ws-module-title">Кандидаты</h1>}
+    <div className="candidate-registry ui-page" data-directory={workspaceHR || undefined}>
+      {workspaceHR && !fixedType && <div className="ws-registry-heading">
+        <h1 className="ws-module-title">Кандидаты</h1>
+        {canCreate && <CreateNavigationLink className="ui-button ui-button--primary" href="/candidates/new"
+          title="Добавить кандидата" aria-label="Добавить кандидата"><PlusIcon /></CreateNavigationLink>}
+      </div>}
       {workspaceHR && <div className="ops-scopes" role="group" aria-label="Область кандидатов">
         <button type="button" aria-pressed={scope === 'all'} onClick={() => replaceQuery({ scope: 'all', page: null })}>Все доступные</button>
         <button type="button" aria-pressed={scope === 'mine'} onClick={() => replaceQuery({ scope: 'mine', page: null })}>Мои</button>
@@ -370,7 +374,7 @@ export function CandidateRegistry({
         activeFilters={activeRegistryFilters}
         availableFilters={availableRegistryFilters}
         actions={
-          canCreate && !fixedType ? (
+          !workspaceHR && canCreate && !fixedType ? (
             <CreateNavigationLink title="Добавить кандидата" className="ui-button ui-button--primary" href="/candidates/new">
               <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>
               <span className="workspace-create-label">Добавить кандидата</span>

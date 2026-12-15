@@ -45,12 +45,12 @@
 /* Реестр кандидатов — moved from globals.css; classes are local to this module. */
 
 @media (max-width: 990px) {
-  :global([data-module=candidates]) .candidateTableWrap { display: none; }
-  :global([data-module=candidates]) .candidateMobileList { display: grid; }
+  :global([data-directory=true]) .candidateTableWrap { display: none; }
+  :global([data-directory=true]) .candidateMobileList { display: grid; }
 }
 @media (min-width: 991px) and (max-width: 1280px) {
-  :global([data-module=candidates]) .candidateTable { min-width: 0; table-layout: fixed; }
-  :global([data-module=candidates]) .candidateTable :is(th,td) {
+  :global([data-directory=true]) .candidateTable { min-width: 0; table-layout: fixed; }
+  :global([data-directory=true]) .candidateTable :is(th,td) {
     padding-inline: 5px;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -58,8 +58,18 @@
 }
 
 @media (min-width: 991px) {
-  :global([data-module=candidates]) .candidateTable th:nth-child(4) { width: 15%; }
-  :global([data-module=candidates]) .candidateTable th:nth-child(5) { width: 18%; }
-  :global([data-module=candidates]) .candidateTable th:last-child { width: 44px; }
-  :global([data-module=candidates]) .candidateTable .noWrap { white-space: normal; }
+  :global([data-directory=true]) .candidateTable th:nth-child(4) { width: 15%; }
+  :global([data-directory=true]) .candidateTable th:nth-child(5) { width: 18%; }
+  :global([data-directory=true]) .candidateTable th:last-child { width: 44px; }
+  :global([data-directory=true]) .candidateTable .noWrap { white-space: normal; }
+}
+
+:global([data-directory=true]) .candidateTableWrap { border: 0; box-shadow: none; border-radius: 0; }
+:global([data-directory=true]) .candidateTable th { background: var(--ui-canvas); font-weight: 550; }
+:global([data-directory=true]) .candidateTable td:first-child a:not(:hover) { color: var(--ui-text); }
+:global([data-directory=true]) .candidateMobileList { gap: 0; }
+:global([data-directory=true]) .candidateMobileCard {
+  display: grid; gap: 5px; padding: 12px 0; border: 0; border-radius: 0;
+  border-bottom: 1px solid var(--ui-border); box-shadow: none; color: var(--ui-text);
+  overflow-wrap: anywhere; min-width: 0;
 }

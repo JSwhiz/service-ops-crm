@@ -177,7 +177,11 @@ export function AccountabilityAccountPanel({
   const { confirmedPayouts, submittedAmount, draftAmount } = useMemo(
     () => getExpenseMoneyBreakdown(view.expenses), [view.expenses],
   );
-  const overviewCards = [
+  const overviewCards = workspaceFinance ? [
+    { label: 'Остаток', value: formatMoney(view.summary.currentBalance) },
+    { label: 'На проверке', value: formatMoney(submittedAmount) },
+    { label: 'После одобрения', value: formatMoney(view.summary.forecastBalance) },
+  ] : [
     { label: 'Поступило', value: formatMoney(view.summary.totalCredits) },
     { label: 'Остаток', value: formatMoney(view.summary.currentBalance) },
     { label: 'Прогноз', value: formatMoney(view.summary.forecastBalance) },
@@ -185,9 +189,16 @@ export function AccountabilityAccountPanel({
   const secondaryTotals = [
     { label: 'Выплачено сотрудникам', value: formatMoney(confirmedPayouts) },
     { label: 'Прочие подтверждённые расходы', value: formatMoney(view.summary.totalApprovedExpenses + view.summary.totalReconciledExpenses - confirmedPayouts) },
-    { label: 'На проверке', value: formatMoney(submittedAmount) },
+    workspaceFinance
+      ? { label: 'Поступило', value: formatMoney(view.summary.totalCredits) }
+      : { label: 'На проверке', value: formatMoney(submittedAmount) },
     { label: 'Черновики', value: formatMoney(draftAmount) },
   ];
+  const secondary = (
+            <dl className={accountabilityStyles.moneySecondary}>
+              {secondaryTotals.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+            </dl>
+  );
   const accountSections = useMemo(
     () => [
       { value: 'overview', label: 'Обзор' },
@@ -200,6 +211,22 @@ export function AccountabilityAccountPanel({
         : []),
     ],
     [isOwnView, view.capabilities.canCreateExpense, view.capabilities.canRequestClosure, view.closures.length, view.expenses.length],
+  );
+  const links = (
+          <div data-money-links={workspaceFinance || undefined} className={accountabilityStyles.accountabilityOverviewMeta}>
+            {workspaceFinance && view.account.id && <Button variant="ghost" onClick={() => onSectionChange('movements')}>Движения по счёту →</Button>}
+            {workspaceFinance && accountSections.some(item => item.value === 'expenses') ? (
+              <Button variant="ghost" onClick={() => onSectionChange('expenses')}>
+                Расходы · {view.summary.draftExpensesCount} в черновиках · {view.summary.submittedExpensesCount} на проверке
+              </Button>
+            ) : <>
+              <span>Черновики расходов: <strong>{view.summary.draftExpensesCount}</strong></span>
+              <span>На проверке: <strong>{view.summary.submittedExpensesCount}</strong></span>
+            </>}
+            <span>Последняя сверка: <strong>{latestClosure
+              ? getAccountabilityClosureStatusLabel(latestClosure.status)
+              : 'не проводилась'}</strong></span>
+          </div>
   );
   const activeSection = accountSections.some((item) => item.value === section)
     ? section
@@ -259,27 +286,15 @@ export function AccountabilityAccountPanel({
             <dl className={accountabilityStyles.moneyPrimary}>
               {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
             </dl>
-            <dl className={accountabilityStyles.moneySecondary}>
-              {secondaryTotals.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-            </dl>
+            {!workspaceFinance && secondary}
           </div>}
-          {(!workspaceFinance || view.account.id) && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
-          <div data-money-links={workspaceFinance || undefined} className={accountabilityStyles.accountabilityOverviewMeta}>
-            {workspaceFinance && view.account.id && <Button variant="ghost" onClick={() => onSectionChange('movements')}>Движения по счёту →</Button>}
-            {workspaceFinance && accountSections.some(item => item.value === 'expenses') ? (
-              <Button variant="ghost" onClick={() => onSectionChange('expenses')}>
-                Расходы · {view.summary.draftExpensesCount} в черновиках · {view.summary.submittedExpensesCount} на проверке
-              </Button>
-            ) : <>
-              <span>Черновики расходов: <strong>{view.summary.draftExpensesCount}</strong></span>
-              <span>На проверке: <strong>{view.summary.submittedExpensesCount}</strong></span>
-            </>}
-            <span>Последняя сверка: <strong>{latestClosure
-              ? getAccountabilityClosureStatusLabel(latestClosure.status)
-              : 'не проводилась'}</strong></span>
-          </div>
+          {!workspaceFinance && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
+          {!workspaceFinance && links}
           <details className={accountabilityStyles.accountabilitySecondaryTotals}>
             <summary>Как считаются суммы и другие итоги</summary>
+            {workspaceFinance && view.account.id && secondary}
+            {workspaceFinance && links}
+            {workspaceFinance && <p>Остаток учитывает подтверждённые операции. Прогноз включает расходы на проверке.</p>}
             <p>Черновики не уменьшают прогноз. Выплаты учитываются после подтверждения или сверки. Начисления табеля не являются выплатой.</p>
             <div className="ui-detail-grid">
               <div className="ui-detail-field"><div className="ui-detail-label">Поступило всего</div><div className="ui-detail-value">{formatMoney(view.summary.totalFunding)}</div></div>
@@ -295,6 +310,9 @@ export function AccountabilityAccountPanel({
             </div>
           ) : null}
         </Surface>
+        {workspaceFinance && view.account.id && activeSection === 'overview' && (
+          <AccountHistory key={view.account.id} fundings={view.fundings} expenses={view.expenses} />
+        )}
       </section>
 
       <section
@@ -654,5 +672,69 @@ function ClosureCard({
         </Link>
       </div>
     </Surface>
+  );
+}
+
+
+function AccountHistory({ fundings, expenses }: Pick<AccountabilityAccountView, 'fundings' | 'expenses'>) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('Все');
+  const rows = useMemo(() => [
+    ...fundings.map(item => ({
+      id: 'funding-' + item.id,
+      date: new Date(item.issuedAt),
+      category: getAccountabilityFundingTypeLabel(item.fundingType),
+      detail: item.comment,
+      status: item.reversedByFundingId ? 'Сторнировано' : '',
+      amount: formatMoney(item.amount),
+      sign: item.entryDirection === 'debit' ? '−' : '+',
+      expense: false,
+      pending: false,
+    })),
+    ...expenses.map(item => ({
+      id: 'expense-' + item.id,
+      date: new Date(item.expenseDate ? item.expenseDate + 'T00:00:00' : item.createdAt),
+      category: getAccountabilityExpenseCategoryLabel(item.expenseCategory),
+      detail: item.description,
+      status: getAccountabilityExpenseStatusLabel(item.status),
+      amount: formatMoney(item.amount),
+      sign: item.status === 'approved' || item.status === 'reconciled' ? '−' : '',
+      expense: true,
+      pending: item.status === 'submitted',
+    })),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime()), [fundings, expenses]);
+
+  const needle = query.trim().toLowerCase().replace(/\s/g, '');
+  const visible = rows.filter(row => {
+    if (filter === 'Расходы' && !row.expense) return false;
+    if (filter === 'Поступления' && row.sign !== '+') return false;
+    if (filter === 'На проверке' && !row.pending) return false;
+    return [row.amount, row.detail, row.category, row.status].some(value =>
+      value?.toLowerCase().replace(/\s/g, '').includes(needle));
+  });
+  return (
+    <section className="ledger-history" aria-label="История операций">
+      <input type="search" aria-label="Поиск по истории" placeholder="Сумма, описание или тип" value={query}
+        onChange={event => setQuery(event.target.value)} />
+      <div role="group" aria-label="Фильтр истории">
+        {['Все', 'Поступления', 'Расходы', 'На проверке'].map(item => (
+          <button type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>
+            {item === 'Все' ? 'История' : item}
+          </button>
+        ))}
+      </div>
+      {!visible.length && <p role="status">{rows.length ? 'Нет операций по этим условиям' : 'Операций пока нет'}</p>}
+      {visible.map((row, i) => (
+        <React.Fragment key={row.id}>
+          {visible[i - 1]?.date.toDateString() !== row.date.toDateString() &&
+            <h3>{row.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}</h3>}
+          <div className="ledger-entry">
+            <div><strong>{row.category}</strong>{row.detail && <small>{row.detail}</small>}</div>
+            <span>{row.status}</span>
+            <strong data-credit={row.sign === '+' || undefined}>{row.sign}{row.amount}</strong>
+          </div>
+        </React.Fragment>
+      ))}
+    </section>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { InventoryHeading } from './inventory-heading';
 import { workspaceResources } from '@/shared/config/workspace';
 import React, { useDeferredValue, useEffect, useState } from 'react';
 
@@ -131,7 +132,7 @@ export default function InventoryPage(): React.JSX.Element {
         <Surface padding="md">У вас нет доступа к inventory-модулю.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-          {workspaceResources && <h1 className="ws-module-title">Расходники</h1>}
+          {workspaceResources && <InventoryHeading current="inventory">{canCreateInventoryItem ? <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--primary"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить позицию</CreateNavigationLink> : null}</InventoryHeading>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
               searchValue={search}
               searchLabel="Поиск по расходникам"
@@ -149,7 +150,7 @@ export default function InventoryPage(): React.JSX.Element {
                 sortBy === 'name' ? { id: 'sort', label: 'Сортировка', options: sortOptions.filter((option) => option.value !== 'name'), onAdd: (value: string) => { setSortBy(value as typeof sortBy); setPage(1); } } : null,
                 sortDirection === 'asc' ? { id: 'direction', label: 'Порядок', options: [{ value: 'desc', label: 'По убыванию' }], onAdd: (value: string) => { setSortDirection(value as 'asc' | 'desc'); setPage(1); } } : null,
               ].filter((filter): filter is NonNullable<typeof filter> => filter !== null)}
-            actions={<>
+            actions={workspaceResources ? undefined : <>
               {canViewInventoryMovements ? <ButtonLink href="/inventory/movements">Движения</ButtonLink> : null}
               {canViewInventoryReports ? <ButtonLink href="/inventory/reports">Отчёты</ButtonLink> : null}
               {canCreateInventoryItem ? <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--primary"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить позицию</CreateNavigationLink> : null}

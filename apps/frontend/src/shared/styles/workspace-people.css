@@ -241,3 +241,8 @@
 [data-day-grid] [data-people-grid] :is(td[hidden],.is-summary:not(.is-total),col:nth-last-child(2),col:nth-last-child(3)) { display: none; }
 [data-day-grid] [data-people-grid] col:last-child { width: 30% !important; }
 [data-day-grid] [data-people-grid] :is(td,th).is-total { min-width: 0; width: auto; overflow-wrap: anywhere; white-space: normal; }
+
+[data-people=directory] .ws-add { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+@media (min-width:761px) {
+  [data-people=directory] h1 { font-size: clamp(26px,2.4vw,32px); letter-spacing: -.035em; }
+}

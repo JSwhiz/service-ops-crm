@@ -139,7 +139,11 @@ export default function CounterpartiesPage(): React.JSX.Element {
 
   return (
     <div className={`ui-page counterparty-workspace ${styles.page}`}>
-      {workspaceSystem && <h1 className="ws-module-title">Контрагенты</h1>}
+      {workspaceSystem && <div className="ws-registry-heading">
+        <h1 className="ws-module-title">Контрагенты</h1>
+        {canCreate && <CreateNavigationLink href="/counterparties/new" className="ui-button ui-button--primary"
+          title="Создать контрагента" aria-label="Создать контрагента"><PlusIcon /></CreateNavigationLink>}
+      </div>}
           <RegistryToolbar layout={workspaceSystem ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск контрагентов"
@@ -159,7 +163,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
           options: STATUS_OPTIONS,
           onAdd: (value) => replaceQuery({ status: value, page: null }),
         }] : []}
-        actions={canCreate ? (
+        actions={!workspaceSystem && canCreate ? (
           <CreateNavigationLink href="/counterparties/new" className="ui-button ui-button--primary">
             <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>
             Создать контрагента

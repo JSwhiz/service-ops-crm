@@ -373,7 +373,9 @@ export default function EmployeesPage(): React.JSX.Element {
       <PageHeader
         title="Сотрудники"
         actions={result.capabilities.canCreate
-          ? <CreateNavigationLink className="ui-button ui-button--primary" href="/employees/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить сотрудника</CreateNavigationLink>
+          ? workspacePeople ? <CreateNavigationLink className="ui-button ui-button--primary ws-add" href="/employees/new"
+              title="Добавить сотрудника" aria-label="Добавить сотрудника"><PlusIcon /></CreateNavigationLink>
+          : <CreateNavigationLink className="ui-button ui-button--primary" href="/employees/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить сотрудника</CreateNavigationLink>
           : null}
       />
 

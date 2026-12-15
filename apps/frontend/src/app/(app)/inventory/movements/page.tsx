@@ -1,5 +1,6 @@
 'use client';
 
+import { InventoryHeading } from '../inventory-heading';
 import { workspaceResources } from '@/shared/config/workspace';
 import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/fetcher';
@@ -259,7 +260,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
 
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-      <BackLink href="/inventory">Расходники</BackLink>
+      {!workspaceResources && <BackLink href="/inventory">Расходники</BackLink>}
       {visiblePhotoAcknowledgement ? <Alert tone="success" role="status" title="Фото прикреплено">Повторная загрузка не требуется.</Alert> : null}
 
       {!canAccessInventory ? (
@@ -267,7 +268,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
       ) : null}
       <AccessSnapshotBoundary blocked={!canAccessInventory}>
         <div className="ui-stack ui-stack--lg">
-          {workspaceResources && <h1 className="ws-module-title">Журнал движений</h1>}
+          {workspaceResources && <InventoryHeading current="movements"></InventoryHeading>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             showSearch={false}
             searchValue=""

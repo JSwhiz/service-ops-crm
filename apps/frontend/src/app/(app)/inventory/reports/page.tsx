@@ -1,5 +1,6 @@
 'use client';
 
+import { InventoryHeading } from '../inventory-heading';
 import { workspaceResources } from '@/shared/config/workspace';
 import React, { useEffect, useState } from 'react';
 
@@ -90,7 +91,7 @@ export default function InventoryReportsPage(): React.JSX.Element {
 
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-      <BackLink href="/inventory">Расходники</BackLink>
+      {!workspaceResources && <BackLink href="/inventory">Расходники</BackLink>}
 
       {!canAccessInventory || !canViewInventoryReports ? (
         <Surface padding="md">У вас нет доступа к inventory-отчетам.</Surface>
@@ -102,7 +103,7 @@ export default function InventoryReportsPage(): React.JSX.Element {
         </Alert>
       ) : (
         <div className="ui-stack ui-stack--lg">
-          {workspaceResources && <h1 className="ws-module-title">Отчёт по складу</h1>}
+          {workspaceResources && <InventoryHeading current="reports"></InventoryHeading>}
           {summary ? <InventoryReportSummary {...summary} /> : null}
           <InventoryItemListTable items={items} />
           <InventoryMovementList items={movements} />

@@ -166,6 +166,9 @@ export default function AccountabilityPage(): React.JSX.Element {
 
   const visibleUserOptions = directoryRevision === accessRevision ? userOptions : [];
   const visibleAccountItems = directoryRevision === accessRevision ? accountItems : [];
+  const [ownerQuery, setOwnerQuery] = useState('');
+  const matchingOwners = visibleAccountItems.filter(item =>
+    getUserDisplayName(item.user).toLowerCase().includes(ownerQuery.trim().toLowerCase()));
   const freshReviewView = !reviewLoading && reviewViewRevision === accessRevision
     && reviewView?.account.user.id === selectedUserId ? reviewView : null;
   const selectedUser = useMemo(
@@ -483,6 +486,28 @@ export default function AccountabilityPage(): React.JSX.Element {
           </Alert>
         ) : null}
 
+        <div className={workspaceFinance ? 'ledger-layout' : undefined}>
+          {workspaceFinance && canDiscoverAccountabilityReview && visibleAccountItems.length > 0 && (
+            <aside className="ledger-owners" aria-label="Открытые и ранее использованные счета">
+              <h2 className="ui-section-title">Счета пользователей</h2>
+              <input aria-label="Найти счёт по имени" type="search" placeholder="Найти пользователя" value={ownerQuery}
+                onChange={event => setOwnerQuery(event.target.value)} />
+              {!matchingOwners.length && <p role="status">Счетов не найдено</p>}
+              {matchingOwners.map(item => (
+                <button key={item.accountId} type="button" disabled={isIssuingFunding}
+                  aria-pressed={item.user.id === (activeWorkspaceSection === 'mine' ? user?.id : selectedUserId)}
+                  onClick={() => {
+                    if (isIssuingFunding) return;
+                    selectReviewedUser(item.user.id);
+                    if (activeWorkspaceSection !== 'accounts') changeAccountSection('overview', 'accounts');
+                  }}>
+                  <span>{getUserDisplayName(item.user)}<small>{getAccountabilityAccountStatusLabel(item.status)}</small></span>
+                  <strong>{formatMoney(item.summary.currentBalance)}</strong>
+                </button>
+              ))}
+            </aside>
+          )}
+        <div className={workspaceFinance ? 'ledger-account' : 'ui-stack ui-stack--lg'}>
         {workspaceSections.length > 1 ? (
           <WorkspaceTabs
             items={workspaceSections}
@@ -722,27 +747,15 @@ export default function AccountabilityPage(): React.JSX.Element {
           aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
-          {workspaceFinance && visibleAccountItems.length > 0 && (
-            <aside className="ledger-owners" aria-label="Открытые и ранее использованные счета">
-              <h2 className="ui-section-title">Счета</h2>
-              {visibleAccountItems.map(item => (
-                <button key={item.accountId} type="button" disabled={isIssuingFunding}
-                  aria-pressed={item.user.id === selectedUserId} onClick={() => selectReviewedUser(item.user.id)}>
-                  <span>{getUserDisplayName(item.user)}<small>{getAccountabilityAccountStatusLabel(item.status)}</small></span>
-                  <strong>{formatMoney(item.summary.currentBalance)}</strong>
-                </button>
-              ))}
-            </aside>
-          )}
           <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
-            <div className="ui-section-header">
+            {!workspaceFinance && <div className="ui-section-header">
               <div>
                 <div className="ui-section-title">Сверка и выдача денег</div>
                 <div className="ui-section-subtitle">
                   Просматривайте остатки сотрудников и выдавайте средства из одного места.
                 </div>
               </div>
-            </div>
+            </div>}
 
             {requestedOwner && directoryRevision === accessRevision && !selectedUserId ? (
               <Alert tone="warning">Счёт из очереди недоступен. Выберите пользователя вручную.</Alert>
@@ -803,7 +816,7 @@ export default function AccountabilityPage(): React.JSX.Element {
               ) : null}
             </div>
 
-            {selectedUser ? (
+            {selectedUser && (!workspaceFinance || canIssueAccountabilityFunds) ? (
               <div className="ui-detail-grid">
                 <div className="ui-detail-field">
                   <div className="ui-detail-label">Выбранный пользователь</div>
@@ -1018,6 +1031,8 @@ export default function AccountabilityPage(): React.JSX.Element {
         </> : null}
         </section>
         ) : null}
+        </div>
+        </div>
       </div>
     </>
   );

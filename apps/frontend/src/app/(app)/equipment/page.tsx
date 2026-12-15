@@ -91,7 +91,11 @@ export default function EquipmentPage(): React.JSX.Element {
         <Surface padding="md">У вас нет доступа к equipment-модулю.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
-          {workspaceResources && <h1 className="ws-module-title">Оборудование</h1>}
+          {workspaceResources && <div className="ws-registry-heading">
+            <h1 className="ws-module-title">Оборудование</h1>
+            {canManageEquipmentCatalog && <CreateNavigationLink className="ui-button ui-button--primary" href="/equipment/new"
+              title="Добавить оборудование" aria-label="Добавить оборудование"><PlusIcon /></CreateNavigationLink>}
+          </div>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             searchValue={search}
             searchLabel="Поиск по оборудованию"
@@ -102,7 +106,7 @@ export default function EquipmentPage(): React.JSX.Element {
               onChange: setStatus, onRemove: () => setStatus(''),
             }] : []}
             availableFilters={status ? [] : [{ id: 'status', label: 'Статус', options: statusOptions, onAdd: setStatus }]}
-            actions={canManageEquipmentCatalog ? <div className="ui-inline"><CreateNavigationLink className="ui-button ui-button--primary" href="/equipment/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить оборудование</CreateNavigationLink><ButtonLink href="/equipment?view=types">Типы оборудования</ButtonLink></div> : null}
+            actions={canManageEquipmentCatalog ? <div className="ui-inline">{!workspaceResources && <CreateNavigationLink className="ui-button ui-button--primary" href="/equipment/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить оборудование</CreateNavigationLink>}<ButtonLink href="/equipment?view=types">Типы оборудования</ButtonLink></div> : null}
           />
 
           {isLoading ? (
