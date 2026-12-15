@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceHR } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 
@@ -85,7 +86,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
         {canCreate ? <Button variant="primary" type="submit" form="candidate-create-form" pending={saving} disabled={Boolean(createdId) || fullName.trim().length < 2 || !phoneDraftsValid(phones, true) || !candidateManagersValid(managers, candidateType === 'regular') || regularReferencesMissing}>{createdId ? 'Создано' : 'Создать'}</Button> : null}
       </div>}>
       {canCreate ?
-      <form id="candidate-create-form"
+      <form data-workspace-form={workspaceHR || undefined} id="candidate-create-form"
         className={styles.form}
         onSubmit={(event) => {
           if (submitLock.current || saving || createdId || !canCreate) { event.preventDefault(); return; }

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -116,7 +117,7 @@ export function RubberMatSizeCreateDialog(): React.JSX.Element {
       )}
     >
       {canManage ? (
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
+        <form data-workspace-form={workspaceResources || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
           <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>
           <div className={styles.fields}>
             <Field label="Длина, см" required className={styles.dimension}>

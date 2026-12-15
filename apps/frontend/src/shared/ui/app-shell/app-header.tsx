@@ -23,7 +23,7 @@ import { CheckIcon, ChevronDownIcon, ChevronLeftIcon } from '@/shared/ui/icons/i
 import { compactPersonName } from '@/shared/ui/person-presentation/compact-person-name';
 import { useActionMenu } from '@/shared/ui/overflow-menu/use-action-menu';
 
-import { workspaceShell } from '@/shared/config/workspace';
+import { workspaceShell, workspaceSystem } from '@/shared/config/workspace';
 import type { NavigationProps } from './app-sidebar';
 import type { WorkspaceLayers } from './use-workspace-layer';
 import { matchesCommandKey, workspaceContext } from './workspace-navigation';
@@ -254,10 +254,11 @@ export function AppHeader({
               </button>
 
               {accountOpen ? (
-                <div className="app-header__account-menu" role="menu" aria-label="Профиль"
+                <div data-workspace-profile={workspaceSystem || undefined} className="app-header__account-menu" role="menu" aria-label="Профиль"
                   id={accountMenu.menuId} ref={accountMenu.menuRef}
                   onKeyDown={accountMenu.onMenuKeyDown} onBlur={accountMenu.onMenuBlur}>
                   <div className="app-header__account-summary" aria-hidden="true">
+                    {workspaceSystem && <UserAvatar fullName={displayName} size="medium" photoUrl={avatarPhotoUrl('/auth/me/avatar', user.avatarUpdatedAt)} decorative />}
                     <strong>{displayName}</strong>
                     <span>{roleLabel}</span>
                   </div>

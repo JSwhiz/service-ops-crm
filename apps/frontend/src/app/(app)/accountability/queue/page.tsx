@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceFinance } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -127,6 +128,12 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
       ? 'Приход по разовым заказам'
       : 'Расходы на проверке';
 
+  const accountHref = (userId: string) => {
+    if (!workspaceFinance) return '/accountability';
+    const accountSection = view === 'closing' ? 'reconciliation' : view === 'one_time_receipts' ? 'movements' : 'expenses';
+    return '/accountability?' + new URLSearchParams({ section: 'accounts', accountSection, owner: userId });
+  };
+
   const total = view === 'closing' ? closing.length : view === 'one_time_receipts' ? receipts.length : submitted.length;
   const amount = view === 'one_time_receipts'
     ? receipts.reduce((sum, item) => sum + Number(item.funding.amount), 0)
@@ -143,12 +150,12 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
       <header className={styles.header}>
         <h1>{title}</h1>
         <div className={styles.actions}>
-          <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>
+          {!workspaceFinance && <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>}
           <Link className={styles.secondaryAction} href="/accountability">Весь подотчёт</Link>
         </div>
       </header>
 
-      <section className={styles.summary}>
+      <section data-queue-summary={workspaceFinance || undefined} className={styles.summary}>
         <div><span>Записей</span><strong>{loading ? '—' : total}</strong></div>
         {amount !== null ? <div><span>Сумма</span><strong>{loading ? '—' : formatMoney(amount)}</strong></div> : null}
       </section>
@@ -167,7 +174,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
               </div>
               <div className={styles.rowMeta}>
                 <span>{getAccountabilityExpenseStatusLabel(expense.status)}</span>
-                <Link href="/accountability">Открыть подотчёт →</Link>
+                <Link href={accountHref(account.account.user.id)}>Открыть подотчёт →</Link>
               </div>
             </article>
           ))}
@@ -190,7 +197,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
                     Открыть согласование →
                   </Link>
                 ) : (
-                  <Link href="/accountability">Открыть подотчёт →</Link>
+                  <Link href={accountHref(account.account.user.id)}>Открыть подотчёт →</Link>
                 )}
               </div>
             </article>
@@ -209,7 +216,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
               </div>
               <div className={styles.rowMeta}>
                 {funding.comment ? <span>{funding.comment}</span> : null}
-                {funding.oneTimeOrderId ? <Link href={`/one-time-orders/${funding.oneTimeOrderId}`}>Открыть заказ →</Link> : <Link href="/accountability">Открыть подотчёт →</Link>}
+                {funding.oneTimeOrderId ? <Link href={`/one-time-orders/${funding.oneTimeOrderId}`}>Открыть заказ →</Link> : <Link href={accountHref(account.account.user.id)}>Открыть подотчёт →</Link>}
               </div>
             </article>
           ))}

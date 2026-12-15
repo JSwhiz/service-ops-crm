@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -174,7 +175,7 @@ export function UserAbsenceCreateDialog(): React.JSX.Element {
         </div>
       )}
     >
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
+        <form data-workspace-form={workspaceSystem || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
           <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>
           <div className={styles.fields}>
             <Field label="Пользователь" required className={styles.fullWidth}>

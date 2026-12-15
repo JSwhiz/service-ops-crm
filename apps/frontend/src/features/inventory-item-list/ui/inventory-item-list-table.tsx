@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React from 'react';
 
@@ -18,7 +19,7 @@ export function InventoryItemListTable({
   }
 
   return (
-    <DataTable label="Таблица номенклатуры" className="data-table">
+    <DataTable data-list={workspaceResources ? 'stock' : undefined} label="Таблица номенклатуры" className="data-table">
         <thead>
           <tr>
             <th scope="col">Номенклатура</th>
@@ -39,16 +40,16 @@ export function InventoryItemListTable({
                 <Link href={`/inventory/${item.id}`}>{item.name}</Link>
               </td>
               <td>{item.category}</td>
-              <td>{item.unit}</td>
-              <td>{formatInventoryQuantity(item.currentStock, item.unit)}</td>
-              <td>
+              <td data-column="Единица">{item.unit}</td>
+              <td data-column="Остаток">{formatInventoryQuantity(item.currentStock, item.unit)}</td>
+              <td data-column="Цена">
                 {item.currentUnitPrice === null
                   ? '—'
                   : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
               </td>
-              <td>{item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</td>
+              <td data-column="Стоимость">{item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</td>
               <td>{item.isActive ? 'Активна' : 'Удалена'}</td>
-              <td>{item.summary?.movementsCount ?? '—'}</td>
+              <td data-column="Движений">{item.summary?.movementsCount ?? '—'}</td>
               <td className="registry-open-cell"><RegistryOpenLink href={`/inventory/${item.id}`} label={`Открыть ${item.name}`} /></td>
             </tr>
           ))}

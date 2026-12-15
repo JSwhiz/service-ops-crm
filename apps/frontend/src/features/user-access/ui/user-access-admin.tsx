@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccessCatalog, listAccessUsers } from '@/entities/user-access/api/user-access-client';
 import type { AccessCatalog, AccessPage, AccessUser, AccessSaveNoticeContext } from '@/entities/user-access/model/user-access.types';
@@ -101,11 +102,11 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
 
   return <div className="ui-page">
     <PageHeader title="Пользователи и доступы" description="Персональные правила, действующие источники доступа и история изменений пользователей CRM." />
-    <RegistryToolbar searchValue={query} searchLabel="Поиск пользователей по ФИО или логину" searchPlaceholder="ФИО или логин…" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
+    <RegistryToolbar layout={workspaceSystem ? 'workspace' : 'default'} searchValue={query} searchLabel="Поиск пользователей по ФИО или логину" searchPlaceholder="ФИО или логин…" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
     {error ? <Alert tone="danger" role="alert" action={<Button onClick={saved}>Повторить загрузку</Button>}>{error}</Alert> : null}
     {!data && busy ? <LoadingState label="Загрузка пользователей…" /> : null}
     {data ? <Surface padding="none" aria-busy={busy}>
-      {data.items.length ? <DataTable label="Пользователи CRM">
+      {data.items.length ? <DataTable data-list={workspaceSystem ? 'users' : undefined} label="Пользователи CRM">
         <thead><tr><th scope="col">Пользователь</th><th scope="col">Роли</th><th scope="col">Активность</th><th scope="col">Действие</th></tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id}>
           <td><strong className={styles.fullName}>{item.fullName || 'Имя не указано'}</strong><span className={styles.login}>{item.login}</span></td>

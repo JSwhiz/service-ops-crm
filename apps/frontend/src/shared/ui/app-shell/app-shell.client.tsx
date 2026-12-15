@@ -11,7 +11,7 @@ import { Drawer } from '@/shared/ui/overlays';
 import { AppHeader } from './app-header';
 import styles from './app-shell.client.module.css';
 import { listChatRooms } from '@/entities/chat/api/chat-client';
-import { workspaceShell } from '@/shared/config/workspace';
+import { workspaceShell, workspaceFinance, workspaceResources, workspaceHR, workspaceSystem } from '@/shared/config/workspace';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { resolveGlobalNavigation } from '../global-command/global-command-registry';
 import { useWorkspaceLayer } from './use-workspace-layer';
@@ -26,6 +26,11 @@ interface AppShellClientProps {
 
 export function AppShellClient({ children }: AppShellClientProps): React.JSX.Element {
   const pathname = usePathname();
+  const moduleName = pathname.split('/')[1] ?? '';
+  const workspaceModule = (workspaceFinance && moduleName === 'accountability') ||
+    (workspaceResources && ['inventory', 'equipment', 'rubber-mats'].includes(moduleName)) ||
+    (workspaceHR && moduleName === 'candidates') ||
+    (workspaceSystem && ['settings', 'user-absences', 'user-substitutions', 'counterparties'].includes(moduleName));
   const { user } = useAuth();
   const accessBlocked = useContext(AccessSnapshotBlockedContext);
   const contentRef = useRef<HTMLElement>(null);
@@ -156,6 +161,8 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
           </div>
           <main
             id="main-content"
+            data-ops={workspaceModule ? moduleName : undefined}
+            data-module={workspaceModule ? moduleName : undefined}
             data-workspace-content={workspaceShell && !/^\/(chats|files)(\/|$)/.test(pathname) || undefined}
             ref={contentRef}
             tabIndex={-1}

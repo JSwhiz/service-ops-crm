@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -138,7 +139,8 @@ export default function CounterpartiesPage(): React.JSX.Element {
 
   return (
     <div className={`ui-page counterparty-workspace ${styles.page}`}>
-      <RegistryToolbar
+      {workspaceSystem && <h1 className="ws-module-title">Контрагенты</h1>}
+          <RegistryToolbar layout={workspaceSystem ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск контрагентов"
         searchPlaceholder="Название, юр. название или контакт"
@@ -176,6 +178,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
         />
       ) : (
         <DataTable
+          data-list={workspaceSystem ? 'partners' : undefined}
           label="Таблица контрагентов"
           className={styles.table}
           frameClassName={styles.tableScroll}
@@ -201,8 +204,8 @@ export default function CounterpartiesPage(): React.JSX.Element {
                       <div className={styles.muted}>{item.legalName}</div>
                     ) : null}
                   </td>
-                  <td>{item.objectCount}</td>
-                  <td>
+                  <td data-column="Объектов">{item.objectCount}</td>
+                  <td data-column="Контакт">
                     {item.contactName || item.contactPhone ? (
                       <>
                         <div>{item.contactName ?? 'Контакт не указан'}</div>
@@ -219,7 +222,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
                       {item.status === 'active' ? 'Активный' : 'Архив'}
                     </StatusBadge>
                   </td>
-                  <td title={fullDateFormatter.format(new Date(item.updatedAt))}>
+                  <td data-column="Изменён" title={fullDateFormatter.format(new Date(item.updatedAt))}>
                     {shortDateFormatter.format(new Date(item.updatedAt))}
                   </td>
                   <td className={styles.actionCell}>

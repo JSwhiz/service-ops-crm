@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useContext, useEffect, useRef } from 'react';
 
@@ -149,14 +150,14 @@ export function InventoryMovementList({
   }
 
   return (
-    <div className="record-list local-scroll local-scroll--lg">
+    <div data-movements={workspaceResources || undefined} className="record-list local-scroll local-scroll--lg">
       {items.map((item) => (
         <Surface padding="md"
           key={item.id}
 
           style={{ display: 'grid', gap: 12, minWidth: 0, overflowWrap: 'anywhere' }}
         >
-          <div
+          <div data-movement-main={workspaceResources || undefined}
             style={{
               display: 'grid',
               gap: 12,
@@ -216,7 +217,7 @@ export function InventoryMovementList({
             </div>
           </div>
 
-          <div
+          <div data-movement-meta={workspaceResources || undefined}
             style={{
               display: 'grid',
               gap: 12,

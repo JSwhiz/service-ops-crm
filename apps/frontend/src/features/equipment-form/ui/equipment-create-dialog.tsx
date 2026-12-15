@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { createEquipmentCatalogItem, createEquipmentUnit, listEquipmentCatalog } from '@/entities/equipment/api/equipment-client';
@@ -122,7 +123,7 @@ export function EquipmentCreateDialog(): React.JSX.Element {
       {canSubmit && !completed ? <Button variant="primary" type="submit" form="equipment-create-form" pending={pending} disabled={completed || (!typePanel && unitSelectionBlocked)}>{completed ? 'Создано' : typePanel ? 'Создать тип' : 'Создать единицу'}</Button> : null}
     </div>}>
     {confirmDialog}
-    {completed ? <Alert tone="success" role="status">{standaloneType ? 'Тип оборудования создан.' : 'Единица оборудования создана.'}</Alert> : !canSubmit ? <Alert tone="danger">{typePanel ? 'У вас нет права создавать типы оборудования.' : 'У вас нет права создавать единицы оборудования.'}</Alert> : <form id="equipment-create-form" className={`ui-stack ui-stack--md ${styles.form}`} onSubmit={(event) => void submit(event)}>
+    {completed ? <Alert tone="success" role="status">{standaloneType ? 'Тип оборудования создан.' : 'Единица оборудования создана.'}</Alert> : !canSubmit ? <Alert tone="danger">{typePanel ? 'У вас нет права создавать типы оборудования.' : 'У вас нет права создавать единицы оборудования.'}</Alert> : <form data-workspace-form={workspaceResources || undefined} id="equipment-create-form" className={`ui-stack ui-stack--md ${styles.form}`} onSubmit={(event) => void submit(event)}>
       <fieldset className={styles.body} disabled={pending || completed}>
       <p className="ui-text-muted">* — обязательные поля</p>
       {!typePanel && loading ? <p role="status">Загрузка каталога…</p> : null}

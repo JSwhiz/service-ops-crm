@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useDeferredValue, useEffect, useState } from 'react';
 
 import { listInventoryItems } from '@/entities/inventory/api/inventory-client';
@@ -130,7 +131,8 @@ export default function InventoryPage(): React.JSX.Element {
         <Surface padding="md">У вас нет доступа к inventory-модулю.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-          <RegistryToolbar
+          {workspaceResources && <h1 className="ws-module-title">Расходники</h1>}
+          <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
               searchValue={search}
               searchLabel="Поиск по расходникам"
               searchPlaceholder="Название, категория или единица"

@@ -138,3 +138,18 @@
 @media (max-width: 760px) {
   .page[data-workspace] input { font-size: 16px; }
 }
+
+.page[data-signin] { background: var(--ui-surface); min-height: 100dvh; }
+.page[data-signin] .shell { max-width: 880px; min-height: 480px; border: 0; box-shadow: none; }
+.page[data-signin] .brandPane { border-radius: 16px; }
+.page[data-signin] .brandCopy { font-size: 26px; line-height: 1.18; letter-spacing: -.025em; }
+@media (max-width: 760px) {
+  .page[data-signin] { align-items: start; padding: 0 24px; }
+  .page[data-signin] .shell { display: block; border-radius: 0; max-width: 420px; }
+  .page[data-signin] .brandPane { background: none; min-height: 0; padding: 40px 0 20px; }
+  .page[data-signin] .brandPane::before { display: none; }
+  .page[data-signin] .brand { display: flex; }
+  .page[data-signin] .brandPane :global(.workspace-logo) { color: var(--ui-text); }
+  .page[data-signin] .brandPane :global(.workspace-logo) span { color: var(--ui-accent); }
+  .page[data-signin] .formPane { padding: 12px 0; }
+}

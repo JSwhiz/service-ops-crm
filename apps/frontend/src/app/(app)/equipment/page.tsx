@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CreateNavigationLink } from '@/shared/create-navigation';
@@ -90,7 +91,8 @@ export default function EquipmentPage(): React.JSX.Element {
         <Surface padding="md">У вас нет доступа к equipment-модулю.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
-          <RegistryToolbar
+          {workspaceResources && <h1 className="ws-module-title">Оборудование</h1>}
+          <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             searchValue={search}
             searchLabel="Поиск по оборудованию"
             searchPlaceholder="Название, инвентарный или серийный номер"

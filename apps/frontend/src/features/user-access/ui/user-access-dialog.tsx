@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getUserAccess, previewUserAccess, saveUserAccess } from '@/entities/user-access/api/user-access-client';
@@ -222,7 +223,7 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
         {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
       </div>}
     >
-      <div className={`${styles.stack} ${styles.dialogBody}`} ref={bodyRef}>
+      <div data-access-editor={workspaceSystem || undefined} className={`${styles.stack} ${styles.dialogBody}`} ref={bodyRef}>
         {error ? <div ref={errorRef} tabIndex={-1}><Alert tone="danger" role="alert" action={conflict || !detail ? <Button disabled={busy || loading} onClick={reloadDetail}>Обновить данные для сравнения</Button> : undefined}>{error}</Alert></div> : null}
         {notice ? <Alert tone="info" role="status">{notice}</Alert> : null}
         {capabilitiesRefreshError ? <Alert tone="warning" role="status" action={<Button disabled={busy} onClick={() => { void refreshUser({ force: true }).catch(() => undefined); }}>Обновить права сессии</Button>}>{capabilitiesRefreshError}</Alert> : null}

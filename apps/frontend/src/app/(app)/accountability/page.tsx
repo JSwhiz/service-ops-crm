@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceFinance } from '@/shared/config/workspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
@@ -83,6 +84,8 @@ export default function AccountabilityPage(): React.JSX.Element {
   )
     ? requestedWorkspaceSection
     : workspaceSections[0]?.value ?? '';
+  const requestedOwner = workspaceFinance && requestedWorkspaceSection === 'accounts'
+    ? searchParams.get('owner') : null;
   const accountSectionValues = ['overview', 'movements', 'expenses', 'reconciliation'] as const;
   const requestedAccountSection = searchParams.get('accountSection') ?? 'overview';
   const activeAccountSection = accountSectionValues.includes(
@@ -93,6 +96,7 @@ export default function AccountabilityPage(): React.JSX.Element {
   const updateQuery = (key: string, value: string): void => {
     const next = new URLSearchParams(searchParams.toString());
     next.set(key, value);
+    if (workspaceFinance && key === 'section') next.delete('owner');
     router.push(`?${next.toString()}`, { scroll: false });
   };
   const changeWorkspaceSection = (section: string): void => {
@@ -100,8 +104,14 @@ export default function AccountabilityPage(): React.JSX.Element {
   };
   const changeAccountSection = (
     section: 'overview' | 'movements' | 'expenses' | 'reconciliation',
+    workspace: 'mine' | 'accounts',
   ): void => {
-    updateQuery('accountSection', section);
+    if (!workspaceFinance) return updateQuery('accountSection', section);
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('section', workspace);
+    next.set('accountSection', section);
+    if (workspace === 'mine') next.delete('owner');
+    router.push(`?${next.toString()}`, { scroll: false });
   };
 
   const [ownView, setOwnView] = useState<AccountabilityAccountView | null>(null);
@@ -172,6 +182,11 @@ export default function AccountabilityPage(): React.JSX.Element {
     if (nextUserId !== selectedUserIdRef.current) {
       setFundingAmount('');
       setFundingComment('');
+    }
+    if (requestedOwner && requestedOwner !== nextUserId) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete('owner');
+      router.replace(`?${next.toString()}`, { scroll: false });
     }
     selectedUserIdRef.current = nextUserId;
     setSelectedUserId(nextUserId);
@@ -251,6 +266,9 @@ export default function AccountabilityPage(): React.JSX.Element {
 
         // Losing access must never retarget an entered amount to another person.
         if (current) return current;
+
+        // A stale queue link must not silently open the first available account.
+        if (requestedOwner) return isAllowed(requestedOwner) ? requestedOwner : '';
 
         if (isAllowed(accounts[0]?.user.id)) {
           return accounts[0].user.id;
@@ -533,7 +551,7 @@ export default function AccountabilityPage(): React.JSX.Element {
             view={ownView}
             isOwnView
             section={activeAccountSection}
-            onSectionChange={changeAccountSection}
+            onSectionChange={section => changeAccountSection(section, 'mine')}
             idPrefix="own-account"
             movementContent={externalReceiptForm}
             onSaveExpense={async (payload) => {
@@ -704,7 +722,7 @@ export default function AccountabilityPage(): React.JSX.Element {
           aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
-          <Surface padding="md" className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
+          <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
             <div className="ui-section-header">
               <div>
                 <div className="ui-section-title">Сверка и выдача денег</div>
@@ -714,6 +732,9 @@ export default function AccountabilityPage(): React.JSX.Element {
               </div>
             </div>
 
+            {requestedOwner && directoryRevision === accessRevision && !selectedUserId ? (
+              <Alert tone="warning">Счёт из очереди недоступен. Выберите пользователя вручную.</Alert>
+            ) : null}
             <div className="field-grid">
               <Stack gap="sm">
                 <span className="ui-detail-label">Пользователь</span>
@@ -743,11 +764,12 @@ export default function AccountabilityPage(): React.JSX.Element {
               {canIssueAccountabilityFunds ? (
                 <>
                   <label style={{ display: 'grid', gap: 6 }}>
-                    <span>Сумма выдачи</span>
+                    <span>{workspaceFinance ? 'Сумма выдачи, ₽' : 'Сумма выдачи'}</span>
                     <input
                       type="number"
                       min="0.01"
                       step="0.01"
+                      inputMode={workspaceFinance ? 'decimal' : undefined}
                       value={fundingAmount}
                       disabled={isIssuingFunding}
                       onChange={(event) => setFundingAmount(event.target.value)}
@@ -758,7 +780,7 @@ export default function AccountabilityPage(): React.JSX.Element {
                   <label style={{ display: 'grid', gap: 6, gridColumn: '1 / -1' }}>
                     <span>Комментарий к выдаче</span>
                     <textarea
-                      rows={3}
+                      rows={workspaceFinance ? 2 : 3}
                       value={fundingComment}
                       disabled={isIssuingFunding}
                       onChange={(event) => setFundingComment(event.target.value)}
@@ -835,7 +857,8 @@ export default function AccountabilityPage(): React.JSX.Element {
                     })();
                   }}
                 >
-                  {isIssuingFunding ? 'Выдаем...' : 'Выдать деньги'}
+                  {isIssuingFunding ? 'Выдаем...' : workspaceFinance && Number.isFinite(Number(fundingAmount)) && Number(fundingAmount) > 0
+                    ? `Выдать ${formatMoney(Number(fundingAmount))}` : 'Выдать деньги'}
                 </Button>
               </div>
             ) : null}
@@ -925,7 +948,7 @@ export default function AccountabilityPage(): React.JSX.Element {
               view={reviewView}
               isOwnView={false}
               section={activeAccountSection}
-              onSectionChange={changeAccountSection}
+              onSectionChange={section => changeAccountSection(section, 'accounts')}
               idPrefix="review-account"
               onSaveExpense={async () => {
                 throw new Error('Saving expense is not available in review mode');

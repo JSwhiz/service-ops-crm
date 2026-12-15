@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceFinance } from '@/shared/config/workspace';
 import React, { useContext, useMemo, useRef, useState } from 'react';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import Link from 'next/link';
@@ -205,11 +206,11 @@ export function AccountabilityAccountPanel({
     : 'overview';
 
   return (
-    <div className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityAccountPanel}`}>
+    <div data-ledger={workspaceFinance || undefined} className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityAccountPanel}`}>
       <Surface padding="md" className="hero-card accountability-account-overview" style={{ display: 'grid', gap: 16 }}>
         <div className="ui-section-header">
           <div>
-            <div className="hero-title">{title}</div>
+            {(!workspaceFinance || !isOwnView) && <div className="hero-title">{title}</div>}
             <div className="hero-meta">
               {[getUserDisplayName(view.account.user), getUserSecondaryLabel(view.account.user)]
                 .filter(Boolean)
@@ -252,18 +253,24 @@ export function AccountabilityAccountPanel({
       >
         <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
           {isOwnView && view.capabilities.canCreateExpense ? <Button variant="primary" onClick={() => { onSectionChange('expenses'); setCreateRequest((current) => current + 1); }}>{editingExpense ? 'Продолжить редактирование' : 'Добавить расход'}</Button> : null}
-          {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Для начала работы используйте выдачу средств над карточкой.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div className={accountabilityStyles.moneySummary}>
+          {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Для начала работы используйте выдачу средств над карточкой.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div data-money={workspaceFinance || undefined} className={accountabilityStyles.moneySummary}>
             <dl className={accountabilityStyles.moneyPrimary}>
-              {overviewCards.map((card) => <div key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
+              {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
             </dl>
             <dl className={accountabilityStyles.moneySecondary}>
               {secondaryTotals.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
             </dl>
           </div>}
-          <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>
-          <div className={accountabilityStyles.accountabilityOverviewMeta}>
-            <span>Черновики расходов: <strong>{view.summary.draftExpensesCount}</strong></span>
-            <span>На проверке: <strong>{view.summary.submittedExpensesCount}</strong></span>
+          {(!workspaceFinance || view.account.id) && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
+          <div data-money-links={workspaceFinance || undefined} className={accountabilityStyles.accountabilityOverviewMeta}>
+            {workspaceFinance && accountSections.some(item => item.value === 'expenses') ? (
+              <Button variant="ghost" onClick={() => onSectionChange('expenses')}>
+                Расходы · {view.summary.draftExpensesCount} в черновиках · {view.summary.submittedExpensesCount} на проверке
+              </Button>
+            ) : <>
+              <span>Черновики расходов: <strong>{view.summary.draftExpensesCount}</strong></span>
+              <span>На проверке: <strong>{view.summary.submittedExpensesCount}</strong></span>
+            </>}
             <span>Последняя сверка: <strong>{latestClosure
               ? getAccountabilityClosureStatusLabel(latestClosure.status)
               : 'не проводилась'}</strong></span>
@@ -299,7 +306,7 @@ export function AccountabilityAccountPanel({
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
           <div className="ui-section-title">Фильтры финансовой истории</div>
           <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
-          <RegistryToolbar showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
+          <RegistryToolbar layout={workspaceFinance ? 'workspace' : 'default'} showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
         </Surface>
       ) : null}
 
@@ -407,7 +414,7 @@ export function AccountabilityAccountPanel({
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
           <div className="ui-section-title">Фильтры финансовой истории</div>
           <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
-          <RegistryToolbar showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
+          <RegistryToolbar layout={workspaceFinance ? 'workspace' : 'default'} showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
         </Surface>
       ) : null}
 

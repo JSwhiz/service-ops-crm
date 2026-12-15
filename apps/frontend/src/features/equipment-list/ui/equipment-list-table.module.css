@@ -102,3 +102,8 @@
     gap: 8px;
   }
 }
+
+@media (min-width: 761px) and (max-width: 980px) {
+  :global([data-module=equipment]) .frame { display: none; }
+  :global([data-module=equipment]) .mobileList { display: grid; }
+}

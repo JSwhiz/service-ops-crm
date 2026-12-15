@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import React, { useRef, useState } from 'react';
@@ -132,7 +133,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
       {savedWithoutAccess ? (
         <Alert tone="success" role="status">Контрагент создан.</Alert>
       ) : canCreate ? (
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
+        <form data-workspace-form={workspaceSystem || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
           <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательное поле</p>
           <div className={styles.fields}>
             <Field label="Название" required className={styles.fullWidth}>

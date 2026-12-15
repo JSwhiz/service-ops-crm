@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -162,6 +163,77 @@ export default function EquipmentDetailPage({
     </div>
   );
 
+  const removal = unit && (
+    <>
+      {isDeleteConfirmationOpen && !unit.capabilities.canDelete ? (
+        <Alert tone="warning" role="status">Удаление оборудования недоступно. Карточка не удалена. После возврата доступа подтвердите удаление вручную.</Alert>
+      ) : null}
+      {unit.capabilities.canDelete ? (
+        <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
+          <div className="ui-section-header">
+            <div>
+              <div className="ui-section-title">Удаление карточки</div>
+              <div className="ui-text-muted">
+                Доступно только для ошибочно заведённого оборудования без истории операций.
+              </div>
+            </div>
+            <Button variant="danger"
+              disabled={!unit.deletionState.canDelete}
+              onClick={() => setIsDeleteConfirmationOpen(true)}
+            >
+              Удалить
+            </Button>
+          </div>
+
+          {!unit.deletionState.canDelete && unit.deletionState.blockerCodes.length > 0 ? (
+            <div className="ui-text-muted">
+              {unit.deletionState.blockerCodes
+                .map((code) => getDeleteBlockerLabel(code))
+                .join(' ')}
+            </div>
+          ) : null}
+
+          {isDeleteConfirmationOpen && unit.deletionState.canDelete ? (
+            <Alert tone="warning">
+              <strong>Удалить «{unit.catalogItem.name} · {unit.inventoryNumber}»?</strong>
+              <div>Карточка будет удалена безвозвратно, так как по ней ещё не было операций.</div>
+              <div className="ui-inline">
+                <Button variant="danger"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    setIsDeleting(true);
+                    setDeleteError(null);
+                    void deleteEquipmentUnit(unit.id)
+                      .then(() => {
+                        router.push('/equipment');
+                        router.refresh();
+                      })
+                      .catch((deleteFailure: unknown) => {
+                        setDeleteError(
+                          getErrorMessage(deleteFailure, 'Не удалось удалить оборудование.'),
+                        );
+                      })
+                      .finally(() => setIsDeleting(false));
+                  }}
+                >
+                  {isDeleting ? 'Удаляем...' : 'Удалить'}
+                </Button>
+                <Button
+                  disabled={isDeleting}
+                  onClick={() => setIsDeleteConfirmationOpen(false)}
+                >
+                  Отмена
+                </Button>
+              </div>
+            </Alert>
+          ) : null}
+
+          {deleteError ? <div className="form-error">{deleteError}</div> : null}
+        </Surface>
+      ) : null}
+    </>
+  );
+
   return (
     <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
       <BackLink href="/equipment">Оборудование</BackLink>
@@ -223,72 +295,7 @@ export default function EquipmentDetailPage({
             ) : null}
           </Surface>
 
-          {isDeleteConfirmationOpen && !unit.capabilities.canDelete ? (
-            <Alert tone="warning" role="status">Удаление оборудования недоступно. Карточка не удалена. После возврата доступа подтвердите удаление вручную.</Alert>
-          ) : null}
-          {unit.capabilities.canDelete ? (
-            <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
-              <div className="ui-section-header">
-                <div>
-                  <div className="ui-section-title">Удаление карточки</div>
-                  <div className="ui-text-muted">
-                    Доступно только для ошибочно заведённого оборудования без истории операций.
-                  </div>
-                </div>
-                <Button variant="danger"
-                  disabled={!unit.deletionState.canDelete}
-                  onClick={() => setIsDeleteConfirmationOpen(true)}
-                >
-                  Удалить
-                </Button>
-              </div>
-
-              {!unit.deletionState.canDelete && unit.deletionState.blockerCodes.length > 0 ? (
-                <div className="ui-text-muted">
-                  {unit.deletionState.blockerCodes
-                    .map((code) => getDeleteBlockerLabel(code))
-                    .join(' ')}
-                </div>
-              ) : null}
-
-              {isDeleteConfirmationOpen && unit.deletionState.canDelete ? (
-                <Alert tone="warning">
-                  <strong>Удалить «{unit.catalogItem.name} · {unit.inventoryNumber}»?</strong>
-                  <div>Карточка будет удалена безвозвратно, так как по ней ещё не было операций.</div>
-                  <div className="ui-inline">
-                    <Button variant="danger"
-                      disabled={isDeleting}
-                      onClick={() => {
-                        setIsDeleting(true);
-                        setDeleteError(null);
-                        void deleteEquipmentUnit(unit.id)
-                          .then(() => {
-                            router.push('/equipment');
-                            router.refresh();
-                          })
-                          .catch((deleteFailure: unknown) => {
-                            setDeleteError(
-                              getErrorMessage(deleteFailure, 'Не удалось удалить оборудование.'),
-                            );
-                          })
-                          .finally(() => setIsDeleting(false));
-                      }}
-                    >
-                      {isDeleting ? 'Удаляем...' : 'Удалить'}
-                    </Button>
-                    <Button
-                      disabled={isDeleting}
-                      onClick={() => setIsDeleteConfirmationOpen(false)}
-                    >
-                      Отмена
-                    </Button>
-                  </div>
-                </Alert>
-              ) : null}
-
-              {deleteError ? <div className="form-error">{deleteError}</div> : null}
-            </Surface>
-          ) : null}
+          {!workspaceResources && removal}
 
           <EquipmentMovementPanel
             unit={unit}
@@ -322,6 +329,12 @@ export default function EquipmentDetailPage({
               await loadAll(unit.id);
             }}
           />
+          {workspaceResources && unit.capabilities.canDelete && !isDeleteConfirmationOpen && !deleteError ? (
+            <details className="ws-remove">
+              <summary>Удаление карточки</summary>
+              {removal}
+            </details>
+          ) : workspaceResources && removal}
         </div>
       ) : (
         <Surface padding="md">Оборудование не найдено.</Surface>

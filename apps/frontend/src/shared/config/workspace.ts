@@ -8,3 +8,11 @@ export const workspaceOperations = workspaceShell && process.env.NEXT_PUBLIC_WOR
 export const workspaceOrders = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_ORDERS === '1';
 
 export const workspacePeople = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_PEOPLE === '1';
+
+export const workspaceFinance = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_FINANCE === '1';
+
+export const workspaceResources = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_RESOURCES === '1';
+
+export const workspaceHR = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_HR === '1';
+
+export const workspaceSystem = workspaceShell && process.env.NEXT_PUBLIC_WORKSPACE_SYSTEM === '1';

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -101,6 +102,7 @@ export default function InventoryReportsPage(): React.JSX.Element {
         </Alert>
       ) : (
         <div className="ui-stack ui-stack--lg">
+          {workspaceResources && <h1 className="ws-module-title">Отчёт по складу</h1>}
           {summary ? <InventoryReportSummary {...summary} /> : null}
           <InventoryItemListTable items={items} />
           <InventoryMovementList items={movements} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceHR } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -607,9 +608,15 @@ export default function CandidatePage({
         ]}
       />
 
-      <div className={card.columns}>
+      {workspaceHR && <nav aria-label="Разделы кандидата" className="ws-jumps">
+        <a href="#candidate-comment">Сведения</a>
+        <a href="#candidate-feedback">Обратная связь</a>
+        <a href="#candidate-team">Менеджеры</a>
+        <a href="#candidate-history">История</a>
+      </nav>}
+      <div data-candidate={workspaceHR || undefined} className={card.columns}>
         <div className={card.column}>
-          <Surface className={card.section}>
+          <Surface id={workspaceHR ? 'candidate-comment' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>
                 {editing ? 'Редактирование кандидата' : 'Комментарий'}
@@ -761,7 +768,7 @@ export default function CandidatePage({
             )}
           </Surface>
 
-          <Surface className={card.section}>
+          <Surface id={workspaceHR ? 'candidate-feedback' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>Обратная связь</h2>
               {candidate.responses.length ? (
@@ -823,7 +830,7 @@ export default function CandidatePage({
         </div>
 
         <div className={card.column}>
-          <Surface className={card.section}>
+          <Surface id={workspaceHR ? 'candidate-team' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>Ответственные менеджеры</h2>
               {canEditManagers && !editingManagers ? (
@@ -912,7 +919,7 @@ export default function CandidatePage({
             )}
           </Surface>
 
-          <Surface className={card.section}>
+          <Surface id={workspaceHR ? 'candidate-history' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>История назначений</h2>
             </div>

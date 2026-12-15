@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceHR } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -355,7 +356,8 @@ export function CandidateRegistry({
     return <Surface padding="md">У вас нет доступа к кандидатам.</Surface>;
   return (
     <div className="candidate-registry ui-page">
-      <RegistryToolbar
+      {workspaceHR && !fixedType && <h1 className="ws-module-title">Кандидаты</h1>}
+      <RegistryToolbar layout={workspaceHR ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск по кандидатам"
         searchPlaceholder="ФИО или телефон"
@@ -500,7 +502,7 @@ export function CandidateRegistry({
               ))}
             </tbody>
           </DataTable>
-          <div className={registryStyles.candidateMobileList}>
+          <div data-prospects={workspaceHR || undefined} className={registryStyles.candidateMobileList}>
             {result.items.map((item) => (
               <Link
                 key={item.id}

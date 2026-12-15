@@ -1,13 +1,13 @@
 import React from 'react';
 
-import { workspaceShell } from '@/shared/config/workspace';
+import { workspaceShell, workspaceSystem } from '@/shared/config/workspace';
 import { LoginForm } from '@/shared/ui/login-form/login-form';
 
 import styles from './login.module.css';
 
 export default function LoginPage(): React.JSX.Element {
   return (
-    <main className={styles.page} data-workspace={workspaceShell || undefined}>
+    <main data-signin={workspaceSystem || undefined} className={styles.page} data-workspace={workspaceShell || undefined}>
       <div className={styles.shell}>
         <div className={styles.brandPane}>
           <div className={styles.brand}>

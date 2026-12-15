@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/fetcher';
 
@@ -266,7 +267,8 @@ export default function InventoryMovementsPage(): React.JSX.Element {
       ) : null}
       <AccessSnapshotBoundary blocked={!canAccessInventory}>
         <div className="ui-stack ui-stack--lg">
-          <RegistryToolbar
+          {workspaceResources && <h1 className="ws-module-title">Журнал движений</h1>}
+          <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             showSearch={false}
             searchValue=""
             searchLabel=""

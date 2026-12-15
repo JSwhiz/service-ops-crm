@@ -43,3 +43,23 @@
 }
 
 /* Реестр кандидатов — moved from globals.css; classes are local to this module. */
+
+@media (max-width: 990px) {
+  :global([data-module=candidates]) .candidateTableWrap { display: none; }
+  :global([data-module=candidates]) .candidateMobileList { display: grid; }
+}
+@media (min-width: 991px) and (max-width: 1280px) {
+  :global([data-module=candidates]) .candidateTable { min-width: 0; table-layout: fixed; }
+  :global([data-module=candidates]) .candidateTable :is(th,td) {
+    padding-inline: 5px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 991px) {
+  :global([data-module=candidates]) .candidateTable th:nth-child(4) { width: 15%; }
+  :global([data-module=candidates]) .candidateTable th:nth-child(5) { width: 18%; }
+  :global([data-module=candidates]) .candidateTable th:last-child { width: 44px; }
+  :global([data-module=candidates]) .candidateTable .noWrap { white-space: normal; }
+}

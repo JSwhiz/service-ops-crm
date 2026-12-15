@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -88,18 +89,18 @@ export default function RubberMatsPage(): React.JSX.Element {
   const visibleRows = registry?.items.filter((row) => !withMatsOnPage || row.quantity > 0) ?? [];
 
   return <div className={styles.page}>
-    <p>Количество ковров на объектах и каталог стоимости замены.</p>
+    {workspaceResources ? <h1 className="ws-module-title">Ковры</h1> : <p>Количество ковров на объектах и каталог стоимости замены.</p>}
     {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
     {registryError ? <Alert tone="warning" action={<Button onClick={() => setRegistryRetry((value) => value + 1)}>Обновить учёт ковров</Button>}>{registryError} Учёт объектов недоступен; это не означает отсутствие ковров.</Alert> : registryRevision !== accessRevision ? <p role="status">Проверяем доступ к учёту ковров…</p> : null}
     <AccessSnapshotBoundary blocked={registryRevision !== accessRevision || !!registryError || !registry}>
     <div className="ui-inline"><Button size="sm" aria-pressed={withMatsOnPage} onClick={() => setWithMatsOnPage((current) => !current)}>Есть ковры · на текущей странице</Button><a href="#rubber-mat-catalog">Каталог размеров</a></div>
     {withMatsOnPage ? <p className="ui-text-muted">Показаны объекты с коврами только среди загруженных объектов этой страницы. Поиск и пагинация относятся ко всем доступным объектам.</p> : null}
-    <RegistryToolbar searchValue={query} searchLabel="Поиск объектов" searchPlaceholder="Название или адрес объекта" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
-    <DataTable label="Ковры на доступных объектах" frameClassName={styles.tableFrame}>
+    <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'} searchValue={query} searchLabel="Поиск объектов" searchPlaceholder="Название или адрес объекта" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
+    <DataTable data-list={workspaceResources ? 'mats' : undefined} label="Ковры на доступных объектах" frameClassName={styles.tableFrame}>
       <thead><tr><th>Объект</th><th>Количество ковров</th><th>Стоимость замены</th></tr></thead>
       <tbody>{loading ? <tr><td colSpan={3}>Загружаем учёт…</td></tr> : visibleRows.length === 0 ? <tr><td colSpan={3}>{withMatsOnPage ? 'На этой странице нет объектов с коврами.' : 'Объекты не найдены.'}</td></tr> : visibleRows.map((row) => <tr key={row.object.id}>
         <td><Link href={'/objects/' + row.object.id + '#rubber-mats'}>{row.object.name}</Link><small>{row.object.address}</small></td>
-        <td>{row.quantity}</td><td>{row.totalReplacementCost === null ? 'Не определена' : matMoney(row.totalReplacementCost)}{row.totalReplacementCost === null ? <small>Известная часть: {matMoney(row.knownReplacementCost)}</small> : null}</td>
+        <td data-column="Ковров">{row.quantity}</td><td data-column="Замена">{row.totalReplacementCost === null ? 'Не определена' : matMoney(row.totalReplacementCost)}{row.totalReplacementCost === null ? <small>Известная часть: {matMoney(row.knownReplacementCost)}</small> : null}</td>
       </tr>)}</tbody>
     </DataTable>
     <TablePagination page={page} totalPages={registry?.totalPages || 1} pending={loading} label="Страницы объектов с коврами" summary={'Объектов: ' + (registry?.total ?? 0)} onPageChange={setPage} />
@@ -109,10 +110,10 @@ export default function RubberMatsPage(): React.JSX.Element {
     <AccessSnapshotBoundary blocked={!catalogCurrent}>
     <div id="rubber-mat-catalog" className="ui-inline"><h2>Каталог размеров</h2>{catalog?.canManage ? <CreateNavigationLink className="ui-button ui-button--primary" href="/rubber-mats/new">Добавить размер</CreateNavigationLink> : null}</div>
     <p>Новые размеры и цены вводятся явно. Пустая цена означает, что стоимость ещё не указана.</p>
-    <DataTable label="Каталог размеров ковров" frameClassName={styles.tableFrame}>
+    <DataTable data-list={workspaceResources ? 'sizes' : undefined} label="Каталог размеров ковров" frameClassName={styles.tableFrame}>
       <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Действия</th></tr></thead>
       <tbody>{!catalog ? <tr><td colSpan={3}>{error ? 'Каталог не загружен.' : 'Загружаем каталог…'}</td></tr> : catalog.items.length === 0 ? <tr><td colSpan={3}>Размеры пока не добавлены.</td></tr> : catalog.items.map((size) => <tr key={size.id}>
-        <td>{matSizeLabel(size)}</td><td>{matMoney(size.replacementCost)}</td>
+        <td>{matSizeLabel(size)}</td><td data-column="Замена">{matMoney(size.replacementCost)}</td>
         <td>{catalog.canEditCost ? <form className={styles.formGrid} onSubmit={(event) => {
           event.preventDefault();
           const draft = costDrafts[size.id];

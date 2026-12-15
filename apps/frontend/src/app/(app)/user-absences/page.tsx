@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -112,6 +113,7 @@ function UserAbsencesContent(): React.JSX.Element {
   const mutationLock = useRef(false);
   const requestSequence = useRef(0);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedType, setSelectedType] = useState<UserAbsenceType | ''>('');
@@ -274,7 +276,11 @@ function UserAbsencesContent(): React.JSX.Element {
 
   return (
     <div className={styles.root}>
-      <h1 className={styles.visuallyHidden}>Календарь пользователей</h1>
+      <h1 className={workspaceSystem ? 'ws-module-title' : styles.visuallyHidden}>Календарь пользователей</h1>
+      {workspaceSystem && <nav className="ws-jumps" aria-label="Вид календаря">
+        <a href="#absence-grid">По дням</a>
+        <a href="#absence-agenda-title">Записи за месяц</a>
+      </nav>}
 
       <section className={styles.toolbar} aria-label="Управление календарём">
         <div className={styles.periodControls}>
@@ -286,7 +292,11 @@ function UserAbsencesContent(): React.JSX.Element {
           />
           <span className={styles.periodAnnouncement} aria-live="polite">{monthTitle}</span>
         </div>
-        <div className={styles.filters}>
+        {workspaceSystem && <Button className="ws-filter-toggle" aria-expanded={showFilters} aria-controls="absence-filters"
+          onClick={() => setShowFilters(open => !open)}>
+          Фильтры{[selectedType, selectedUserId, search.trim()].some(Boolean) ? ' · ' + [selectedType, selectedUserId, search.trim()].filter(Boolean).length : ''}
+        </Button>}
+        <div className={styles.filters} id={workspaceSystem ? 'absence-filters' : undefined} data-expanded={showFilters}>
           {canChooseUser ? (
             <Field label="Пользователь">
               <Select value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)}>
@@ -342,7 +352,7 @@ function UserAbsencesContent(): React.JSX.Element {
         </section>
       ) : null}
 
-      <section className={styles.calendarSurface} aria-label={`Календарь отсутствий: ${monthTitle}`} aria-busy={checkingAccess}>
+      <section id={workspaceSystem ? 'absence-grid' : undefined} className={styles.calendarSurface} aria-label={`Календарь отсутствий: ${monthTitle}`} aria-busy={checkingAccess}>
         {checkingAccess ? <div className={styles.empty}>Загрузка календаря…</div> : loadFailed ? <div className={styles.empty}><Button onClick={() => void load()}>Повторить загрузку календаря</Button></div> : visibleUsers.length === 0 ? <div className={styles.empty}>Пользователи не найдены.</div> : (
           <div className={styles.gridScroll} role="region" aria-label="Календарь по дням; прокручивайте по горизонтали">
             <table className={styles.calendarGrid}>
