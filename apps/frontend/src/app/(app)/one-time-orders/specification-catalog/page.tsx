@@ -32,6 +32,7 @@ import {
 import { PencilIcon } from "@/shared/ui/icons/icons";
 import { MediaActionIcon } from "@/shared/ui/app-shell/media-action-icon";
 import { ConfirmDialog } from "@/shared/ui/overlays";
+import { workspaceOrders } from '@/shared/config/workspace';
 import { PageTitle } from "@/shared/ui/page-title/page-title";
 import styles from "./specification-catalog.module.css";
 
@@ -47,6 +48,7 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
   const [templates, setTemplates] = useState<SpecificationTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
   const [title, setTitle] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [templateName, setTemplateName] = useState("");
@@ -156,9 +158,14 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
 
   if (savedWithoutAccess) return <div className={`ui-page ${styles.page}`}><Alert tone="success" role="status">Изменение сохранено. Подробности сейчас недоступны.</Alert><Link href="/one-time-orders">К разовым заказам</Link></div>;
 
+  const term = workspaceOrders ? filter.trim().toLocaleLowerCase('ru-RU') : '';
+  const shownItems = term ? items.filter(item => item.title.toLocaleLowerCase('ru-RU').includes(term)) : items;
+  const shownTemplates = term ? templates.filter(template => template.name.toLocaleLowerCase('ru-RU').includes(term)) : templates;
+
   return (
-    <div className={`ui-page ${styles.page}`}>
-      <PageTitle title="Каталог технических заданий" />
+    <div className={`ui-page ${styles.page}`} data-orders={workspaceOrders ? 'catalog' : undefined}>
+      {workspaceOrders ? <div className="order-heading"><h1>Каталог ТЗ</h1></div>
+        : <PageTitle title="Каталог технических заданий" />}
       {!canRead ? <Surface padding="md">У вас нет доступа к каталогу ТЗ.{title || templateName || templateItemIds.length ? ' Введённые данные сохранены в черновике.' : ''}</Surface> : null}
       {canRead && error ? (
         <Alert
@@ -184,10 +191,19 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
         <LoadingState label="Загрузка каталога…" />
       ) : null}
       <AccessSnapshotBoundary blocked={!canRead || loadedRevision !== accessRevision}>
+        {workspaceOrders && (
+          <nav className={styles.find} aria-label="Поиск и разделы каталога">
+            <input type="search" aria-label="Поиск по названию пункта или шаблона" placeholder="Найти пункт или шаблон"
+              value={filter} onChange={event => setFilter(event.target.value)} />
+            <a href="#spec-items">Пункты · {shownItems.length}</a>
+            <a href="#spec-templates">Шаблоны · {shownTemplates.length}</a>
+            {filter && <Button variant="ghost" onClick={() => setFilter('')}>Сбросить</Button>}
+          </nav>
+        )}
         <div className={`ui-stack ${styles.columns}`}>
           <Surface as="section" padding="md" className="ui-stack ui-stack--lg">
             <div>
-              <h2 className="ui-section-title">Пункты ТЗ</h2>
+              <h2 className="ui-section-title" id={workspaceOrders ? 'spec-items' : undefined} tabIndex={workspaceOrders ? -1 : undefined}>Пункты ТЗ</h2>
               <p className="ui-text-muted">
                 Архивирование не меняет уже созданные заказы: их текстовые
                 снимки сохраняются.
@@ -254,14 +270,14 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
               </div>
             </form>
             </AccessSnapshotBoundary>
-            {items.length === 0 ? (
+            {term && !shownItems.length ? <p role="status">Подходящих пунктов нет.</p> : items.length === 0 ? (
               <EmptyState
                 title="Пунктов нет"
                 description={canCreate ? "Добавьте первый пункт в общий каталог." : undefined}
               />
             ) : (
               <ul className={styles.list}>
-                {items.map((item) => (
+                {shownItems.map((item) => (
                   <li
                     key={item.id}
                     className={item.isArchived ? styles.archived : undefined}
@@ -315,7 +331,7 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
 
           <Surface as="section" padding="md" className="ui-stack ui-stack--lg">
             <div>
-              <h2 className="ui-section-title">Шаблоны</h2>
+              <h2 className="ui-section-title" id={workspaceOrders ? 'spec-templates' : undefined} tabIndex={workspaceOrders ? -1 : undefined}>Шаблоны</h2>
               <p className="ui-text-muted">
                 В заказ можно включить оба шаблона и дополнить их отдельными
                 пунктами.
@@ -433,14 +449,14 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
               </div>
             </form>
             </AccessSnapshotBoundary>
-            {templates.length === 0 ? (
+            {term && !shownTemplates.length ? <p role="status">Подходящих шаблонов нет.</p> : templates.length === 0 ? (
               <EmptyState
                 title="Шаблонов пока нет"
                 description={canCreate ? "Выберите пункты и сохраните первый шаблон." : undefined}
               />
             ) : null}
             <ul className={styles.list}>
-              {templates.map((template) => (
+              {shownTemplates.map((template) => (
                 <li
                   key={template.id}
                   className={template.isArchived ? styles.archived : undefined}
