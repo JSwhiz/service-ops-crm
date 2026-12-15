@@ -24,7 +24,7 @@
   border-bottom: 1px solid var(--ui-border);
   gap: 2px 22px;
 }
-.order-switch :is(a,span), .work-links a, .order-date-link, .order-facts summary {
+.order-switch :is(a,span), .work-links a, .order-date-link {
   display: inline-flex;
   min-height: 42px;
   align-items: center;
@@ -40,8 +40,6 @@
 }
 .order-switch [aria-disabled] { color: var(--ui-text-tertiary); }
 .order-switch:empty, .work-links:empty { display: none; }
-.order-facts summary { cursor: pointer; display: list-item; align-content: center; }
-.order-facts[open] { padding-bottom: 8px; }
 [data-orders="card"] .hero-card.ui-surface, [data-orders="calendar"] .filter-panel,
 [data-orders="attention"] .registry-header {
   padding: 0;
@@ -147,7 +145,7 @@
 @media (max-width: 760px) {
   .order-switch nav { justify-content: space-between; gap: 0 6px; }
   .order-heading h1 { font-size: 20px; }
-  .order-switch :is(a,span), .work-links a, .order-date-link, .order-facts summary { min-height: 44px; }
+  .order-switch :is(a,span), .work-links a, .order-date-link { min-height: 44px; }
   [data-orders] :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size: 16px; }
   [data-orders="registry"].ui-page, [data-orders="visits"].ui-page { gap: 8px; }
   [data-orders="registry"].ui-page table tbody tr:has([data-label="Заказ"]) {
@@ -402,4 +400,23 @@
   .order-signals { gap: 4px 10px; font-size: 12px; }
   [data-orders=calendar] [data-calendar-actions] .order-date-link { grid-column: 1/-1; justify-self: start; }
   [data-orders=calendar] .order-planner .orders-agenda button { min-height: 44px; }
+}
+
+.ws-order-overview { display: grid; align-items: start; gap: 22px; overflow-wrap: anywhere; }
+.ws-order-overview .ui-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-block: 18px; }
+.ws-order-overview .ui-detail-field { display: grid; grid-template-columns: minmax(98px,30%) minmax(0,1fr); gap: 10px; align-items: baseline; }
+.ws-order-overview > .ui-stack > .ui-surface { border-width: 0 0 1px; border-radius: 0; padding: 0 0 16px; box-shadow: none; }
+.ws-order-overview > .ui-stack .ui-section-header { flex-wrap: wrap; }
+.ws-work-progress:not(:empty) { display: grid; margin-top: 20px; border-top: 1px solid var(--ui-border); }
+.ws-work-progress .ui-button { justify-content: space-between; min-height: 44px; border: 0; border-radius: 0; padding-inline: 0; border-bottom: 1px solid var(--ui-border); }
+.ws-work-progress .ui-button::after { content: '›'; color: var(--ui-text-secondary); }
+@media (min-width: 1000px) {
+  .ws-order-overview { grid-template-columns: minmax(0,1.9fr) minmax(320px,1fr); padding-top: 10px; }
+  .ws-order-overview > .ui-stack { border-inline-start: 1px solid var(--ui-border); padding-inline-start: 24px; }
+}
+
+@media (max-width: 767px) {
+  [data-orders="calendar"] [data-calendar-actions] { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
+  [data-orders="calendar"] [data-calendar-actions] :is(button,a) { width: auto; min-height: 42px; padding: 6px; border: 0; font-size: 13px; }
+  [data-orders="calendar"] .filter-panel { gap: 4px; }
 }

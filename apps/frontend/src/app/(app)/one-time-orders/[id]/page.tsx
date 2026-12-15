@@ -76,7 +76,7 @@ import {
   listOneTimeOrderTaskAssigneeCandidates,
 } from '@/entities/user/api/user-client';
 import type { SystemUserOption } from '@/entities/user/model/user.types';
-import { OneTimeOrderSummaryCard } from '@/features/one-time-order-card/ui/one-time-order-summary-card';
+import { OneTimeOrderSummaryCard, OrderFacts } from '@/features/one-time-order-card/ui/one-time-order-summary-card';
 import { WorkspaceTabs } from '@/shared/ui/workspace-tabs/workspace-tabs';
 import { hasHistoryFilters, HistoryFilterBar, type HistoryFilterValues } from '@/shared/ui/history-filters/history-filter-bar';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
@@ -270,6 +270,15 @@ export default function OneTimeOrderDetailPage({
   const canSelectLinkedObject = Boolean(item?.capabilities.canChangeLinkedObject);
   const canRead = (key: keyof OneTimeOrderItem['capabilities']): boolean => item?.capabilities[key] !== false;
 
+  const showExecution = async (target: string) => {
+    await selectSection('execution');
+    window.requestAnimationFrame(() => {
+      if (activeSectionRef.current !== 'execution') return;
+      const element = document.getElementById(target);
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: 'start' });
+    });
+  };
   const sections = useMemo(() => [
     { value: 'overview', label: 'Обзор' },
     { value: 'execution', label: 'Работы' },
@@ -687,6 +696,8 @@ export default function OneTimeOrderDetailPage({
       {item ? (
         <div key={item.id} className="ui-stack ui-stack--lg order-detail-workspace" data-orders={workspaceOrders ? "card" : undefined}>
           <OneTimeOrderSummaryCard
+            overview={workspaceOrders && activeSection === 'overview' && !isEditing}
+            onReport={workspaceOrders && canRead('canReadReports') ? () => void showExecution('one-time-order-daily-report') : undefined}
             item={item}
             isEditing={isEditing}
             onEdit={startEditing}
@@ -782,6 +793,19 @@ export default function OneTimeOrderDetailPage({
           </div>
 
           <div className={`ui-stack ${styles.content} ${orderStyles.orderDetailContent}`} id="workspace-panel-overview" role="tabpanel" aria-labelledby="workspace-tab-overview" hidden={activeSection !== 'overview'}>
+          <div className={workspaceOrders && !isEditing ? "ws-order-overview" : "ui-stack"}>
+            {workspaceOrders && !isEditing && <div>
+              <h2 className="ui-section-title">Проведение работ</h2>
+              <OrderFacts item={item} />
+              {item.description && <p className={styles.longText}>{item.description}</p>}
+              <nav className="ws-work-progress" aria-label="Ход работ">
+                {canRead('canReadSpecification') && <Button variant="ghost" onClick={() => void showExecution('one-time-order-specification')}>Техническое задание</Button>}
+                {sections.some(s => s.value === 'team') && <Button variant="ghost" onClick={() => void selectSection('team')}>Команда</Button>}
+                {item.capabilities.canReadAttendance === true && <ButtonLink href={`/one-time-orders/${item.id}/workforce#attendance`}>Присутствие</ButtonLink>}
+                {canRead('canReadReports') && <Button variant="ghost" onClick={() => void showExecution('one-time-order-daily-report')}>Отчёт за день</Button>}
+              </nav>
+            </div>}
+            <div className="ui-stack">
           {canRead('canReadDeadline') ? <OneTimeOrderDeadlinePanel key={`${item.id}:${user?.accessVersion ?? 0}`} orderId={item.id} onChanged={() => loadAll(item.id)} /> : null}
           {item.capabilities.canChangeStatus ? (
             <Surface padding="md">
@@ -846,7 +870,7 @@ export default function OneTimeOrderDetailPage({
             </Surface>
           ) : null}
 
-          {item.description ? (
+          {(!workspaceOrders || isEditing) && item.description ? (
             <Surface as="section" padding="md">
               <h2 className="ui-section-title">Описание заказа</h2>
               <p className={styles.longText}>{item.description}</p>
@@ -859,6 +883,8 @@ export default function OneTimeOrderDetailPage({
             onClear={async () => { const updated = await clearOneTimeOrderReview(item.id); setItem(updated); await loadAll(item.id); }}
           />
 
+            </div>
+          </div>
           {isEditing && editableInitialValue ? (
             <AccessSnapshotBoundary blocked={!item.capabilities.canEditOperationalFields}>
             <OneTimeOrderForm

@@ -12,12 +12,16 @@ import styles from './one-time-order-summary-card.module.css';
 
 export function OneTimeOrderSummaryCard({
   item,
+  overview,
+  onReport,
   onEdit,
   onComplete,
   onReopen,
   isEditing = false,
 }: {
   item: OneTimeOrderItem;
+  overview?: boolean;
+  onReport?: () => void;
   onEdit?: () => void;
   onComplete?: () => void;
   onReopen?: () => void;
@@ -26,6 +30,50 @@ export function OneTimeOrderSummaryCard({
   const router = useRouter();
   const createNavigation = useCreateNavigation();
   const status = <StatusBadge status={item.status}>{getOneTimeOrderStatusLabel(item.status)}</StatusBadge>;
+  return (
+    <Surface as="section" padding="md" className={`hero-card ${styles.summary}`}>
+      <EntityHeader
+        title={item.title}
+        status={status}
+        metadata={item.executionAddress || 'Адрес выполнения не указан'}
+        actions={(
+          <div className="ui-inline one-time-order-summary__actions">
+            {onReport && !isEditing ? (
+              <Button variant="primary" onClick={onReport}>Отчёт за день</Button>
+            ) : workspaceOrders && !isEditing && item.capabilities.canReadAttendance === true ? (
+              <Link className="ui-button ui-button--primary" href={`/one-time-orders/${item.id}/workforce#attendance`}>Выходы</Link>
+            ) : null}
+            {onComplete && item.capabilities.canComplete ? (
+              <Button variant={workspaceOrders ? 'default' : 'primary'} onClick={onComplete}>{workspaceOrders ? 'Завершить' : 'Завершить заказ'}</Button>
+            ) : null}
+            {onReopen && item.capabilities.canReopen ? (
+              <Button variant="primary" onClick={onReopen}>Возобновить работу</Button>
+            ) : null}
+            {onEdit && item.capabilities.canEditOperationalFields ? (
+              <Button onClick={onEdit}>{isEditing ? 'Закрыть редактирование' : 'Редактировать'}</Button>
+            ) : null}
+            {item.capabilities.canCopy ? (
+              <OverflowMenu
+                triggerLabel="Действия с заказом"
+                items={[{
+                  key: 'copy',
+                  label: 'Скопировать заказ',
+                  onSelect: () => {
+                    const destination = `/one-time-orders/new?copyFrom=${encodeURIComponent(item.id)}`;
+                    if (!createNavigation.open(destination)) router.push(destination);
+                  },
+                }]}
+              />
+            ) : null}
+          </div>
+        )}
+      />
+      {!overview && <OrderFacts item={item} />}
+    </Surface>
+  );
+}
+
+export function OrderFacts({ item }: { item: OneTimeOrderItem }) {
   const executionDate = item.executionDate ? new Date(item.executionDate).toLocaleDateString('ru-RU') : 'Не назначена';
   const period = workspaceOrders && item.executionStartDate
     ? [item.executionStartDate, item.executionEndDate !== item.executionStartDate ? item.executionEndDate : null]
@@ -57,7 +105,7 @@ export function OneTimeOrderSummaryCard({
   const visibleFacts = workspaceOrders && item.capabilities.canReadFinance === false
     ? facts.filter(fact => fact.label !== 'Сумма заказа')
     : facts;
-  const factsGrid = (
+  return (
     <div className={`ui-detail-grid ${styles.facts}`}>
       {visibleFacts.map((fact) => (
         <div className="ui-detail-field" key={fact.label}>
@@ -68,48 +116,4 @@ export function OneTimeOrderSummaryCard({
     </div>
   );
 
-  return (
-    <Surface as="section" padding="md" className={`hero-card ${styles.summary}`}>
-      <EntityHeader
-        title={item.title}
-        status={status}
-        metadata={item.executionAddress || 'Адрес выполнения не указан'}
-        actions={(
-          <div className="ui-inline one-time-order-summary__actions">
-            {workspaceOrders && !isEditing && item.capabilities.canReadAttendance === true ? (
-              <Link className="ui-button ui-button--primary" href={`/one-time-orders/${item.id}/workforce#attendance`}>Выходы</Link>
-            ) : null}
-            {onComplete && item.capabilities.canComplete ? (
-              <Button variant={workspaceOrders ? 'default' : 'primary'} onClick={onComplete}>{workspaceOrders ? 'Завершить' : 'Завершить заказ'}</Button>
-            ) : null}
-            {onReopen && item.capabilities.canReopen ? (
-              <Button variant="primary" onClick={onReopen}>Возобновить работу</Button>
-            ) : null}
-            {onEdit && item.capabilities.canEditOperationalFields ? (
-              <Button onClick={onEdit}>{isEditing ? 'Закрыть редактирование' : 'Редактировать'}</Button>
-            ) : null}
-            {item.capabilities.canCopy ? (
-              <OverflowMenu
-                triggerLabel="Действия с заказом"
-                items={[{
-                  key: 'copy',
-                  label: 'Скопировать заказ',
-                  onSelect: () => {
-                    const destination = `/one-time-orders/new?copyFrom=${encodeURIComponent(item.id)}`;
-                    if (!createNavigation.open(destination)) router.push(destination);
-                  },
-                }]}
-              />
-            ) : null}
-          </div>
-        )}
-      />
-      {workspaceOrders ? (
-        <details className="order-facts">
-          <summary>{period} · Контакт и условия</summary>
-          {factsGrid}
-        </details>
-      ) : factsGrid}
-    </Surface>
-  );
 }

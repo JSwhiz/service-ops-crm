@@ -473,6 +473,7 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
         </div>
         <div className={calendarStyles.oneTimeCalendarManagerFilter}>
           <SearchableSelect
+            hideLabel={workspaceOrders}
             label="Чей календарь"
             value={managerUserId}
             options={availableManagers.map((manager) => ({
