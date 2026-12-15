@@ -117,7 +117,7 @@ export function EquipmentCreateDialog(): React.JSX.Element {
     }
   };
 
-  return <FormDialog workspace={workspaceResources} open title={completed && !typePanel ? 'Единица оборудования создана' : typePanel ? 'Новый тип оборудования' : 'Новая единица оборудования'} size={typePanel ? 'compact' : 'regular'} busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
+  return <FormDialog requiredHint={canSubmit && !completed} workspace={workspaceResources} open title={completed && !typePanel ? 'Единица оборудования создана' : typePanel ? 'Новый тип оборудования' : 'Новая единица оборудования'} size={typePanel ? 'compact' : 'regular'} busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
     footer={({ requestClose }) => <div className="ui-inline">
       <Button disabled={pending} onClick={() => { if (typePanel && !standaloneType) void backToUnit(); else void requestClose(); }}>{completed ? 'Закрыть' : typePanel && !standaloneType ? 'Назад к единице' : 'Отмена'}</Button>
       {canSubmit && !completed ? <Button variant="primary" type="submit" form="equipment-create-form" pending={pending} disabled={completed || (!typePanel && unitSelectionBlocked)}>{completed ? 'Создано' : typePanel ? 'Создать тип' : 'Создать единицу'}</Button> : null}
@@ -125,7 +125,7 @@ export function EquipmentCreateDialog(): React.JSX.Element {
     {confirmDialog}
     {completed ? <Alert tone="success" role="status">{standaloneType ? 'Тип оборудования создан.' : 'Единица оборудования создана.'}</Alert> : !canSubmit ? <Alert tone="danger">{typePanel ? 'У вас нет права создавать типы оборудования.' : 'У вас нет права создавать единицы оборудования.'}</Alert> : <form data-workspace-form={workspaceResources || undefined} id="equipment-create-form" className={`ui-stack ui-stack--md ${styles.form}`} onSubmit={(event) => void submit(event)}>
       <fieldset className={styles.body} disabled={pending || completed}>
-      <p className="ui-text-muted">* — обязательные поля</p>
+      {!workspaceResources && <p className="ui-text-muted">* — обязательные поля</p>}
       {!typePanel && loading ? <p role="status">Загрузка каталога…</p> : null}
       {typePanel ? <>
         <div className={styles.grid}>

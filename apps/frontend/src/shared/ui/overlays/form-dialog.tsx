@@ -38,6 +38,8 @@ export interface FormDialogProps {
   title: React.ReactNode;
   size: FormDialogSize;
   workspace?: boolean;
+  requiredHint?: boolean;
+  workspaceLayout?: 'single' | 'contract' | 'task' | 'absence';
   busy?: boolean;
   dirty: boolean;
   closeContext: FormDialogCloseContext;
@@ -53,6 +55,8 @@ export function FormDialog({
   title,
   size,
   workspace,
+  requiredHint,
+  workspaceLayout,
   busy = false,
   dirty,
   closeContext,
@@ -97,8 +101,10 @@ export function FormDialog({
         open={open}
         onOpenChange={(nextOpen) => { if (!nextOpen) void requestClose(); }}
         title={title}
+        description={workspace && requiredHint ? '* — обязательные поля' : undefined}
         size={size}
         busy={busy}
+        data-create-layout={workspace ? workspaceLayout ?? 'single' : undefined}
         data-workspace-create={workspace ? size : undefined}
         onKeyDown={workspace && (dirty || busy) ? event => {
           // After repeated dismissals Chromium can dispatch a non-cancelable

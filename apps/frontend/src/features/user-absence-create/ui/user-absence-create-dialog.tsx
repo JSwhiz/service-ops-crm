@@ -153,7 +153,7 @@ export function UserAbsenceCreateDialog(): React.JSX.Element {
   };
 
   return (
-    <FormDialog workspace={workspaceSystem}
+    <FormDialog workspaceLayout="absence" workspace={workspaceSystem}
       open
       title="Новое отсутствие"
       size="compact"

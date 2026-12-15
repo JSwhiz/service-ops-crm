@@ -124,7 +124,7 @@ export function InventoryItemForm({
   };
 
   return (
-    <FormDialog workspace={workspaceResources}
+    <FormDialog requiredHint={canCreateInventoryItem && !didCreate} workspace={workspaceResources}
       open
       title={workspaceResources ? 'Новый расходник' : 'Новая номенклатура'}
       size="regular"
@@ -158,7 +158,7 @@ export function InventoryItemForm({
         </Alert>
       ) : canCreateInventoryItem ? (
         <form data-workspace-form={workspaceResources || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
-          <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>
+          {!workspaceResources && <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>}
           <div className={styles.fields}>
             <Field label="Название" required className={styles.fullWidth}>
               <input
