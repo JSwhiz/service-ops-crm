@@ -169,3 +169,71 @@
 [data-ops=bell] .notification-item .ops-unread { display: inline; white-space: normal; }
 [data-ops=bell] .notification-item :is(strong,small) { white-space: normal; overflow-wrap: anywhere; }
 [data-ops=bell] .notification-item small { font-size: 12px; overflow: visible; }
+
+[data-ops=dashboard] .ops-day { display: grid; gap: 4px; }
+[data-ops=dashboard] .ops-day time { color: var(--ui-text); font: inherit; }
+[data-ops=dashboard] .ops-day span { margin: 0; text-transform: capitalize; }
+.ops-task-space { min-width: 0; }
+.ops-read { min-width: 0; overflow-wrap: anywhere; }
+.ops-read > div:first-child { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; }
+.ops-read [data-ops=task] { max-width: 100%; }
+#task-queue { scroll-margin-top: 68px; }
+@media (min-width: 1130px) {
+  .ops-task-space[data-split=true] {
+    display: grid;
+    grid-template-columns: minmax(320px, .82fr) minmax(0,1.35fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .ops-task-space[data-split=true] .ops-tasks > li:not(.ops-task-labels) {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) 40px;
+    grid-template-areas:
+      "name name open"
+      "links people people"
+      "due status status";
+    gap: 10px 12px;
+    padding: 14px;
+  }
+  .ops-task-space[data-split=true] .ops-task-name { grid-area: name; }
+  .ops-task-space[data-split=true] .ops-task-links { grid-area: links; }
+  .ops-task-space[data-split=true] .ops-task-people { grid-area: people; }
+  .ops-task-space[data-split=true] .ops-task-due { grid-area: due; }
+  .ops-task-space[data-split=true] .ops-task-status { grid-area: status; }
+  .ops-task-space[data-split=true] .ops-tasks > li > a { grid-area: open; }
+  .ops-task-space[data-split=true] .ops-task-labels { display: none; }
+  .ops-read { border-left: 1px solid var(--ui-border); padding-left: 24px; position: sticky; top: 60px; max-height: calc(100dvh - 76px); overflow: auto; }
+}
+
+.ops-read [data-ops=task] a[href="/tasks"] { display: none; }
+
+.ops-task-space[data-split=true] .ops-tasks > li[data-viewing] { background: var(--ui-canvas); box-shadow: inset 3px 0 var(--ui-accent); }
+[data-ops=tasks] .ops-heading .ui-button--primary,
+[data-orders=registry] .order-heading .ui-button--primary,
+[data-module=candidates] .ui-button--primary:has(.ui-button__icon):is(a[href*="/candidates/new"]) {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+  font-size: 14px;
+}
+[data-ops=tasks] .ops-heading .ui-button__icon,
+[data-orders=registry] .order-heading .ui-button__icon,
+[data-module=candidates] a[href*="/candidates/new"] .ui-button__icon { font-size: 18px; }
+@media (min-width: 1130px) {
+  .app-content:has([data-ops=approvals] dialog[open] [data-ops=decision]) [data-ops=approvals] {
+    padding-right: min(52vw,840px);
+  }
+  dialog[open]:has([data-ops=decision]) { width: min(51vw,830px); max-width: none; }
+  dialog[open]:has([data-ops=decision])::backdrop { background: color-mix(in srgb,var(--ui-text) 10%,transparent); }
+}
+
+[data-ops=tasks] .ops-heading .workspace-create-label,
+[data-orders=registry] .order-heading .workspace-create-label,
+[data-module=candidates] .workspace-create-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

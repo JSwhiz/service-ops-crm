@@ -15,6 +15,13 @@ const snapshotLabel = new Intl.DateTimeFormat('ru-RU', {
 export function DashboardHeading({ title, scope, generatedAt }: {
   title: string; scope?: string; generatedAt: string;
 }): React.JSX.Element {
+  if (title === 'Сегодня') {
+    const [weekday, date] = snapshotLabel.format(new Date(generatedAt)).split(', ');
+    return <header className="ops-heading ops-day">
+      <h1><time dateTime={generatedAt}>{date ?? weekday}</time></h1>
+      <span>{scope ?? weekday}</span>
+    </header>;
+  }
   return <header className="ops-heading">
     <h1>{title}</h1>
     {scope && <span>{scope}</span>}

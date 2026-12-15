@@ -54,7 +54,7 @@ function harness(mocks) {
     }
     return mocks[name] ?? (name.endsWith('.css') ? { default: {} } : primitives);
   };
-  const source = ts.transpileModule(readFileSync(new URL('../../../app/(app)/tasks/[id]/page.tsx', import.meta.url), 'utf8'), {
+  const source = ts.transpileModule(readFileSync(new URL('../../../app/(app)/tasks/[id]/task-detail.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
   }).outputText;
   new Function('require', 'exports', `${source}\nexports.Content = TaskDetailContent;`)(requireModule, exports);

@@ -931,3 +931,28 @@
 @media (min-width: 1001px) {
   .root[data-ops] .today { grid-template-columns: repeat(5,minmax(0,1fr)); }
 }
+
+@media (min-width: 1001px) {
+  .root[data-ops] .desktopSidebar {
+    background: var(--ui-canvas);
+    border-radius: 12px;
+    padding: 12px 18px;
+  }
+  .root[data-ops] .desktopSidebar > .panel { background: transparent; }
+  .root[data-ops] .desktopMain .today {
+    background: transparent;
+    border-block: 1px solid var(--ui-border);
+    padding: 10px 0;
+    border-radius: 0;
+  }
+  .root[data-ops] .desktopMain .metricButton {
+    flex-direction: column-reverse;
+    display: flex;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 4px;
+    border: none;
+    align-items: flex-start;
+  }
+  .root[data-ops] .desktopMain .metricButton strong { font-size: 22px; font-weight: 600; }
+}

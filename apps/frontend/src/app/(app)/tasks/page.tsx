@@ -2,6 +2,7 @@
 
 import { workspaceOperations } from '@/shared/config/workspace';
 
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -28,6 +29,13 @@ import taskStyles from '@/entities/task/ui/task-ui.module.css';
 
 const EMPTY_RESULT: TaskListResponse = { items: [], page: 1, limit: 20, total: 0, totalPages: 1 };
 
+const TaskDetail = dynamic(() => import('./[id]/task-detail'), { loading: () => <p role="status">Загружаем задачу…</p> });
+
+function watchTask(listener: () => void) {
+  window.addEventListener('hashchange', listener);
+  return () => window.removeEventListener('hashchange', listener);
+}
+
 export default function TasksPage(): React.JSX.Element {
   const revision = useAccessRevision();
   return <Suspense fallback={<Surface padding="md">Загрузка…</Surface>}><TasksRegistry key={workspaceOperations ? revision : undefined} /></Suspense>;
@@ -42,6 +50,9 @@ function TasksRegistry(): React.JSX.Element {
   const queryKey = searchParams.toString();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(EMPTY_RESULT);
+  const selected = React.useSyncExternalStore(watchTask, () => location.hash.slice(1), () => '');
+  const active = workspaceOperations && result.items.find(item => 'task-' + item.id === selected);
+  const detail = useMemo(() => active ? Promise.resolve({ id: active.id }) : null, [active]);
   const [objects, setObjects] = useState<ServiceObject[]>([]);
   const [users, setUsers] = useState<SystemUserOption[]>([]);
   const [objectFilterActive, setObjectFilterActive] = useState(false);
@@ -154,7 +165,7 @@ function TasksRegistry(): React.JSX.Element {
     filters.sortBy === 'createdAt' && filters.sortDirection === 'desc' ? { id: 'sort', label: 'Сортировка', options: filterOptions.sort, onAdd: (value: string) => { const [sortBy, sortDirection] = value.split(':') as [TaskFilterValue['sortBy'], TaskFilterValue['sortDirection']]; updateQuery({ sortBy, sortDirection }); } } : null,
   ].filter((filter): filter is NonNullable<typeof filter> => filter !== null);
 
-  const createAction = canCreateTask ? <CreateNavigationLink className="ui-button ui-button--primary" href="/tasks/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать задачу</CreateNavigationLink> : undefined;
+  const createAction = canCreateTask ? <CreateNavigationLink title="Создать задачу" className="ui-button ui-button--primary" href="/tasks/new"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span><span className="workspace-create-label">Создать задачу</span></CreateNavigationLink> : undefined;
   const filtered = Boolean(filters.q || filters.mode !== 'all' || activeFilters.length);
   return (
     <div className={`ui-page ${taskStyles.taskRegistry}`} data-ops={workspaceOperations ? 'tasks' : undefined}>
@@ -193,7 +204,16 @@ function TasksRegistry(): React.JSX.Element {
             setAssigneeFilterActive(false);
             updateQuery({ q: '', mode: 'all', status: '', overdue: false, objectId: '', assigneeUserId: '', sortBy: '', sortDirection: '' });
           }}>Сбросить фильтры</Button> : undefined} />
-      ) : <TaskListTable items={result.items} workspace={workspaceOperations} />}
+      ) : !workspaceOperations ? <TaskListTable items={result.items} /> : (
+        <div className="ops-task-space" data-split={Boolean(detail)}>
+          <TaskListTable items={result.items} workspace selectedId={active ? active.id : undefined} />
+          {detail && active && <aside key={active.id} className="ops-read" aria-label="Выбранная задача">
+            <div><a href="#task-queue" onClick={() => setAttempt(value => value + 1)}>Закрыть</a>
+              <a href={'/tasks/' + active.id}>Во весь экран ↗</a></div>
+            <TaskDetail params={detail} />
+          </aside>}
+        </div>
+      )}
       {!isLoading && !error && (!workspaceOperations || result.total > 0) ? <TablePagination page={result.page} totalPages={result.totalPages} label="Страницы задач"
         summary={result.total > 0 ? `Показано ${(result.page - 1) * result.limit + 1}–${Math.min(result.page * result.limit, result.total)} из ${result.total}` : 'Задачи не найдены'}
         onPageChange={(page) => updateQuery({ page })}
