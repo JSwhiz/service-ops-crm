@@ -576,3 +576,13 @@
 @media (max-width: 760px) {
   .taskDetailPage[data-ops] :global(.ui-fact-strip) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.taskDetailPage[data-ops] .taskSummary { border-top: 0; padding-block: 0 12px; }
+.taskDetailPage[data-ops] .taskSummary :global(.ui-section-header) { align-items: flex-start; }
+.taskDetailPage[data-ops] .taskSummary :global(.ui-section-header) > div { min-width: 0; }
+@media (max-width: 760px) {
+  .taskDetailPage[data-ops] { gap: 12px; }
+  .taskDetailPage[data-ops] .taskSummary { gap: 10px; }
+  .taskDetailPage[data-ops] .taskContext { gap: 10px; }
+  .taskDetailPage[data-ops] .taskContext a { display: inline-flex; min-height: 36px; align-items: center; }
+}

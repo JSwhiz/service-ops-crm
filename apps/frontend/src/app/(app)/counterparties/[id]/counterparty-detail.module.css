@@ -216,3 +216,22 @@
 
   .addObjectButton { align-self: flex-start; }
 }
+
+/* The movements panel shares the page with the counterparty facts. */
+:global(.ws-partner) .movementFilters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:global(.ws-partner) .movementFilters > :first-child {
+  grid-column: 1 / -1;
+}
+
+:global(.ws-partner) .movementFilters > button {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  :global(.ws-partner) .movementFilters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

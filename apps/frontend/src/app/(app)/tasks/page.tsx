@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { workspaceOperations } from '@/shared/config/workspace';
 
 import dynamic from 'next/dynamic';
@@ -16,7 +18,7 @@ import type { TaskFilterValue } from '@/features/task-filters/ui/task-filters';
 import { TaskListTable } from '@/features/task-list/ui/task-list-table';
 import { RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
-import { TASK_STATUS_OPTIONS, getTaskStatusLabel, getTaskPriorityLabel } from '@/shared/lib/task-presentation';
+import { TASK_STATUS_OPTIONS, formatTaskDeadline, getCompletionRequirementLabel, getTaskStatusLabel, getTaskPriorityLabel } from '@/shared/lib/task-presentation';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -211,13 +213,22 @@ function TasksRegistry(): React.JSX.Element {
         <div className="ops-task-space" data-split={Boolean(detail || preview)}>
           <TaskListTable items={result.items} workspace selectedId={active ? active.id : undefined} />
           {preview && <aside className="ops-task-preview" aria-label="Кратко о первой задаче">
-            <div className="ui-text-muted">{getTaskStatusLabel(preview.status)} · {getTaskPriorityLabel(preview.priority)}</div>
+            <div className="ui-text-muted">
+              {getTaskStatusLabel(preview.status)} · {getTaskPriorityLabel(preview.priority)}
+              {preview.isOverdue && <strong className="ops-overdue"> · Просрочено</strong>}
+            </div>
             <h2>{preview.title}</h2>
+            {preview.description && <p>{preview.description}</p>}
             <dl>
+              <div><dt>Срок</dt><dd className={preview.isOverdue ? 'ops-overdue' : undefined}>
+                {formatTaskDeadline(preview.dueAt, preview.dueTimeSpecified)}
+              </dd></div>
+              <div><dt>Отчёт</dt><dd>{getCompletionRequirementLabel(preview.completionRequirement)}</dd></div>
+              <div><dt>Выполнено</dt><dd>{preview.completionProgress.completed} из {preview.completionProgress.total}</dd></div>
               <div><dt>Автор</dt><dd>{getUserDisplayName(preview.createdBy)}</dd></div>
               {preview.assignees.some(a => a.isActive) && <div><dt>Исполнители</dt><dd>{preview.assignees.filter(a => a.isActive).map(a => getUserDisplayName(a)).join(', ')}</dd></div>}
-              {preview.object && <div><dt>Объект</dt><dd>{preview.object.name}</dd></div>}
-              {preview.oneTimeOrder && <div><dt>Разовый заказ</dt><dd>{preview.oneTimeOrder.title}</dd></div>}
+              {preview.object && <div><dt>Объект</dt><dd><Link href={`/objects/${preview.object.id}`}>{preview.object.name}</Link></dd></div>}
+              {preview.oneTimeOrder && <div><dt>Разовый заказ</dt><dd><Link href={`/one-time-orders/${preview.oneTimeOrder.id}`}>{preview.oneTimeOrder.title}</Link></dd></div>}
             </dl>
             <a className="ui-button ui-button--primary" href={`#task-${preview.id}`}>Открыть задачу</a>
           </aside>}

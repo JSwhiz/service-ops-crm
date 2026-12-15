@@ -367,3 +367,49 @@
   min-width: 0;
   background: var(--ui-canvas);
 }
+
+@media (min-width: 1130px) {
+  :global([data-ops=tasks]:has(.ops-task-space[data-split=true])) .toolbar .quickSearch {
+    min-width: 0;
+    flex: 1 1 190px;
+  }
+  :global([data-ops=tasks]:has(.ops-task-space[data-split=true])) .toolbar[data-layout='workspace'] .filters {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+  :global([data-ops=tasks]:has(.ops-task-space[data-split=true])) .toolbar[data-layout='workspace'] .filters:has(.filterControl) {
+    flex-basis: 100%;
+  }
+}
+
+:global(.ws-partner) .dateRange > :global(*:not(span)) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  :global(.ws-partner) .dateRange {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  :global(.ws-partner) .dateRange > .filterLabel {
+    grid-column: 1 / -1;
+  }
+
+  :global(.ws-partner) .dateRange > .dateDash {
+    display: none;
+  }
+
+  :global(.ws-partner) .dateRange input::placeholder { color: transparent; }
+
+  :global(.ws-partner) .dateRange::before,
+  :global(.ws-partner) .dateRange::after {
+    grid-column: 1;
+    color: var(--ui-text-tertiary);
+  }
+
+  :global(.ws-partner) .dateRange::before { content: 'С'; grid-row: 2; }
+  :global(.ws-partner) .dateRange::after { content: 'По'; grid-row: 3; }
+}
