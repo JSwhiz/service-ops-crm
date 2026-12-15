@@ -2,8 +2,8 @@
 
 import { workspaceSystem } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getAccessCatalog, listAccessUsers } from '@/entities/user-access/api/user-access-client';
-import type { AccessCatalog, AccessPage, AccessUser, AccessSaveNoticeContext } from '@/entities/user-access/model/user-access.types';
+import { getAccessCatalog, getUserAccess, listAccessUsers } from '@/entities/user-access/api/user-access-client';
+import type { AccessDetail, AccessCatalog, AccessPage, AccessUser, AccessSaveNoticeContext } from '@/entities/user-access/model/user-access.types';
 import { getAccessSessionGeneration } from '@/shared/auth/access-generation';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -12,7 +12,7 @@ import { Alert, Button, ButtonLink, EmptyState, LoadingState, PageHeader, Surfac
 import { DataTable } from '@/shared/ui/data-table/data-table';
 import { RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
-import { accessError } from './access-presentation';
+import { accessError, effectiveLabel } from './access-presentation';
 import { UserAccessDialog } from './user-access-dialog';
 import styles from './user-access.module.css';
 
@@ -54,6 +54,17 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [wide, setWide] = useState(false);
+  const [registryRevision, setRegistryRevision] = useState<typeof accessRevision | null>(null);
+  const [previewId, setPreviewId] = useState('');
+  useEffect(() => {
+    if (!workspaceSystem) return;
+    const match = window.matchMedia('(min-width: 1000px)');
+    const sync = () => setWide(match.matches);
+    sync();
+    match.addEventListener('change', sync);
+    return () => match.removeEventListener('change', sync);
+  }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const close = useCallback(() => {
     setSelectedId(null);
@@ -91,7 +102,7 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
       void Promise.all([getAccessCatalog(controller.signal), listAccessUsers(query, (page - 1) * 30, 30, controller.signal)])
         .then(([nextCatalog, result]) => {
           if (!active) return;
-          setCatalog(nextCatalog); setData(result);
+          setCatalog(nextCatalog); setData(result); setRegistryRevision(accessRevision);
           if (page > 1 && !result.items.length) setPage(Math.max(1, Math.ceil(result.total / 30)));
         })
         .catch((cause: unknown) => { if (active) setError(accessError(cause)); })
@@ -100,28 +111,81 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
     return () => { active = false; window.clearTimeout(timer); controller.abort(); };
   }, [query, page, refresh, accessRevision]);
 
+  const openEditor = (item: AccessUser) => {
+            setSelectedId(item.id);
+            const params = new URLSearchParams(window.location.search);
+            params.set('user', item.id);
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
+          };
+  const current = data?.items.find(item => item.id === previewId) ?? data?.items[0];
   return <div className="ui-page">
-    <PageHeader title="Пользователи и доступы" description="Персональные правила, действующие источники доступа и история изменений пользователей CRM." />
+    <PageHeader title="Пользователи и доступы" description={workspaceSystem ? undefined : "Персональные правила, действующие источники доступа и история изменений пользователей CRM."} />
+    <div className={wide ? 'ws-directory' : undefined} style={wide ? undefined : { display: 'contents' }}>
+    <div style={wide ? undefined : { display: 'contents' }}>
     <RegistryToolbar layout={workspaceSystem ? 'workspace' : 'default'} searchValue={query} searchLabel="Поиск пользователей по ФИО или логину" searchPlaceholder="ФИО или логин…" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
     {error ? <Alert tone="danger" role="alert" action={<Button onClick={saved}>Повторить загрузку</Button>}>{error}</Alert> : null}
     {!data && busy ? <LoadingState label="Загрузка пользователей…" /> : null}
-    {data ? <Surface padding="none" aria-busy={busy}>
-      {data.items.length ? <DataTable data-list={workspaceSystem ? 'users' : undefined} label="Пользователи CRM">
+    {data && (!wide || registryRevision === accessRevision) ? <Surface padding="none" aria-busy={busy}>
+      {data.items.length ? wide ? (
+        <nav className="ws-users" aria-label="Пользователи CRM">
+          {data.items.map(item => <button key={item.id} type="button" disabled={busy || !!error}
+            aria-current={current?.id === item.id || undefined} onClick={() => setPreviewId(item.id)}>
+            <span aria-hidden="true">{(item.fullName || item.login).trim().slice(0, 1)}</span>
+            <span>{item.fullName || item.login}<small>{item.roleCodes.map(getUserRoleLabel).join(', ') || 'Роли не назначены'}{!item.isActive && ' · Неактивен'}</small></span>
+          </button>)}
+        </nav>
+      ) : <DataTable data-list={workspaceSystem ? 'users' : undefined} label="Пользователи CRM">
         <thead><tr><th scope="col">Пользователь</th><th scope="col">Роли</th><th scope="col">Активность</th><th scope="col">Действие</th></tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id} data-editing={workspaceSystem && selectedId === item.id || undefined}>
           <td><strong className={styles.fullName}>{item.fullName || 'Имя не указано'}</strong><span className={styles.login}>{item.login}</span></td>
           <td>{item.roleCodes.map(getUserRoleLabel).join(', ') || 'Роли не назначены'}</td>
           <td>{item.isActive ? 'Активен' : 'Неактивен'}</td>
-          <td><Button size="sm" disabled={busy || !catalog} onClick={() => {
-            setSelectedId(item.id);
-            const params = new URLSearchParams(window.location.search);
-            params.set('user', item.id);
-            window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
-          }} aria-label={`Открыть права: ${item.fullName || item.login}`}>Права и доступы</Button></td>
+          <td><Button size="sm" disabled={busy || !catalog} onClick={() => openEditor(item)} aria-label={`Открыть права: ${item.fullName || item.login}`}>Права и доступы</Button></td>
         </tr>)}</tbody>
       </DataTable> : <EmptyState title={query ? 'Пользователи не найдены' : 'Пользователей нет'} description={query ? 'Проверьте ФИО или логин.' : 'Доступные пользователи появятся в этом списке.'} action={query ? <Button onClick={() => { setQuery(''); setPage(1); }}>Сбросить поиск</Button> : undefined} />}
       <TablePagination page={page} totalPages={Math.ceil(data.total / 30)} onPageChange={setPage} pending={busy} label="Страницы пользователей" summary={`Пользователей: ${data.total}`} />
     </Surface> : null}
+    </div>
+    {wide && registryRevision === accessRevision && !busy && !error && !selectedId && catalog && current &&
+      <AccessSummary key={JSON.stringify([current.id, accessRevision, refresh])} item={current} catalog={catalog} edit={() => openEditor(current)} />}
+    </div>
     {selectedId && catalog ? <UserAccessDialog key={selectedId} userId={selectedId} catalog={catalog} onClose={close} onSaved={saved} onSavedWithoutAccess={onSavedWithoutAccess} /> : null}
   </div>;
+}
+
+
+function AccessSummary({ item, catalog, edit }: { item: AccessUser; catalog: AccessCatalog; edit: () => void }) {
+  const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState<AccessDetail | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void getUserAccess(item.id, controller.signal).then(result => {
+      if (!controller.signal.aborted) setDetail(result);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setError(accessError(cause));
+    });
+    return () => controller.abort();
+  }, [item.id]);
+  const effective = new Map(detail?.effective.map(row => [row.actionCode, row]));
+  const match = query.trim().toLocaleLowerCase('ru');
+  const actions = catalog.actions.filter(a => [a.name, a.description, a.code].join(' ').toLocaleLowerCase('ru').includes(match));
+  return <section className="ws-rights" aria-label="Действующие права">
+    <div className="ui-section-header">
+      <div><h2 className="ui-section-title">{item.fullName || item.login}</h2>
+        <small>{item.login} · {item.isActive ? 'Активен' : 'Неактивен'}</small>
+      </div>
+      <Button onClick={edit} aria-label={`Открыть права: ${item.fullName || item.login}`}>Права и история</Button>
+    </div>
+    {error ? <Alert tone="danger">{error}</Alert> : !detail ? <LoadingState label="Загрузка прав…" /> : <>
+      <input type="search" aria-label="Поиск действия" placeholder="Найти действие" value={query} onChange={event => setQuery(event.target.value)} />
+      {!actions.length && <EmptyState title="Права не найдены" />}
+      <dl>
+        {actions.map(action => <div key={action.code}>
+          <dt>{action.name}<small>{action.description}</small></dt>
+          <dd>{effectiveLabel(effective.get(action.code))}</dd>
+        </div>)}
+      </dl>
+    </>}
+  </section>;
 }

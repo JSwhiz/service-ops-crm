@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useState } from 'react';
 import { ApiError } from '@/shared/api/fetcher';
@@ -62,9 +63,12 @@ export function EquipmentMovementPanel({
   const movementType = allowedTypes.find((value) => value === requestedMovementType) ?? '';
   const requestedOperationUnavailable = !!requestedMovementType && !movementType;
 
+  const Frame = workspaceResources ? 'details' : 'div';
   return (
     <Stack gap="lg">
       <AccessSnapshotBoundary key={unit.id} blocked={!canSubmit || allowedTypes.length === 0}>
+        <Frame className={workspaceResources ? "ws-movement" : undefined} style={workspaceResources ? undefined : { display: 'contents' }}>
+          {workspaceResources && <summary className="ui-button ui-button--primary">Операция</summary>}
         <form
           className="ui-surface ui-surface--padded"
           style={{ display: 'grid', gap: 12 }}
@@ -142,7 +146,9 @@ export function EquipmentMovementPanel({
             </Button>
           </div>
         </form>
+        </Frame>
       </AccessSnapshotBoundary>
+      {workspaceResources && <h2 className="ui-section-title">История оборудования</h2>}
 
       <div className="record-list local-scroll local-scroll--lg">
         {movements.length === 0 ? (

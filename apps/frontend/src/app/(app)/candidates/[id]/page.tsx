@@ -447,6 +447,86 @@ export default function CandidatePage({
   const replyDue = (candidate.slaState === 'awaiting_response' || candidate.slaState === 'overdue') &&
     !candidate.deletedAt && candidate.capabilities.canRespond;
 
+  const facts = (
+      <FactStrip
+        items={[
+          {
+            key: 'phones',
+            label: phones.length > 1 ? 'Телефоны' : 'Телефон',
+            value: (
+              <>
+                {phones.length ? (
+              <span className={card.phoneList}>
+                {phones.map((phone) => {
+                  const href = getPhoneHref(phone);
+                  return href ? (
+                    <a key={phone} href={href}>{formatPhone(phone)}</a>
+                  ) : (
+                    <span key={phone}>{phone}</span>
+                  );
+                })}
+              </span>
+            ) : (
+              <span className={card.muted}>Не указан</span>
+            )}
+              </>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Статус',
+            value: (
+              <>
+                {(candidate.capabilities.canChangeStatus ?? candidate.capabilities.canManage) && !candidate.deletedAt ? (
+              <SearchableSelect
+                label="Статус кандидата"
+                hideLabel
+                value={candidate.status}
+                options={CANDIDATE_STATUS_OPTIONS}
+                clearable={false}
+                searchable={false}
+                disabled={saving}
+                onChange={(value) => requestStatusChange(value as CandidateStatus)}
+              />
+            ) : (
+              statusBadge
+            )}
+              </>
+            ),
+          },
+          {
+            key: 'sla',
+            label: 'Срок обратной связи',
+            value: (
+              <>
+                <Badge tone={SLA_TONE[candidate.slaState]}>
+              {candidateSlaLabel(candidate.slaState)}
+            </Badge>
+              </>
+            ),
+          },
+          {
+            key: 'object',
+            label: 'Объект',
+            value: (
+              <>
+                {candidate.object ? (
+              <>
+                {candidate.object.name}
+                {candidate.object.address ? (
+                  <span className={card.subtle}>{candidate.object.address}</span>
+                ) : null}
+              </>
+            ) : (
+              <span className={card.muted}>Не указан</span>
+            )}
+              </>
+            ),
+          },
+        ]}
+      />
+  );
+
   return (
     <div className={card.page}>
       <BackLink href="/candidates">Кандидаты</BackLink>
@@ -533,84 +613,7 @@ export default function CandidatePage({
         <Alert tone="danger" role="alert">{error}</Alert>
       ) : null}
 
-      <FactStrip
-        items={[
-          {
-            key: 'phones',
-            label: phones.length > 1 ? 'Телефоны' : 'Телефон',
-            value: (
-              <>
-                {phones.length ? (
-              <span className={card.phoneList}>
-                {phones.map((phone) => {
-                  const href = getPhoneHref(phone);
-                  return href ? (
-                    <a key={phone} href={href}>{formatPhone(phone)}</a>
-                  ) : (
-                    <span key={phone}>{phone}</span>
-                  );
-                })}
-              </span>
-            ) : (
-              <span className={card.muted}>Не указан</span>
-            )}
-              </>
-            ),
-          },
-          {
-            key: 'status',
-            label: 'Статус',
-            value: (
-              <>
-                {(candidate.capabilities.canChangeStatus ?? candidate.capabilities.canManage) && !candidate.deletedAt ? (
-              <SearchableSelect
-                label="Статус кандидата"
-                hideLabel
-                value={candidate.status}
-                options={CANDIDATE_STATUS_OPTIONS}
-                clearable={false}
-                searchable={false}
-                disabled={saving}
-                onChange={(value) => requestStatusChange(value as CandidateStatus)}
-              />
-            ) : (
-              statusBadge
-            )}
-              </>
-            ),
-          },
-          {
-            key: 'sla',
-            label: 'Срок обратной связи',
-            value: (
-              <>
-                <Badge tone={SLA_TONE[candidate.slaState]}>
-              {candidateSlaLabel(candidate.slaState)}
-            </Badge>
-              </>
-            ),
-          },
-          {
-            key: 'object',
-            label: 'Объект',
-            value: (
-              <>
-                {candidate.object ? (
-              <>
-                {candidate.object.name}
-                {candidate.object.address ? (
-                  <span className={card.subtle}>{candidate.object.address}</span>
-                ) : null}
-              </>
-            ) : (
-              <span className={card.muted}>Не указан</span>
-            )}
-              </>
-            ),
-          },
-        ]}
-      />
-
+      {!workspaceHR && facts}
       {workspaceHR && <nav aria-label="Разделы кандидата" className="ws-jumps">
         {replyDue &&
           <a className="candidate-reply" href="#candidate-feedback">Ответить</a>}
@@ -620,8 +623,9 @@ export default function CandidatePage({
         <a href="#candidate-team">Менеджеры</a>
         <a href="#candidate-history">История</a>
       </nav>}
-      <div data-candidate={workspaceHR || undefined} className={card.columns}>
+      <div data-candidate={workspaceHR ? editing ? "edit" : "view" : undefined} className={card.columns}>
         <div className={card.column}>
+          {workspaceHR && facts}
           <Surface id={workspaceHR ? 'candidate-comment' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>

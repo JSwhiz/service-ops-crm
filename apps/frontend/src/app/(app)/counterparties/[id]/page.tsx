@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -470,6 +472,15 @@ export default function CounterpartyPage({
     );
   }
 
+  const facts = <>
+        <FactStrip items={[
+          { label: 'Основной контакт', value: item.contactName || 'Не указан' },
+          { label: 'Телефон', value: item.contactPhone || 'Не указан' },
+          { label: 'Связанные объекты', value: item.objectCount },
+        ]} />
+        {item.notes ? <div className={styles.summaryNote}><div className="ui-detail-label">Комментарий</div><div>{item.notes}</div></div> : null}
+  </>;
+
   return (
     <Stack gap="lg" className={`ui-page ${styles.page}`}>
       {loadedAccessRevision !== accessRevision ? <div role="status">{error || 'Проверяем доступ к контрагенту…'}{error ? <Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button> : null}</div> : null}
@@ -501,16 +512,14 @@ export default function CounterpartyPage({
             ) : null}
           </div>
         </div>
-        <FactStrip items={[
-          { label: 'Основной контакт', value: item.contactName || 'Не указан' },
-          { label: 'Телефон', value: item.contactPhone || 'Не указан' },
-          { label: 'Связанные объекты', value: item.objectCount },
-        ]} />
-        {item.notes ? <div className={styles.summaryNote}><div className="ui-detail-label">Комментарий</div><div>{item.notes}</div></div> : null}
+        {!workspaceSystem && facts}
       </Surface>
 
+      <div className={workspaceSystem ? 'ws-partner' : undefined} style={workspaceSystem ? undefined : { display: 'contents' }}>
+        {workspaceSystem && <aside><h2 className="ui-section-title">Сведения</h2>{facts}</aside>}
+        <div className="ui-stack ui-stack--lg" style={workspaceSystem ? undefined : { display: 'contents' }}>
       <WorkspaceTabs
-        items={[{ value: 'overview', label: 'Обзор' }, { value: 'history', label: 'История' }]}
+        items={[{ value: 'overview', label: workspaceSystem ? 'Объекты' : 'Обзор' }, { value: 'history', label: 'История' }]}
         value={activeTab}
         onChange={(value) => {
           const nextTab = value as 'overview' | 'history';
@@ -897,6 +906,8 @@ export default function CounterpartyPage({
         </Surface>
       )}
 
+        </div>
+      </div>
       <ConfirmDialog
         open={archiveDialogOpen && Boolean(canArchiveCurrent)}
         onOpenChange={(open) => {

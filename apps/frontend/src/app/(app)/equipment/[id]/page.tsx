@@ -248,7 +248,7 @@ export default function EquipmentDetailPage({
           {error}
         </Alert>
       ) : unit ? (
-        <div className="ui-stack ui-stack--lg">
+        <div data-equipment={workspaceResources || undefined} className="ui-stack ui-stack--lg">
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
             <div className="ui-section-header">
               <div>
