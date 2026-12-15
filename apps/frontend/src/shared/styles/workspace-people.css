@@ -246,3 +246,18 @@
 @media (min-width:761px) {
   [data-people=directory] h1 { font-size: clamp(26px,2.4vw,32px); letter-spacing: -.035em; }
 }
+
+@media (max-width: 760px) {
+  [data-people=directory] .ui-page-header:has(.ws-add) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  [data-people=directory] .ui-page-header__actions:has(.ws-add) { width: auto; }
+  [data-people=directory] [data-person] a { display: inline-flex; min-height: 36px; align-items: center; }
+  [data-people=shifts] .ui-section-header { align-items: flex-start; }
+  [data-people=shifts] .ui-section-header > div { flex: 1 1 180px; }
+  [data-people=shifts] .ui-section-header > button { min-height: 44px; }
+  [data-people=presence] summary { min-height: 44px; align-content: center; }
+}

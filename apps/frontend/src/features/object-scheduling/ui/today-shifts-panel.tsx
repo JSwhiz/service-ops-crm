@@ -223,7 +223,10 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       onConfirm={(reason) => { void cancelShift(reason); }} />
     <section data-people={workspacePeople ? 'shifts' : undefined} id="object-today-shifts" tabIndex={-1} className={`${styles.content} ${styles.todayAnchor}`} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
       <div className="ui-section-header">
-        <div><h3 className="ui-section-title">{emptyPlan ? 'Нет плановых смен' : 'Смены сегодня'}</h3>
+        <div><h3 className="ui-section-title">{emptyPlan ? 'Сегодня нет плановых смен' : 'Смены сегодня'}</h3>
+          {emptyPlan && !attendanceReadBlocked && employees.length > 0 && (
+            <span className="ui-text-muted">В команде · {employees.length}</span>
+          )}
           {!loading && !error && shifts.length ? <span className="ui-text-muted" role="status">Ожидают подтверждения: {waiting.length} из {shifts.length}</span> : null}
         </div>
         <Button size="sm" disabled={!!pending || loading} onClick={() => setRefresh(value => value + 1)}>Обновить</Button>

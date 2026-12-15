@@ -240,7 +240,7 @@ export function ObjectAttendancePanel({
         <div className="ui-inline">
           <Button type="button" disabled={isSubmitting || !!query || compensationResult?.status === 'pending'}
             onClick={selectProposal}>Выбрать состав{suggestionDate ? ' за ' + suggestionDate.split('-').reverse().join('.') : ''} · {proposal.length}</Button>
-          <span className="ui-text-muted">{query ? 'Сначала сбросьте поиск' : 'Или отметьте вручную'}</span>
+          <span className="ui-text-muted">{query ? 'Сначала сбросьте поиск' : workspacePeople ? 'Выбор можно изменить до сохранения.' : 'Или отметьте вручную'}</span>
         </div>
       ) : null}
       <ConfirmDialog open={confirmEmpty && !readOnly && !checked.size} onOpenChange={setConfirmEmpty}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { listWorkforceSubstitutions, type WorkforceSubstitutionPage } from '@/entities/workforce-substitution/api/workforce-substitution-client';
+import { ApiError } from '@/shared/api/fetcher';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { formatUiDate } from '@/shared/lib/format-date';
 import { Alert, Badge, Button, EmptyState, Field, LoadingState, PageHeader, Surface } from '@/shared/ui/foundation';
@@ -15,7 +16,7 @@ import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 import styles from './workforce-substitution-list.module.css';
 
 const statuses: Record<string, string> = { planned: 'Запланирована', active: 'Действует', completed: 'Завершена', cancelled: 'Отменена' };
-type Result = { key: string; data?: WorkforceSubstitutionPage; error?: string };
+type Result = { key: string; data?: WorkforceSubstitutionPage; error?: string; denied?: boolean };
 
 export function WorkforceSubstitutionList(): React.JSX.Element {
   const params = useSearchParams();
@@ -39,11 +40,19 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
       void listWorkforceSubstitutions({ objectId, q, from, to, page, limit }, controller.signal)
         .then((data) => { if (active) setResult({ key, data }); })
         .catch((error: unknown) => {
-          if (active) setResult({ key, error: error instanceof Error ? error.message : 'Не удалось загрузить кадровые подмены.' });
+          if (active) setResult({ key, denied: error instanceof ApiError && error.statusCode === 403, error: error instanceof Error ? error.message : 'Не удалось загрузить кадровые подмены.' });
         });
     }, 200);
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
   }, [key, objectId, q, from, to, page, limit]);
+
+  if (workspacePeople && current?.denied) {
+    return <div className={styles.page} data-people="cover">
+      <PageHeader title="Кадровые подмены" />
+      <EmptyState role="alert" title="Нет доступа к кадровым подменам" description={current.error}
+        action={<Button onClick={() => setRetry((value) => value + 1)}>Проверить доступ и повторить</Button>} />
+    </div>;
+  }
 
   return <div className={styles.page} data-people={workspacePeople ? "cover" : undefined}>
     <PageHeader title="Кадровые подмены" description="Сотрудники, периоды и объекты в доступной вам области. Только просмотр." />
