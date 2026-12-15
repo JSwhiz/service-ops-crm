@@ -99,6 +99,23 @@ function UserAbsencesContent(): React.JSX.Element {
     : (searchParams.get('from')?.slice(0, 7) ?? today.slice(0, 7));
   const bounds = useMemo(() => monthBounds(monthKey), [monthKey]);
   const monthDays = useMemo(() => isoMonthDays(bounds.year, bounds.month), [bounds.month, bounds.year]);
+  const [compact, setCompact] = useState(false);
+  const [period, setPeriod] = useState<{ month: string; start: number } | null>(null);
+  const [fullMonth, setFullMonth] = useState(false);
+  useEffect(() => {
+    if (!workspaceSystem) return;
+    const media = window.matchMedia('(max-width: 1000px)');
+    const sync = () => setCompact(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  const firstOffset = (new Date(monthDays[0] + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  const monday = Math.floor((Math.max(0, monthDays.indexOf(today)) + firstOffset) / 7) * 7 - firstOffset;
+  const start = period?.month === monthKey ? period.start : monday;
+  const weekly = compact && !fullMonth;
+  const displayedDays = weekly ? monthDays.slice(Math.max(start, 0), start + 7) : monthDays;
+
   const [items, setItems] = useState<UserAbsenceItem[]>([]);
   const [users, setUsers] = useState<UserAbsenceUserOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -276,7 +293,7 @@ function UserAbsencesContent(): React.JSX.Element {
 
   return (
     <div className={styles.root}>
-      <h1 className={workspaceSystem ? 'ws-module-title' : styles.visuallyHidden}>Календарь пользователей</h1>
+      <h1 className={workspaceSystem ? 'ws-module-title' : styles.visuallyHidden}>{workspaceSystem ? 'Календарь отсутствий' : 'Календарь пользователей'}</h1>
       {workspaceSystem && <nav className="ws-jumps" aria-label="Вид календаря">
         <a href="#absence-grid">По дням</a>
         <a href="#absence-agenda-title">Записи за месяц</a>
@@ -354,29 +371,42 @@ function UserAbsencesContent(): React.JSX.Element {
 
       <section id={workspaceSystem ? 'absence-grid' : undefined} className={styles.calendarSurface} aria-label={`Календарь отсутствий: ${monthTitle}`} aria-busy={checkingAccess}>
         {checkingAccess ? <div className={styles.empty}>Загрузка календаря…</div> : loadFailed ? <div className={styles.empty}><Button onClick={() => void load()}>Повторить загрузку календаря</Button></div> : visibleUsers.length === 0 ? <div className={styles.empty}>Пользователи не найдены.</div> : (
-          <div className={styles.gridScroll} role="region" aria-label="Календарь по дням; прокручивайте по горизонтали">
+          <>
+          {compact && <div className={styles.weekBar}>
+            {weekly && displayedDays[0] && <>
+              <Button aria-label="Предыдущая неделя" disabled={start <= 0}
+                onClick={() => setPeriod({ month: monthKey, start: start - 7 })}>‹</Button>
+              <strong aria-live="polite">{formatDay(displayedDays[0])} – {formatDay(displayedDays[displayedDays.length - 1] ?? displayedDays[0])}</strong>
+              <Button aria-label="Следующая неделя" disabled={start + 7 >= monthDays.length}
+                onClick={() => setPeriod({ month: monthKey, start: start + 7 })}>›</Button>
+            </>}
+            <Button onClick={() => setFullMonth(!fullMonth)}>{weekly ? 'Весь месяц' : 'По неделям'}</Button>
+          </div>}
+          <div className={styles.gridScroll} data-week={weekly || undefined} role="region"
+            aria-label={weekly ? 'Дни выбранной недели в этом месяце' : 'Календарь по дням; прокручивайте по горизонтали'}>
             <table className={styles.calendarGrid}>
-              <thead><tr><th scope="col" className={styles.personHeader}>Пользователь</th>{monthDays.map((date) => {
+              <thead><tr><th scope="col" className={styles.personHeader}>Пользователь</th>{displayedDays.map((date) => {
                 const day = Number(date.slice(-2));
                 const weekDay = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
                 return <th scope="col" key={date} aria-label={formatDay(date)} className={`${styles.dayHeader} ${date === today ? styles.today : ''}`}><span>{weekDay}</span><strong>{day}</strong></th>;
               })}</tr></thead>
               <tbody>{visibleUsers.map((entry) => <tr key={entry.id}>
                 <th scope="row" className={styles.personCell}><strong>{entry.fullName || entry.login}</strong><small>{entry.login}</small></th>
-                {monthDays.map((date) => {
+                {displayedDays.map((date) => {
                   const item = eventForDay(visibleItems, entry.id, date);
                   const canEdit = accessCurrent && item?.capabilities?.canUpdate === true;
                   const canCreateForUser = accessCurrent && entry.capabilities?.canCreate === true;
                   const comment = item?.capabilities?.canViewPrivateReasons ? item.comment : null;
                   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
                   return <td key={date} className={`${styles.dayCell} ${weekday === 0 || weekday === 6 ? styles.weekend : ''} ${date === today ? styles.today : ''}`}>
-                    {item ? <button type="button" className={`${styles.event} ${styles[item.absenceType]}`} title={`${eventLabel(item)}${comment ? `\n${comment}` : ''}`} aria-label={`${entry.fullName}, ${date}, ${eventLabel(item)}${comment ? `, ${comment}` : ''}${canEdit ? ', изменить' : ''}`} onClick={() => canEdit ? openEdit(item) : undefined} disabled={!canEdit || savePending || deletePending}><span>{item.startDate === date ? TYPE_LABELS[item.absenceType] : ' '}</span></button>
+                    {item ? <button type="button" className={`${styles.event} ${styles[item.absenceType]}`} title={`${eventLabel(item)}${comment ? `\n${comment}` : ''}`} aria-label={`${entry.fullName}, ${date}, ${eventLabel(item)}${comment ? `, ${comment}` : ''}${canEdit ? ', изменить' : ''}`} onClick={() => canEdit ? openEdit(item) : undefined} disabled={!canEdit || savePending || deletePending}><span>{weekly ? TYPE_LABELS[item.absenceType].slice(0, 2) : item.startDate === date ? TYPE_LABELS[item.absenceType] : ' '}</span></button>
                       : canCreateForUser ? <button type="button" className={styles.addDay} disabled={savePending || deletePending} aria-label={`Добавить отсутствие: ${entry.fullName}, ${formatDay(date)}`} onClick={() => openCreate(date, entry.id)}>+</button> : null}
                   </td>;
                 })}
               </tr>)}</tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

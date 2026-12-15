@@ -412,11 +412,23 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
   }
 
   const today = getTodayDate();
-  const [dayView, setDayView] = useState(false);
+  const [viewChoice, setCalendarView] = useState<'month' | 'day' | 'managers' | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!workspaceOrders) return;
+    const media = window.matchMedia('(max-width: 760px)');
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  const calendarView = viewChoice ?? (narrow ? 'day' : 'month');
   const [picked, setPicked] = useState('');
   const dates = calendar?.managers[0]?.days.map(day => day.date) ?? [];
   const selectedDate = dates.includes(picked) ? picked : dates.includes(today) ? today : dates[0];
   const dayIndex = selectedDate ? dates.indexOf(selectedDate) : -1;
+  const offset = dates[0] ? (new Date(dates[0] + 'T00:00:00Z').getUTCDay() + 6) % 7 : 0;
+  const weekStart = Math.floor((dayIndex + offset) / 7) * 7 - offset;
   const mobileManager =
     calendar?.managers.find((manager) => manager.user.id === managerUserId) ??
     (workspaceOrders && !managerUserId ? calendar?.managers.find(manager => manager.user.id === user?.id) : undefined) ??
@@ -444,9 +456,8 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
       <AccessSnapshotBoundary blocked={!confirmationAllowed}>{confirmDialog}</AccessSnapshotBoundary>
       {workspaceOrders ? <div className="order-heading">
         <h1>Календарь заказов</h1>
-        {user?.capabilities?.canAccessApprovals ? (
-          <Link className="order-date-link" href="/approvals?approvalType=one_time_manager_availability">Согласования →</Link>
-        ) : null}
+        {canCreateOrder && <CreateNavigationLink className="ui-button ui-button--primary calendar-create"
+          title="Создать заказ" aria-label="Создать заказ" href="/one-time-orders/new"><PlusIcon /></CreateNavigationLink>}
       </div> : null}
       <Surface padding="md" className={`filter-panel ${calendarStyles.oneTimeCalendarToolbar}`}>
         <div className={calendarStyles.oneTimeCalendarMonthNav}>
@@ -531,7 +542,10 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
               Добавить запись
             </Button>
           ) : null}
-          {canCreateOrder ? (
+          {workspaceOrders && user?.capabilities?.canAccessApprovals && (
+            <Link className="order-date-link" href="/approvals?approvalType=one_time_manager_availability">Согласования →</Link>
+          )}
+          {!workspaceOrders && canCreateOrder ? (
             <CreateNavigationLink className="ui-button ui-button--primary" href="/one-time-orders/new">
               <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать заказ
             </CreateNavigationLink>
@@ -539,14 +553,17 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
         </div>
       </Surface>
 
-      <div className={calendarStyles.oneTimeCalendarLegend} aria-label="Обозначения календаря">
+      {workspaceOrders && calendarView !== 'managers' ? <div className="order-signals" aria-label="Обозначения календаря">
+        {['Заказ', 'Доступность', 'Заявка', 'Конфликт'].map((name, index) =>
+          <span key={name}><i aria-hidden="true" data-signal={index} />{name}</span>)}
+      </div> : <div className={calendarStyles.oneTimeCalendarLegend} aria-label="Обозначения календаря">
         {AVAILABILITY_OPTIONS.map((option) => (
           <span key={option.value} data-availability={option.value}>
             {option.label}
           </span>
         ))}
         <span className={calendarStyles.oneTimeCalendarLegendWarning}>Конфликт расписания</span>
-      </div>
+      </div>}
 
       {error ? <Surface padding="md" className={calendarStyles.oneTimeCalendarError}>{error}</Surface> : null}
       {isLoading ? (
@@ -556,10 +573,32 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
       ) : (
         <>
           {workspaceOrders && <div className="ops-scopes" role="group" aria-label="Вид календаря">
-            <button type="button" aria-pressed={!dayView} onClick={() => setDayView(false)}>Месяц</button>
-            <button type="button" aria-pressed={dayView} onClick={() => setDayView(true)}>День</button>
+            <button type="button" aria-pressed={calendarView === 'month'} onClick={() => setCalendarView('month')}>Месяц</button>
+            <button type="button" aria-pressed={calendarView === 'day'} onClick={() => setCalendarView('day')}>День</button>
+            <button type="button" aria-pressed={calendarView === 'managers'} onClick={() => setCalendarView('managers')}>По менеджерам</button>
           </div>}
-          {workspaceOrders && dayView ? <div className="orders-agenda">
+          {workspaceOrders && calendarView !== 'managers' ? <div className="order-planner" data-month={calendarView === 'month' || undefined}>
+            <div className="order-dates" role="group" aria-label="Выбрать дату">
+              {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(label => <span key={label}>{label}</span>)}
+              {dates.map((date, index) => {
+                if (calendarView === 'day' && (index < weekStart || index >= weekStart + 7)) return null;
+                const signals = calendar.managers.map(manager => manager.days[index]).filter(day => day?.date === date);
+                const flags = [
+                  signals.some(day => day?.orders.length) && 'Есть заказы',
+                  signals.some(day => day?.availability) && 'Есть отметки доступности',
+                  signals.some(day => day?.pendingRequests.length) && 'Есть заявки',
+                  signals.some(day => day && day.conflictLevel !== 'none') && 'Есть конфликты',
+                ];
+                return <button type="button" key={date} style={{ gridColumn: (index + offset) % 7 + 1 }}
+                  aria-label={[formatDate(date), ...flags].filter(Boolean).join(', ')}
+                  aria-current={date === today ? 'date' : undefined}
+                  aria-pressed={date === selectedDate} onClick={() => setPicked(date)}>
+                  {Number(date.slice(-2))}
+                  <span aria-hidden="true">{flags.map((flag, pos) => flag && <i key={pos} data-signal={pos} />)}</span>
+                </button>;
+              })}
+            </div>
+            <div className="orders-agenda">
             {selectedDate && <div>
               <Button aria-label="Предыдущий день" disabled={dayIndex <= 0} onClick={() => setPicked(dates[dayIndex - 1]!)}>‹</Button>
               <strong aria-live="polite">{formatDate(selectedDate, { weekday: 'short', day: 'numeric', month: 'long' })}</strong>
@@ -574,11 +613,14 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
               }}>
                 <strong>{getUserDisplayName(manager.user)}{!manager.isActive && ' · Неактивен'}</strong>
                 <span>{orderCount(day.orders.length)} {conflictLabel(day.conflictLevel)}
+                  {day.orders.length === 1 && day.orders[0]?.relatedOrder && !day.orders[0].detailsRestricted
+                    ? ' · ' + day.orders[0].relatedOrder.title : ''}
                   {day.pendingRequests.length ? ' · На согласовании ' + day.pendingRequests.length : ''}
                   {day.availability ? ' · ' + availabilityLabel(day.availability.entryType) : ''}</span>
                 <span aria-hidden="true">›</span>
               </button> : <p key={manager.user.id}>{getUserDisplayName(manager.user)} · Нет данных на эту дату</p>;
             })}
+            </div>
           </div> : <>
           <Surface padding="md" className={`data-table-shell ${calendarStyles.oneTimeCalendarGridShell}`}>
             <table className={calendarStyles.oneTimeCalendarGrid}>

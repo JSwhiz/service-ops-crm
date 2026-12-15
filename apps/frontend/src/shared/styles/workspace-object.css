@@ -169,7 +169,7 @@
 }
 
 .object-review { min-width: 0; padding-block: 12px; border-block: 1px solid var(--ui-border); overflow-wrap: anywhere; }
-.object-review summary { font-size: 15px; color: var(--ui-accent); font-weight: 600; cursor: pointer; padding: 10px 0; }
+.object-review h2 { margin: 0 0 16px; font-size: 18px; }
 .object-review button { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; background: transparent; color: var(--ui-text); text-align: left; cursor: pointer; }
 .object-review button:hover { color: var(--ui-accent); }
 /* Preserve the same form and native validation. Reveal any invalid sections. */
@@ -178,3 +178,44 @@
 [data-object-editor=edit]:has(#edit-main) form:has(#edit-main) > div:first-child { display: none; }
 [data-object-editor=edit]:has(#edit-main) :is(#edit-setup,#edit-status):not(:target) { display: none; }
 [data-object-editor=edit]:has(:is(#edit-setup,#edit-status):target) form:has(#edit-main):not(:has(:invalid)) { display: none; }
+
+
+.object-question { margin: 0 0 8px; font-size: clamp(20px,1.8vw,26px); line-height: 1.2; letter-spacing: -.025em; }
+.object-review { grid-column: 1/-1; }
+.object-review p { color: var(--ui-text-secondary); margin: 6px 0 12px; }
+.object-review button { min-height: 44px; gap: 8px; border-top: 1px solid var(--ui-border); }
+.object-edit-layout { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 16px; }
+[data-object-editor] :is(input:not([type=checkbox],[type=radio],[type=file]), textarea, select, button[role=combobox]):not([aria-invalid=true]):not(:focus):not(:disabled) {
+  background-color: var(--ui-canvas);
+  border: 1px solid transparent;
+  border-bottom-color: var(--ui-border-strong);
+  border-radius: 7px 7px 3px 3px;
+  box-shadow: none;
+  min-height: 40px;
+}
+@media (min-width:1120px) {
+  [data-object-editor=create][data-basic=true] .object-review { grid-column: 3; border: 0; border-left: 1px solid var(--ui-border); padding: 0 0 0 22px; }
+}
+@media (min-width: 861px) {
+  .object-edit-layout { grid-template-columns: minmax(190px,20%) minmax(0,1fr); gap: 20px 36px; }
+  .object-edit-layout > :not(nav) { grid-column: 2; min-width: 0; }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] {
+    display: grid; align-content: start; grid-row: 1 / span 4; position: sticky; top: 76px;
+    background: var(--ui-surface); border: none; padding: 0; gap: 2px;
+  }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] a {
+    display: flex; align-items: center; font-size: 14px; white-space: normal; color: var(--ui-text-secondary);
+    padding: 10px; min-height: 44px; box-shadow: none; border: none; border-radius: 8px;
+  }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] a:hover { background: var(--ui-canvas); }
+  .object-edit-layout:is(:not(:has([id^=edit-]:target)),:has(#edit-main:target)) nav[aria-label="Разделы редактирования"] a[href="#edit-main"],
+  .object-edit-layout:has(#edit-season:target) nav[aria-label="Разделы редактирования"] a[href="#edit-season"],
+  .object-edit-layout:has(#edit-rates:target) nav[aria-label="Разделы редактирования"] a[href="#edit-rates"],
+  .object-edit-layout:has(#edit-instructions:target) nav[aria-label="Разделы редактирования"] a[href="#edit-instructions"],
+  .object-edit-layout:has(#edit-setup:target) nav[aria-label="Разделы редактирования"] a[href="#edit-setup"],
+  .object-edit-layout:has(#edit-status:target) nav[aria-label="Разделы редактирования"] a[href="#edit-status"] {
+    background: var(--ui-accent-subtle); color: var(--ui-accent); font-weight: 600;
+  }
+  .object-edit-layout form:has(#edit-main) { margin: 0; padding: 0; border: 0; box-shadow: none; }
+  .object-edit-layout #edit-main::before { content: attr(aria-label); font-size: 18px; font-weight: 650; }
+}

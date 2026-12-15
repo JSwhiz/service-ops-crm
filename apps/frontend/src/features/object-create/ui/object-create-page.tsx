@@ -742,6 +742,15 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
             onChange={changeSection} />
         </div>
         <Surface className={styles.editorPanel} padding="md">
+          {workspaceObjectDetail && createCaps?.base && <h2 className="object-question">
+            {({
+              basic: 'Как называется объект и где он находится?',
+              contract: 'С кем заключён договор?',
+              staffing: 'Кто будет работать на объекте?',
+              payment: 'Какие условия оплаты действуют?',
+              instructions: 'Что нужно знать команде?',
+            } as Record<string, string>)[activeSection]}
+          </h2>}
       {projectionError ? <Alert tone="danger" action={<Button onClick={() => setProjectionRetry(value => value + 1)}>Повторить</Button>}>{projectionError}</Alert> : !createCaps ? <Alert tone="info">Проверяем права создания…</Alert> : null}
       {draftError ? <Alert tone="warning" role="alert">{draftError}</Alert> : null}
       {draftNotice ? (
@@ -1053,18 +1062,8 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
       </form>
       </DateInputDraftContext.Provider>
         </Surface>
-      </div>
-      {workspaceObjectDetail ? <nav className="object-steps" aria-label="Переход между разделами формы">
-        {OBJECT_CREATE_SECTIONS.map((section, index) => {
-          const offset = index - OBJECT_CREATE_SECTIONS.findIndex(entry => entry.id === activeSection);
-          if (Math.abs(offset) !== 1) return null;
-          return <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
-            {offset < 0 ? '← Назад' : section.label + ' →'}
-          </button>;
-        })}
-      </nav> : null}
-      {workspaceObjectDetail && createCaps?.base && <details className="object-review">
-        <summary>Проверить перед созданием</summary>
+      {workspaceObjectDetail && createCaps?.base && <aside className="object-review" aria-label="План объекта">
+        <h2 className="ui-section-title">Карточка объекта</h2>
         <strong>{form.name.trim() || 'Укажите название'}</strong>
         <p>{form.address.trim() || 'Укажите адрес'}</p>
         {OBJECT_CREATE_SECTIONS.map(section => (
@@ -1078,7 +1077,17 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
             {' · На смену '}{position.requiredPerShift || '—'} · Групп {position.groups.length}
           </p>
         ))}
-      </details>}
+      </aside>}
+      </div>
+      {workspaceObjectDetail ? <nav className="object-steps" aria-label="Переход между разделами формы">
+        {OBJECT_CREATE_SECTIONS.map((section, index) => {
+          const offset = index - OBJECT_CREATE_SECTIONS.findIndex(entry => entry.id === activeSection);
+          if (Math.abs(offset) !== 1) return null;
+          return <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
+            {offset < 0 ? '← Назад' : section.label + ' →'}
+          </button>;
+        })}
+      </nav> : null}
       <div className={styles.actionBar}>
         <div className={styles.actions}>
           <span className={styles.saveState} role="status">

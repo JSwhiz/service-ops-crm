@@ -138,7 +138,10 @@ export default function EditObjectPage({
 
   return (
     <div className={`ui-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'edit' : undefined}>
-      <PageTitle title={accessBlocked ? 'Редактирование объекта' : `Редактирование: ${item.name}`} />
+      {workspaceObjectDetail && !accessBlocked ? <header>
+        <PageTitle title="Редактирование" />
+        <div className="ui-text-muted">{item.name}</div>
+      </header> : <PageTitle title={accessBlocked ? 'Редактирование объекта' : `Редактирование: ${item.name}`} />}
 
       {accessBlocked ? <div className={styles.notice}>Проверяем доступ к объекту. Черновик сохранён.</div> : null}
       {!accessBlocked && !allowEditObject && !canManageCompensationRates ? <div className={styles.error}>Право редактирования отозвано. Черновик сохранён; сохранение недоступно.</div> : null}
@@ -160,6 +163,8 @@ export default function EditObjectPage({
         }}>Проверить сохранённый объект</Button>
       </div> : null}
       <AccessSnapshotBoundary blocked={accessBlocked}>
+      <div className={workspaceObjectDetail && allowEditObject ? 'object-edit-layout' : undefined}
+        style={workspaceObjectDetail && allowEditObject ? undefined : { display: 'contents' }}>
       {allowEditObject && workspaceObjectDetail ? <details className="object-edit-jump">
         <summary>Перейти к разделу</summary>
         <nav aria-label="Быстрый переход" onClick={event => {
@@ -232,6 +237,7 @@ export default function EditObjectPage({
         }}
       /></section> : null}
 
+      </div>
       </AccessSnapshotBoundary>
 
       <div className={styles.backRow}>

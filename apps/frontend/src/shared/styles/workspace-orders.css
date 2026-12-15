@@ -364,3 +364,42 @@
   .orders-agenda > button span { grid-column: 1; }
   .orders-agenda > button span:last-child { grid-column: 2; grid-row: 1; }
 }
+
+.order-planner { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.order-dates { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; min-width: 0; }
+.order-dates > span {
+  color: var(--ui-text-secondary); font-size: 13px; font-weight: 550; text-align: center;
+  background: var(--ui-canvas); padding: 6px 0;
+}
+.order-dates button {
+  display: grid; place-content: center; gap: 5px; background: var(--ui-surface); color: var(--ui-text);
+  border: 0; border-bottom: 1px solid var(--ui-border); min-height: 46px; cursor: pointer;
+  font: 550 14px/1.2 var(--ui-font-sans); font-variant-numeric: tabular-nums;
+}
+.order-dates button:is(:hover,[aria-pressed=true]) { background: var(--ui-accent-subtle); }
+.order-dates button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+.order-dates button[aria-current=date] { color: var(--ui-accent); font-weight: 750; }
+.order-dates button span { min-height: 6px; display: flex; gap: 2px; justify-content: center; }
+:is(.order-dates,.order-signals) i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-accent); }
+:is(.order-dates,.order-signals) i[data-signal="1"] { background: var(--ui-text-secondary); }
+:is(.order-dates,.order-signals) i[data-signal="2"] { background: var(--ui-warning); }
+:is(.order-dates,.order-signals) i[data-signal="3"] { background: var(--ui-danger); }
+.order-planner .orders-agenda { min-width: 0; }
+.order-planner .orders-agenda > div { justify-content: space-between; gap: 6px; }
+.order-planner .orders-agenda > button { grid-template-columns: minmax(0,1fr) 20px; gap: 4px; padding: 12px 4px; overflow-wrap: anywhere; }
+.order-planner .orders-agenda > button span:not(:last-child) { grid-column: 1; font-size: 13px; color: var(--ui-text-secondary); }
+.order-planner .orders-agenda > button span:last-child { grid-column: 2; grid-row: 1/3; }
+@media (min-width:1000px) {
+  .order-planner[data-month] { grid-template-columns: minmax(0,1.7fr) minmax(300px,1fr); gap: 28px; }
+  .order-planner[data-month] .order-dates button { min-height: clamp(68px,8.5vh,100px); }
+  .order-planner[data-month] .orders-agenda { border-left: 1px solid var(--ui-border); padding-left: 20px; }
+}
+
+.order-signals, .order-signals span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.order-signals { gap: 6px 16px; color: var(--ui-text-secondary); font-size: 13px; }
+[data-orders] .order-heading .calendar-create { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+@media (max-width:760px) {
+  .order-signals { gap: 4px 10px; font-size: 12px; }
+  [data-orders=calendar] [data-calendar-actions] .order-date-link { grid-column: 1/-1; justify-self: start; }
+  [data-orders=calendar] .order-planner .orders-agenda button { min-height: 44px; }
+}

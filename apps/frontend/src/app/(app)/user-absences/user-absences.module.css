@@ -560,3 +560,12 @@
     min-height: 44px;
   }
 }
+
+.weekBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; padding-block: 8px; }
+.weekBar button { min-width: 44px; min-height: 44px; padding: 6px 10px; }
+.weekBar strong { font-size: 13px; }
+.gridScroll[data-week] .calendarGrid { width: 100%; }
+.gridScroll[data-week] :is(.personHeader,.personCell) { width: 34%; min-width: 0; padding: 6px 4px; overflow-wrap: anywhere; }
+.gridScroll[data-week] :is(.dayHeader,.dayCell) { width: auto; min-width: 0; padding: 0; }
+.gridScroll[data-week] .event { min-height: 44px; font-size: 11px; text-align: center; }
+.gridScroll[data-week] .addDay { opacity: 1; }
