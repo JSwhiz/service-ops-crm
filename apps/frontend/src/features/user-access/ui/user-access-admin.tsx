@@ -108,7 +108,7 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
     {data ? <Surface padding="none" aria-busy={busy}>
       {data.items.length ? <DataTable data-list={workspaceSystem ? 'users' : undefined} label="Пользователи CRM">
         <thead><tr><th scope="col">Пользователь</th><th scope="col">Роли</th><th scope="col">Активность</th><th scope="col">Действие</th></tr></thead>
-        <tbody>{data.items.map((item) => <tr key={item.id}>
+        <tbody>{data.items.map((item) => <tr key={item.id} data-editing={workspaceSystem && selectedId === item.id || undefined}>
           <td><strong className={styles.fullName}>{item.fullName || 'Имя не указано'}</strong><span className={styles.login}>{item.login}</span></td>
           <td>{item.roleCodes.map(getUserRoleLabel).join(', ') || 'Роли не назначены'}</td>
           <td>{item.isActive ? 'Активен' : 'Неактивен'}</td>

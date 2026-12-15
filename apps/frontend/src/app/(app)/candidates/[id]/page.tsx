@@ -444,6 +444,9 @@ export default function CandidatePage({
       : []),
   ];
 
+  const replyDue = (candidate.slaState === 'awaiting_response' || candidate.slaState === 'overdue') &&
+    !candidate.deletedAt && candidate.capabilities.canRespond;
+
   return (
     <div className={card.page}>
       <BackLink href="/candidates">Кандидаты</BackLink>
@@ -609,8 +612,11 @@ export default function CandidatePage({
       />
 
       {workspaceHR && <nav aria-label="Разделы кандидата" className="ws-jumps">
+        {replyDue &&
+          <a className="candidate-reply" href="#candidate-feedback">Ответить</a>}
         <a href="#candidate-comment">Сведения</a>
-        <a href="#candidate-feedback">Обратная связь</a>
+        {!(replyDue) &&
+          <a href="#candidate-feedback">Обратная связь</a>}
         <a href="#candidate-team">Менеджеры</a>
         <a href="#candidate-history">История</a>
       </nav>}
@@ -768,7 +774,7 @@ export default function CandidatePage({
             )}
           </Surface>
 
-          <Surface id={workspaceHR ? 'candidate-feedback' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
+          <Surface data-awaiting={workspaceHR && replyDue || undefined} id={workspaceHR ? 'candidate-feedback' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>Обратная связь</h2>
               {candidate.responses.length ? (

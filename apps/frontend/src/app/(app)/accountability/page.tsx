@@ -722,6 +722,18 @@ export default function AccountabilityPage(): React.JSX.Element {
           aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
+          {workspaceFinance && visibleAccountItems.length > 0 && (
+            <aside className="ledger-owners" aria-label="Открытые и ранее использованные счета">
+              <h2 className="ui-section-title">Счета</h2>
+              {visibleAccountItems.map(item => (
+                <button key={item.accountId} type="button" disabled={isIssuingFunding}
+                  aria-pressed={item.user.id === selectedUserId} onClick={() => selectReviewedUser(item.user.id)}>
+                  <span>{getUserDisplayName(item.user)}<small>{getAccountabilityAccountStatusLabel(item.status)}</small></span>
+                  <strong>{formatMoney(item.summary.currentBalance)}</strong>
+                </button>
+              ))}
+            </aside>
+          )}
           <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
             <div className="ui-section-header">
               <div>

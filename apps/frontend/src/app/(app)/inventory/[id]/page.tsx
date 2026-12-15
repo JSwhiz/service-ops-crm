@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -371,6 +372,111 @@ export default function InventoryItemDetailPage({
     </div>
   );
 
+  const management = item && (item.capabilities.canEditCatalog || item.capabilities.canDelete || (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
+            <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
+              <div className="ui-section-header">
+                <div>
+                  <div className="ui-section-title">Управление карточкой</div>
+                  <div className="ui-text-muted">
+                    {item.isActive
+                      ? 'Удаление доступно только при нулевом остатке и без незавершённых операций.'
+                      : item.deletedAt
+                        ? `Удалена ${new Date(item.deletedAt).toLocaleString('ru-RU')}. История движений сохранена.`
+                        : 'Позиция недоступна для новых складских операций.'}
+                  </div>
+                </div>
+                {item.isActive ? (
+                  item.capabilities.canDelete ? (
+                    <Button variant="danger"
+                      onClick={() => setConfirmation({ action: 'delete', revision: loadedAccessRevision, version: item.version })}
+                    >
+                      Удалить
+                    </Button>
+                  ) : null
+                ) : (
+                  (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
+                    <Button
+                      disabled={isItemActionPending}
+                      onClick={() => setConfirmation({ action: 'restore', revision: loadedAccessRevision, version: item.version })}
+                    >
+                      {isItemActionPending ? 'Восстанавливаем...' : 'Восстановить'}
+                    </Button>
+                  ) : null
+                )}
+              </div>
+
+              {confirmedAction === 'delete' && item.isActive && item.capabilities.canDelete ? (
+                <Alert tone="warning">
+                  <strong>Удалить «{item.name}»?</strong>
+                  {item.deletionState.mode === 'hard' ? (
+                    <div>
+                      Карточка ещё не использовалась и будет удалена безвозвратно.
+                    </div>
+                  ) : (
+                    <div>
+                      Позиция исчезнет из рабочего каталога. История движений сохранится.
+                    </div>
+                  )}
+                  <div>
+                    Остаток: {formatInventoryQuantity(item.currentStock, item.unit)}
+                  </div>
+                  {item.deletionState.blockerCodes.map((code) => (
+                    <div key={code}>{getDeleteBlockerLabel(code)}</div>
+                  ))}
+                  <div className="ui-inline">
+                    <Button variant="danger"
+                      disabled={!item.deletionState.canDelete || isItemActionPending}
+                      onClick={() => void handleDelete()}
+                    >
+                      {isItemActionPending ? 'Удаляем...' : 'Удалить'}
+                    </Button>
+                    <Button
+                      onClick={() => setConfirmation(null)}
+                      disabled={isItemActionPending}
+                    >
+                      Отмена
+                    </Button>
+                  </div>
+                </Alert>
+              ) : null}
+
+              {confirmedAction === 'restore' && !item.isActive && (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
+                <Alert tone="warning">
+                  <strong>Восстановить «{item.name}»?</strong>
+                  <div className="ui-inline">
+                    <Button variant="primary" disabled={isItemActionPending} onClick={() => void handleRestore()}>
+                      Восстановить позицию
+                    </Button>
+                    <Button disabled={isItemActionPending} onClick={() => setConfirmation(null)}>Отмена</Button>
+                  </div>
+                </Alert>
+              ) : null}
+
+              {item.isActive && item.deletionState.blockerCodes.length > 0 ? (
+                <div className="ui-text-muted">
+                  Удаление сейчас недоступно: {' '}
+                  {item.deletionState.blockerCodes
+                    .map((code) => getDeleteBlockerLabel(code))
+                    .join(' ')}
+                </div>
+              ) : null}
+
+              {itemActionError ? (
+                <div className="form-error">
+                  {itemActionError}{' '}
+                  <Button
+
+                    onClick={() => {
+                      void getInventoryItemById(item.id).then(setItem);
+                    }}
+                  >
+                    Загрузить актуальные данные
+                  </Button>
+                </div>
+              ) : null}
+            </Surface>
+          ) : null);
+
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
       <BackLink href="/inventory">Расходники</BackLink>
@@ -494,111 +600,7 @@ export default function InventoryItemDetailPage({
             />
           ) : null}
 
-          {item.capabilities.canEditCatalog || item.capabilities.canDelete || (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
-            <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
-              <div className="ui-section-header">
-                <div>
-                  <div className="ui-section-title">Управление карточкой</div>
-                  <div className="ui-text-muted">
-                    {item.isActive
-                      ? 'Удаление доступно только при нулевом остатке и без незавершённых операций.'
-                      : item.deletedAt
-                        ? `Удалена ${new Date(item.deletedAt).toLocaleString('ru-RU')}. История движений сохранена.`
-                        : 'Позиция недоступна для новых складских операций.'}
-                  </div>
-                </div>
-                {item.isActive ? (
-                  item.capabilities.canDelete ? (
-                    <Button variant="danger"
-                      onClick={() => setConfirmation({ action: 'delete', revision: loadedAccessRevision, version: item.version })}
-                    >
-                      Удалить
-                    </Button>
-                  ) : null
-                ) : (
-                  (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
-                    <Button
-                      disabled={isItemActionPending}
-                      onClick={() => setConfirmation({ action: 'restore', revision: loadedAccessRevision, version: item.version })}
-                    >
-                      {isItemActionPending ? 'Восстанавливаем...' : 'Восстановить'}
-                    </Button>
-                  ) : null
-                )}
-              </div>
-
-              {confirmedAction === 'delete' && item.isActive && item.capabilities.canDelete ? (
-                <Alert tone="warning">
-                  <strong>Удалить «{item.name}»?</strong>
-                  {item.deletionState.mode === 'hard' ? (
-                    <div>
-                      Карточка ещё не использовалась и будет удалена безвозвратно.
-                    </div>
-                  ) : (
-                    <div>
-                      Позиция исчезнет из рабочего каталога. История движений сохранится.
-                    </div>
-                  )}
-                  <div>
-                    Остаток: {formatInventoryQuantity(item.currentStock, item.unit)}
-                  </div>
-                  {item.deletionState.blockerCodes.map((code) => (
-                    <div key={code}>{getDeleteBlockerLabel(code)}</div>
-                  ))}
-                  <div className="ui-inline">
-                    <Button variant="danger"
-                      disabled={!item.deletionState.canDelete || isItemActionPending}
-                      onClick={() => void handleDelete()}
-                    >
-                      {isItemActionPending ? 'Удаляем...' : 'Удалить'}
-                    </Button>
-                    <Button
-                      onClick={() => setConfirmation(null)}
-                      disabled={isItemActionPending}
-                    >
-                      Отмена
-                    </Button>
-                  </div>
-                </Alert>
-              ) : null}
-
-              {confirmedAction === 'restore' && !item.isActive && (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
-                <Alert tone="warning">
-                  <strong>Восстановить «{item.name}»?</strong>
-                  <div className="ui-inline">
-                    <Button variant="primary" disabled={isItemActionPending} onClick={() => void handleRestore()}>
-                      Восстановить позицию
-                    </Button>
-                    <Button disabled={isItemActionPending} onClick={() => setConfirmation(null)}>Отмена</Button>
-                  </div>
-                </Alert>
-              ) : null}
-
-              {item.isActive && item.deletionState.blockerCodes.length > 0 ? (
-                <div className="ui-text-muted">
-                  Удаление сейчас недоступно: {' '}
-                  {item.deletionState.blockerCodes
-                    .map((code) => getDeleteBlockerLabel(code))
-                    .join(' ')}
-                </div>
-              ) : null}
-
-              {itemActionError ? (
-                <div className="form-error">
-                  {itemActionError}{' '}
-                  <Button
-
-                    onClick={() => {
-                      void getInventoryItemById(item.id).then(setItem);
-                    }}
-                  >
-                    Загрузить актуальные данные
-                  </Button>
-                </div>
-              ) : null}
-            </Surface>
-          ) : null}
-
+          {!workspaceResources && management}
           {referencesError ? <Alert tone="warning" role="alert">Списки объектов и заказов не загрузились. Обновите страницу перед выбором назначения движения.</Alert> : null}
 
           {item.isActive ? <AccessSnapshotBoundary blocked={!item.capabilities.canCreateMovement}>
@@ -753,6 +755,12 @@ export default function InventoryItemDetailPage({
                 onPageChange={setMovementPage} /> : null}
             </>
           ) : null}
+          {workspaceResources && management && (item.isActive && !confirmation && !itemActionError ? (
+            <details className="ws-remove">
+              <summary>Управление карточкой</summary>
+              {management}
+            </details>
+          ) : management)}
         </div>
       ) : (
         <Surface padding="md">Расходник не найден.</Surface>

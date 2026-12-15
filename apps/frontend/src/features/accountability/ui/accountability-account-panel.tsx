@@ -217,6 +217,8 @@ export function AccountabilityAccountPanel({
                 .join(' · ')}
             </div>
           </div>
+          {workspaceFinance && view.account.id && activeSection !== 'overview' &&
+            <div className="ledger-balance">Остаток <strong>{formatMoney(view.summary.currentBalance)}</strong></div>}
           <StatusBadge
             status={view.account.status ?? 'archived'}
           >
@@ -263,6 +265,7 @@ export function AccountabilityAccountPanel({
           </div>}
           {(!workspaceFinance || view.account.id) && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
           <div data-money-links={workspaceFinance || undefined} className={accountabilityStyles.accountabilityOverviewMeta}>
+            {workspaceFinance && view.account.id && <Button variant="ghost" onClick={() => onSectionChange('movements')}>Движения по счёту →</Button>}
             {workspaceFinance && accountSections.some(item => item.value === 'expenses') ? (
               <Button variant="ghost" onClick={() => onSectionChange('expenses')}>
                 Расходы · {view.summary.draftExpensesCount} в черновиках · {view.summary.submittedExpensesCount} на проверке

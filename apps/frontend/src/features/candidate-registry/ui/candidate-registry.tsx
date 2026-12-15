@@ -199,12 +199,12 @@ export function CandidateRegistry({
   }, [accessRevision, archiveState, canAccess, managerUserId, page, pageSize, q, scope, slaState, status, type]);
 
   const activeRegistryFilters = [
-    {
+    !workspaceHR ? {
       id: 'scope', label: 'Кандидаты', value: scope,
       options: [{ value: 'mine', label: 'Мои' }, { value: 'all', label: 'Все доступные' }],
       onChange: (value: string) => replaceQuery({ scope: value, page: null }),
       onRemove: () => replaceQuery({ scope: null, page: null }),
-    },
+    } : null,
     !fixedType && type
       ? {
           id: 'type',
@@ -357,6 +357,11 @@ export function CandidateRegistry({
   return (
     <div className="candidate-registry ui-page">
       {workspaceHR && !fixedType && <h1 className="ws-module-title">Кандидаты</h1>}
+      {workspaceHR && <div className="ops-scopes" role="group" aria-label="Область кандидатов">
+        <button type="button" aria-pressed={scope === 'all'} onClick={() => replaceQuery({ scope: 'all', page: null })}>Все доступные</button>
+        <button type="button" aria-pressed={scope === 'mine'} onClick={() => replaceQuery({ scope: 'mine', page: null })}>Мои</button>
+        <button type="button" aria-pressed={slaState === 'overdue'} onClick={() => replaceQuery({ slaState: slaState === 'overdue' ? null : 'overdue', page: null })}>Срок ответа истёк</button>
+      </div>}
       <RegistryToolbar layout={workspaceHR ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск по кандидатам"
@@ -366,9 +371,9 @@ export function CandidateRegistry({
         availableFilters={availableRegistryFilters}
         actions={
           canCreate && !fixedType ? (
-            <CreateNavigationLink className="ui-button ui-button--primary" href="/candidates/new">
+            <CreateNavigationLink title="Добавить кандидата" className="ui-button ui-button--primary" href="/candidates/new">
               <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>
-              Добавить кандидата
+              <span className="workspace-create-label">Добавить кандидата</span>
             </CreateNavigationLink>
           ) : null
         }

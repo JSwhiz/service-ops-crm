@@ -218,6 +218,7 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
       description={detail ? `${detail.user.login} · ${detail.user.isActive ? 'Активен' : 'Неактивен'} · ${detail.user.roleCodes.map(getUserRoleLabel).join(', ')}` : 'Загрузка данных пользователя…'}
       onOpenChange={(open) => { if (!open) void allowExit().then((allowed) => { if (allowed) onClose(); }); }}
       footer={<div className={styles.footer}>
+        {workspaceSystem && detail && <strong className="access-recipient">{detail.user.fullName || detail.user.login}</strong>}
         <span className="ui-text-muted">{Object.keys(changes).length ? `Правил в черновике: ${Object.keys(changes).length}` : 'Несохранённых правил нет'}</span>
         <Button variant="ghost" disabled={busy} onClick={() => { void allowExit().then((allowed) => { if (allowed) onClose(); }); }}>Закрыть</Button>
         {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
