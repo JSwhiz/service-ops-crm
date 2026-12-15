@@ -141,7 +141,8 @@ const sectionLabels = {
 
 type ObjectSection = keyof typeof sectionLabels;
 const primarySections: ObjectSection[] = ['overview', 'today', 'team'];
-const workspaceShortcuts: ObjectSection[] = [...primarySections, 'tasks', 'reports', 'history'];
+const dockSections: ObjectSection[] = [...primarySections, 'tasks'];
+const workspaceShortcuts: ObjectSection[] = [...dockSections, 'reports', 'history'];
 const secondarySections: Array<{ label: string; links: ObjectSection[] }> = [
   { label: 'Работа', links: ['contacts', 'reports', 'tasks'] },
   { label: 'Ресурсы', links: ['inventory', 'equipment', 'rubber-mats'] },
@@ -175,6 +176,7 @@ function subscribeToSection(onChange: () => void): () => void {
 
 function getObjectSection(): ObjectSection {
   const section = window.location.hash.slice(1);
+  if (workspaceObjectDetail && section === 'object-day-comments') return 'today';
   if (section === 'compensation-versions') return 'planning';
   if (Object.values(objectDayFocusIds).includes(section as typeof objectDayFocusIds[keyof typeof objectDayFocusIds])) return 'today';
   return Object.hasOwn(sectionLabels, section) ? section as ObjectSection : 'overview';
@@ -221,7 +223,9 @@ export default function ObjectDetailPage({
   const accessRevision = useAccessRevision();
   const searchParams = useSearchParams();
   const activeSection = useSyncExternalStore(subscribeToSection, getObjectSection, () => 'overview' as ObjectSection);
-  const dayFocus = readObjectDayFocus(searchParams.get('focus'));
+  const anchor = useSyncExternalStore(subscribeToSection, () => window.location.hash.slice(1), () => '');
+  const target = Object.entries(objectDayFocusIds).find(([, id]) => id === anchor);
+  const dayFocus = readObjectDayFocus(workspaceObjectDetail && anchor && anchor !== 'today' ? target?.[0] ?? null : searchParams.get('focus'));
   const loadSection = useRef<((section: ObjectSection) => void) | null>(null);
   const surfaceMounted = useRef(true);
   useEffect(() => { surfaceMounted.current = true; return () => { surfaceMounted.current = false; }; }, []);
@@ -618,6 +622,16 @@ export default function ObjectDetailPage({
     return <div className="ui-page"><Alert tone="success" role="status">Изменение сохранено. Подробности сейчас недоступны.</Alert><Link href="/objects">К объектам</Link></div>;
   }
 
+  const dayPanel = anchor === 'object-day-comments' ? 'comments'
+    : dayFocus === 'report' && item?.capabilities.canViewReportsHistory ? 'report'
+    : dayFocus === 'arrival' ? 'arrival' : 'shifts';
+  const dayLinks = [
+    { id: 'shifts', href: objectDayFocusIds.shifts, label: 'Смена', short: 'Смены' },
+    ...(item?.capabilities.canViewReportsHistory && !reportError?.denied
+      ? [{ id: 'report', href: objectDayFocusIds.report, label: 'Дневной отчёт', short: 'Отчёт' }] : []),
+    { id: 'arrival', href: objectDayFocusIds.arrival, label: 'Фото прибытия', short: 'Фото' },
+    { id: 'comments', href: 'object-day-comments', label: 'Комментарии', short: 'Комментарии' },
+  ];
   const renderSectionLinks = (sections: ObjectSection[]) => sections.map(section => (
     <a key={section} href={`#${section}`} data-shortcut={workspaceObjectDetail && workspaceShortcuts.includes(section) || undefined} aria-current={section === visibleSection ? 'location' : undefined}
       onClick={event => {
@@ -627,6 +641,14 @@ export default function ObjectDetailPage({
           menu.querySelector('summary')?.focus({ preventScroll: true });
         }
       }}>
+      {workspaceObjectDetail && dockSections.includes(section) && (
+        <svg className={styles.tabIcon} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d={section === 'overview' ? 'M4 20V7l8-4 8 4v13H4ZM9 20v-6h6v6M9 10h1m4 0h1'
+            : section === 'tasks' ? 'M4 3h16v18H4ZM8 12l3 3 6-7'
+            : section === 'team' ? 'M15 20a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6'
+            : 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-14 5 3 3 6-6'} />
+        </svg>
+      )}
       {section === 'history' && !item?.capabilities.canViewOperationalSections ? 'Журнал изменений' : sectionLabels[section]}
     </a>
   ));
@@ -670,13 +692,13 @@ export default function ObjectDetailPage({
       <AccessSnapshotBoundary blocked={(writeAcknowledged?.objectId === objectId && writeAcknowledged.actorId === user?.id) || !!capabilitiesRefreshError || coreLoading || !!coreError || loadedAccessRevision !== accessRevision || loadedParams !== params}>
       {item ? (
         <ObjectSectionContext.Provider value={visibleSection}>
-        <div key={item.id} className={styles.workspace} data-object-view={workspaceObjectDetail ? visibleSection : undefined}>
+        <div key={item.id} className={styles.workspace} data-object-view={workspaceObjectDetail ? visibleSection : undefined} data-day-panel={workspaceObjectDetail ? dayPanel : undefined}>
           <ObjectSummaryCard item={item} />
           <div className={styles.sectionDock}>
           <nav className={styles.navigation} aria-label="Разделы объекта">
             <div className={styles.sectionLinks}>{renderSectionLinks(workspaceObjectDetail
               ? workspaceShortcuts.filter(section => visibleSections.includes(section)) : visibleSections)}</div>
-            <div className={styles.primarySections}>{renderSectionLinks(primarySections.filter(section => visibleSections.includes(section)))}</div>
+            <div className={styles.primarySections}>{renderSectionLinks((workspaceObjectDetail ? dockSections : primarySections).filter(section => visibleSections.includes(section)))}</div>
             <details className={styles.sectionMenu} onKeyDown={event => {
               if (workspaceObjectDetail && event.key === 'Escape') {
                 event.currentTarget.open = false;
@@ -685,7 +707,8 @@ export default function ObjectDetailPage({
             }} onBlur={event => {
               if (workspaceObjectDetail && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
             }}>
-              <summary aria-label="Другие разделы объекта" data-current={!primarySections.includes(visibleSection)}>{workspaceObjectDetail && !primarySections.includes(visibleSection)
+              <summary aria-label="Другие разделы объекта" data-current={!(workspaceObjectDetail ? dockSections : primarySections).includes(visibleSection)}>
+                {workspaceObjectDetail && <svg className={styles.tabIcon} width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg>}{workspaceObjectDetail && !dockSections.includes(visibleSection)
                 ? <><span className={styles.activeLabel}>{sectionLabels[visibleSection]}</span>
                     {workspaceShortcuts.includes(visibleSection) && <span className={styles.moreLabel}>Ещё</span>}</>
                 : 'Ещё'}</summary>
@@ -698,15 +721,11 @@ export default function ObjectDetailPage({
             </details>
           </nav>
           {visibleSection === 'today' ? <div className={styles.dayActions} role="group" aria-label="Действия на сегодня">
-            {workspaceObjectDetail ? <>
-              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
-                {scheduledAttendance || attendanceLoading ? 'Смены' : 'Выходы'}
-              </Button>
-              {item.capabilities.canViewReportsHistory && !reportError?.denied ? <Button variant="ghost" size="sm"
-                onClick={() => moveToDayBlock(objectDayFocusIds.report)}>Отчёт</Button> : null}
-              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.arrival)}>Фото</Button>
-              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock('object-day-comments')}>Комментарии</Button>
-            </> : <>
+            {workspaceObjectDetail ? dayLinks.map(link => (
+              <a key={link.id} href={'#' + link.href} aria-current={dayPanel === link.id ? 'location' : undefined}>
+                {link.short}
+              </a>
+            )) : <>
             <Button size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
               {scheduledAttendance || attendanceLoading ? 'Смены' : 'Отметить присутствие'}
             </Button>
@@ -719,6 +738,22 @@ export default function ObjectDetailPage({
           </div>
 
           <WorkspaceSection id="overview" title="Обзор">
+            {workspaceObjectDetail && item.capabilities.canViewOperationalSections && (
+              <div className={styles.overviewLinks}>
+                <nav aria-label="Сегодня на объекте">
+                  <h2 className="ui-section-title">Сегодня</h2>
+                  {dayLinks.map(link => <a key={link.id} href={'#' + link.href}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                    <path d={link.id === 'shifts' ? 'M4 21a8 8 0 0 1 16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+                      : link.id === 'arrival' ? 'M2 7h5l2-3h6l2 3h5v13H2ZM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+                      : link.id === 'comments' ? 'M3 4h18v13H10l-6 4v-4H3ZM7 9h10M7 13h7'
+                      : 'M5 4h14v17H5ZM9 2h6v4H9ZM9 11h6M9 15h6'} />
+                  </svg>{link.label}<span aria-hidden="true">›</span></a>)}
+                </nav>
+                <nav aria-label="Связанные разделы">
+                  {renderSectionLinks((['contacts', 'files', 'team', 'tasks'] as ObjectSection[]).filter(section => visibleSections.includes(section)))}
+                </nav>
+              </div>
+            )}
             <ObjectSummaryDetails item={item} />
             {item.capabilities.canViewOperationalSections ? (
               <Surface padding="md" className={`${styles.quickAction}`}>
@@ -804,6 +839,15 @@ export default function ObjectDetailPage({
 
           {item.capabilities.canViewOperationalSections ? (
             <WorkspaceSection id="today" title="Сегодня">
+              {workspaceObjectDetail && <aside className={styles.shiftIndex}>
+                <h2 className="ui-section-title">За смену</h2>
+                {dayLinks.map(link => <a key={link.id} href={'#' + link.href} aria-current={dayPanel === link.id ? 'location' : undefined}>
+                  {link.label}<span>{link.id === 'report' && !reportLoading && !reportError
+                    ? (report ? report.publicationState === 'submitted' ? 'Отправлен' : 'Черновик' : 'Нет отчёта')
+                    : link.id === 'arrival' && !arrivalLoading && !arrivalError && arrival ? 'Загружено' : '›'}</span>
+                </a>)}
+                <a href="#team">Состав и график<span aria-hidden="true">›</span></a>
+              </aside>}
               <div className={styles.todayGrid}>
               <div className={styles.todayColumn}>
               <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees}

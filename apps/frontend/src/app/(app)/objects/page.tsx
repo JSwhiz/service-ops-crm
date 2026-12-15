@@ -142,6 +142,7 @@ export default function ObjectsPage(): React.JSX.Element {
   const sortBy = parseSortBy(searchParams.get('sortBy'));
   const sortDirection = searchParams.get('sortDirection') === 'asc' ? 'asc' : 'desc';
 
+  const [compact, setCompact] = useState(false);
   const [searchInput, setSearchInput] = useState(query);
   const [result, setResult] = useState<ObjectListPage>({ items: [], page: 1, limit: pageSize, total: 0, totalPages: 0 });
   const [signalSnapshot, setSignalSnapshot] = useState<{
@@ -288,8 +289,8 @@ export default function ObjectsPage(): React.JSX.Element {
   const sort = (field: ObjectSortField, direction: 'asc' | 'desc') =>
     replaceQuery({ sortBy: field, sortDirection: direction, page: null });
   const createAction = allowCreateObject ? (
-    <CreateNavigationLink className="ui-button ui-button--primary" href="/objects/new">
-      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать объект
+    <CreateNavigationLink title="Создать объект" className="ui-button ui-button--primary" href="/objects/new">
+      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span><span className={workspaceRegistry ? styles.createLabel : undefined}>Создать объект</span>
     </CreateNavigationLink>
   ) : null;
   const filtersOpen = workspaceRegistry && searchParams.get('filters') === 'open';
@@ -327,7 +328,7 @@ export default function ObjectsPage(): React.JSX.Element {
   };
 
   return (
-    <div className={`ui-page object-registry ${styles.page}`} data-pilot={workspaceRegistry || undefined}>
+    <div className={`ui-page object-registry ${styles.page}`} data-pilot={workspaceRegistry || undefined} data-compact={workspaceRegistry && compact || undefined}>
       <h1 className={styles.pageTitle}>
         Объекты{workspaceRegistry && !pending && !error && <span aria-label={`Найдено: ${result.total}`}>{result.total}</span>}
       </h1>
@@ -359,6 +360,12 @@ export default function ObjectsPage(): React.JSX.Element {
           <div className={styles.order}>
             <ObjectSort sortBy={sortBy} sortDirection={sortDirection} onSortChange={sort} />
           </div>
+          <IconButton title="Компактные строки" aria-label="Компактные строки" aria-pressed={compact}
+            onClick={() => setCompact(value => !value)}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d={compact ? 'M2 4h16M2 8h16M2 12h16M2 16h16' : 'M2 4h16M2 10h16M2 16h16'} />
+            </svg>
+          </IconButton>
           {(filterCount > 0 || query) && <div className={styles.refine}>
             {phone && activeFilters.map(filter => (
               <Button key={filter.id} size="sm" variant="ghost" aria-label={`Удалить фильтр «${filter.label}»`} onClick={filter.onRemove}>

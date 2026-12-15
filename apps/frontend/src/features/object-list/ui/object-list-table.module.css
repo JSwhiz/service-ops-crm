@@ -558,3 +558,9 @@
 @media (pointer: coarse) {
   .workspace[data-pilot] .table :is(td, th) button { min-height: 44px; }
 }
+
+:global(.object-registry[data-compact]) .workspace[data-pilot] .table td {
+  padding-block: 4px;
+  height: 42px;
+}
+:global(.object-registry[data-compact]) .workspace[data-pilot] .mobileItem { padding-block: 6px; gap: 2px; }

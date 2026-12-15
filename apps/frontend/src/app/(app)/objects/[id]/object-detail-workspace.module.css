@@ -381,3 +381,85 @@
 @media (hover: hover) {
   .workspace[data-object-view] .navigation :is(a,summary):hover { background: var(--ui-surface-hover); color: var(--ui-accent); }
 }
+
+.tabIcon, .shiftIndex { display: none; }
+.overviewLinks { display: grid; gap: 24px; grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+.overviewLinks nav + nav { border-left: 1px solid var(--ui-border); padding-left: 24px; }
+.overviewLinks a, .shiftIndex a, .dayActions a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ui-text);
+  border-bottom: 1px solid var(--ui-border);
+  text-decoration: none;
+}
+.overviewLinks a span, .shiftIndex a span { color: var(--ui-text-secondary); font-size: 13px; font-weight: 400; }
+.workspace[data-object-view] .dayActions a { min-height: 44px; padding: 0 8px; font-size: 13px; border: 0; }
+.overviewLinks a:hover, .shiftIndex a:hover, .shiftIndex a[aria-current], .dayActions a[aria-current] { color: var(--ui-accent); }
+.dayActions a[aria-current] { box-shadow: inset 0 -2px var(--ui-accent); }
+.workspace[data-day-panel] .todayGrid { display: block; min-width: 0; }
+.workspace[data-day-panel] .todayColumn + .todayColumn { padding: 0; border: none; }
+.workspace[data-day-panel=shifts] .todayColumn + .todayColumn,
+.workspace[data-day-panel]:not([data-day-panel=shifts]) .todayColumn:first-child,
+.workspace[data-day-panel=comments] .todayGrid,
+.workspace[data-day-panel]:not([data-day-panel=comments]) :global(#object-day-comments),
+.workspace[data-day-panel=report] :global(#object-today-arrival),
+.workspace[data-day-panel=arrival] :global(#object-today-report) { display: none; }
+@media (min-width: 1025px) {
+  .workspace[data-day-panel] .section:global(#today)[data-active] {
+    grid-template-columns: minmax(0,2fr) minmax(280px,1fr);
+    gap: 28px;
+  }
+  .shiftIndex { display: block; grid-column: 2; grid-row: 1; border-left: 1px solid var(--ui-border); padding-left: 24px; }
+}
+@media (max-width: 760px) {
+  .overviewLinks { grid-template-columns: minmax(0,1fr); }
+  .overviewLinks nav + nav { display: none; }
+  .workspace[data-object-view] {
+    padding-bottom: var(--ws-dock-height);
+    --object-section-offset: var(--object-topbar-offset);
+  }
+  .workspace[data-object-view] .navigation {
+    position: fixed;
+    inset: auto 0 0;
+    background: var(--ui-surface);
+    border-top: 1px solid var(--ui-border);
+    padding: 0 6px env(safe-area-inset-bottom);
+    gap: 0;
+    display: flex;
+    z-index: 34;
+  }
+  .workspace[data-object-view]:has(:is(input,textarea,[contenteditable=true]):focus) .navigation { display: none; }
+  .workspace[data-object-view] .primarySections { display: contents; }
+  .workspace[data-object-view] .sectionLinks,
+  .workspace[data-object-view] .sectionMenu summary::after { display: none; }
+  .workspace[data-object-view] .navigation .primarySections a,
+  .workspace[data-object-view] .navigation .sectionMenu summary {
+    font-size: 11px;
+    flex-direction: column;
+    gap: 3px;
+    justify-content: center;
+    min-height: 58px;
+    padding: 0;
+    width: 100%;
+  }
+  .workspace[data-object-view] .navigation :is(.primarySections a,.sectionMenu) { flex: 1 1 0; min-width: 0; }
+  .workspace[data-object-view] .navigation [aria-current=location],
+  .workspace[data-object-view] .sectionMenu summary[data-current=true] { box-shadow: inset 0 2px var(--ui-accent); }
+  .navigation .tabIcon { display: block; }
+  .workspace[data-object-view] .navigation .sectionMenu { position: static; }
+  .workspace[data-object-view] .sectionMenu > div { inset: auto 0 100%; width: 100%; border-radius: 16px 16px 0 0; }
+  .workspace[data-object-view] .activeLabel { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }
+  .workspace[data-object-view] .dayActions a { padding-inline: 3px; }
+}
+
+.overviewLinks nav:first-child a { justify-content: flex-start; gap: 12px; }
+.overviewLinks nav:first-child a svg { color: var(--ui-accent); }
+.overviewLinks nav:first-child a span { margin-left: auto; font-size: 18px; }
+@media (max-width:760px) {
+  .workspace[data-object-view] .sectionGroup a[href="#tasks"] { display: none; }
+}

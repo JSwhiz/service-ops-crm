@@ -1063,6 +1063,22 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           </button>;
         })}
       </nav> : null}
+      {workspaceObjectDetail && createCaps?.base && <details className="object-review">
+        <summary>Проверить перед созданием</summary>
+        <strong>{form.name.trim() || 'Укажите название'}</strong>
+        <p>{form.address.trim() || 'Укажите адрес'}</p>
+        {OBJECT_CREATE_SECTIONS.map(section => (
+          <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
+            {sectionName(section)} <span aria-hidden="true">→</span>
+          </button>
+        ))}
+        {createCaps.schedule && positions.map(position => (
+          <p key={position.key}>
+            {position.name || 'Позиция без названия'} · {position.preset === 'weekly' ? 'По дням недели' : position.preset === 'custom' ? 'Свой цикл' : position.preset}
+            {' · На смену '}{position.requiredPerShift || '—'} · Групп {position.groups.length}
+          </p>
+        ))}
+      </details>}
       <div className={styles.actionBar}>
         <div className={styles.actions}>
           <span className={styles.saveState} role="status">

@@ -167,3 +167,14 @@
   [data-object-view] .object-summary__actions a { font-size: 13px; }
   .object-log-head a { min-height: 44px; }
 }
+
+.object-review { min-width: 0; padding-block: 12px; border-block: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.object-review summary { font-size: 15px; color: var(--ui-accent); font-weight: 600; cursor: pointer; padding: 10px 0; }
+.object-review button { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; background: transparent; color: var(--ui-text); text-align: left; cursor: pointer; }
+.object-review button:hover { color: var(--ui-accent); }
+/* Preserve the same form and native validation. Reveal any invalid sections. */
+[data-object-editor=edit]:has(#edit-main):has(section[id^=edit-]:target) form:has(#edit-main) > section[id^=edit-]:not(:target):not(:has(:invalid)),
+[data-object-editor=edit]:has(#edit-main):not(:has(section[id^=edit-]:target)) form:has(#edit-main) > section[id^=edit-]:not(#edit-main):not(:has(:invalid)) { display: none; }
+[data-object-editor=edit]:has(#edit-main) form:has(#edit-main) > div:first-child { display: none; }
+[data-object-editor=edit]:has(#edit-main) :is(#edit-setup,#edit-status):not(:target) { display: none; }
+[data-object-editor=edit]:has(:is(#edit-setup,#edit-status):target) form:has(#edit-main):not(:has(:invalid)) { display: none; }
