@@ -1,0 +1,225 @@
+/* Workspace 4.5: staff directory, attendance and payroll matrix. */
+.app-content:has([data-people]:is([data-people=directory], [data-people=sheet], [data-people=profile], [data-people=cover], [data-people=reserve])) {
+  max-width: none;
+  flex: 1 0 auto;
+  background: var(--ui-surface);
+}
+[data-people]:is([data-people=directory],[data-people=profile],[data-people=sheet],[data-people=reserve]) {
+  max-width: none;
+  gap: 16px;
+  min-width: 0;
+}
+[data-people] nav[aria-label="Разделы реестра"], [data-people=profile] [role=tablist] {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 0 15px;
+  padding: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--ui-border);
+}
+[data-people] nav[aria-label="Разделы реестра"] :is(button,a), [data-people=profile] [role=tablist] [role=tab] {
+  border-radius: 0;
+  padding-inline: 5px;
+  font-size: 13px;
+  min-height: 44px;
+}
+[data-people=profile] [role=tablist] [role=tab][aria-selected=true],
+[data-people] nav[aria-label="Разделы реестра"] [aria-current=page] {
+  background: transparent;
+  color: var(--ui-accent);
+  box-shadow: inset 0 -2px currentColor;
+  border-bottom-color: transparent;
+}
+[data-people=profile] [data-identity] { gap: 8px; }
+[data-people=profile] [data-identity]:has(.person-summary) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+[data-people=profile] [data-identity] :is(.ui-entity-header, .ui-fact-strip) { width: 100%; }
+[data-people=profile] [data-identity]:has(.person-summary[open]) .person-summary { width: 100%; }
+.person-today, .person-sheet, .person-summary > summary {
+  font-size: 13px;
+  color: var(--ui-accent);
+  font-weight: 600;
+  min-height: 40px;
+  align-content: center;
+  cursor: pointer;
+}
+.person-today, .person-sheet { display: inline-flex; align-items: center; width: fit-content; }
+.person-today { margin-inline-start: 10px; }
+[data-people=profile] [role=tabpanel] .ui-surface {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+[data-people=profile] [role=cell]:has(.person-event) { position: relative; }
+.person-event {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.person-event:is(:hover,:focus-visible,[aria-pressed=true]) {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ui-accent);
+}
+[data-people=profile] [aria-label="События месяца"][data-filtered] { display: grid; }
+.people-overlap { color: var(--ui-warning); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.people-period { color: var(--ui-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+[data-people=replacement] summary { min-height: 44px; cursor: pointer; align-content: center; }
+.people-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+}
+.people-segments button.ui-button {
+  border-radius: 100px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  padding-inline: 12px;
+}
+.people-segments button[aria-pressed=true] {
+  color: var(--ui-accent);
+  background: var(--ui-accent-subtle);
+}
+[data-people=presence] .object-person-search { margin-block: 10px; }
+[data-people=presence] .object-person-search input { width: 100%; }
+[data-people=presence] [data-outside-filter]:not(:has(:invalid)) { display: none; }
+[data-people=presence] .record-list > .ui-surface:has(input[type=checkbox]:checked) {
+  background: var(--ui-accent-subtle);
+  padding-inline: 8px;
+}
+[data-people=presence] .record-list > .ui-surface:not(:has(input[type=checkbox]:checked)) {
+  background: var(--ui-surface);
+  padding-block: 3px;
+}
+[data-people=presence] .record-list label:has(input[type=checkbox]) { min-height: 44px; width: 100%; }
+[data-people=presence] [data-people-save] {
+  background: var(--ui-surface);
+  padding-block: 8px;
+  border-top: 1px solid var(--ui-border);
+}
+[data-people=sheet] #sheet-filters {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+.people-sheet-head, .people-sheet-applied, .people-sheet-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.people-sheet-head h1 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
+.people-sheet-head > button, .people-sheet-applied, .people-grid-object { display: none; }
+.people-sheet-more { font-size: 13px; color: var(--ui-text-secondary); padding: 10px; }
+[data-people=sheet] div[aria-label="Итоги табеля"] {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  border: 0;
+  border-radius: 0;
+  border-block: 1px solid var(--ui-border);
+}
+[data-people=sheet] div[aria-label="Итоги табеля"] > div {
+  padding: 10px 12px;
+  min-height: 0;
+  border: none;
+  align-content: center;
+}
+[data-people=sheet] div[aria-label="Итоги табеля"] > div:last-child { background: var(--ui-accent-subtle); }
+[data-people=sheet] [aria-label="Прокрутка дней табеля"] { padding: 4px 8px; }
+[data-people=sheet] [data-people-grid] [data-timesheet-day][data-today] { background: var(--ui-accent-subtle); }
+[data-people=sheet] [data-people-grid] thead th[data-today] { color: var(--ui-accent); box-shadow: inset 0 -2px currentColor; }
+[data-people=correction] dl { margin-block: 0 12px; }
+[data-people=correction] h3 { margin-top: 0; }
+[data-people=correction] dl > div:first-child dd { font-weight: 700; color: var(--ui-accent); }
+[data-people=correction] [role=alert] { overflow-wrap: anywhere; }
+
+@media (max-width: 780px) {
+  [data-people]:is([data-people=directory],[data-people=profile],[data-people=sheet],[data-people=reserve]) { gap: 10px; }
+  [data-people] :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size: 16px; }
+  [data-people] nav[aria-label="Разделы реестра"], [data-people=profile] [role=tablist] {
+    gap: 0 6px;
+    justify-content: space-between;
+  }
+  [data-people] nav[aria-label="Разделы реестра"] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  [data-people] nav[aria-label="Разделы реестра"] :is(button,a) {
+    justify-content: center;
+    font-size: 13px;
+  }
+  [data-people=directory] ul[aria-label="Сотрудники"] { border: 0; border-radius: 0; }
+  [data-people=directory] [data-person] { gap: 2px; padding: 10px 0; }
+  [data-person] > :not(:first-child) { margin-left: 46px; }
+  [data-person] [data-contacts] { justify-content: space-between; align-items: center; min-width: 0; }
+  [data-person] [data-contacts] a { display: inline-flex; min-height: 40px; align-items: center; overflow-wrap: anywhere; }
+  [data-person] [data-contacts] a:last-child { font-weight: 600; }
+  [data-people=profile] .ui-back-link { min-height: 36px; }
+  [data-people=profile] [role=tablist] [role=tab] { padding-inline: 3px; font-size: 13px; }
+  [data-people=profile] [role=table] [role=cell] { min-height: 44px; }
+  [data-people=profile] [aria-label="Итоги месяца"] { gap: 6px 12px; }
+  .people-segments button, [data-people=shifts] .ui-button { min-height: 44px; }
+  [data-people=presence] [data-people-save] button { min-height: 44px; }
+  [data-people=presence] .record-list { max-height: min(46dvh, 400px); overflow-y: auto; }
+  [data-people=presence] .record-list :is(input,button) { scroll-margin-block: 140px; }
+  .people-sheet-head > button { display: inline-flex; }
+  .people-sheet-head h1 { font-size: 22px; }
+  .people-sheet-applied { display: flex; justify-content: flex-start; }
+  .people-sheet-applied button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  [data-people=sheet] #sheet-filters[data-expanded=false] > :not(:first-child) { display: none; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div { padding: 8px; min-width: 0; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] strong { font-size: 16px; overflow-wrap: anywhere; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] span { font-size: 12px; }
+  [data-people=sheet] [aria-label="Прокрутка дней табеля"] { justify-content: center; }
+  [data-people=sheet] [aria-label="Прокрутка дней табеля"] > span[id] {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  [data-people=sheet] [data-people-grid] :is(col:first-child,.is-object) { display: none; }
+  [data-people=sheet] [data-people-grid] col:nth-child(2) { width: 128px !important; }
+  [data-people=sheet] [data-people-grid] .is-employee {
+    left: 0;
+    width: 128px;
+    min-width: 128px;
+    max-width: 128px;
+    padding: 4px 6px;
+  }
+  [data-people=sheet] [data-people-grid] .is-employee button {
+    display: block;
+    font-size: 13px;
+    max-width: 100%;
+    min-height: 28px;
+  }
+  [data-people=sheet] .people-grid-object {
+    display: block;
+    font-size: 12px;
+    color: var(--ui-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [data-people=sheet] .people-grid-object button { color: var(--ui-text-secondary); font-weight: 400; }
+  [data-people=sheet] [data-people-grid] [data-timesheet-cell] { min-height: 48px; }
+}
+
+[data-people=correction] { text-align: left; white-space: normal; }
+[data-people=replacement] { margin-top: 12px; }
+[data-people=presence]:has(> [data-expanded=false]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+[data-people=presence] > * { grid-column: 1 / -1; min-width: 0; }
+[data-people=presence]:has(> [data-expanded=false]) > .ui-section-header { grid-area: 1 / 1; }
+[data-people=presence] > [data-expanded=false] { grid-area: 1 / 2; }
+@media (min-width: 1000px) {
+  [data-people=sheet] #sheet-filters {
+    grid-template-columns: minmax(200px,1fr) repeat(2,minmax(145px,1fr)) auto;
+  }
+  [data-people=sheet] #sheet-filters > button { grid-column: auto; }
+}

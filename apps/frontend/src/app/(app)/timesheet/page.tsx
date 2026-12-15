@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -79,6 +80,7 @@ export default function TimesheetPage(): React.JSX.Element {
   const [selectedObject, setSelectedObject] = useState<SearchableSelectOption | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<SearchableSelectOption | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,8 +271,15 @@ export default function TimesheetPage(): React.JSX.Element {
   );
 
   return (
-    <div className={timesheetStyles.timesheetPage}>
-      <Surface as="section" padding="md" className={timesheetStyles.timesheetOverviewFilters} aria-label="Фильтры табеля">
+    <div className={timesheetStyles.timesheetPage} data-people={workspacePeople ? 'sheet' : undefined}>
+      {workspacePeople && <header className="people-sheet-head">
+        <h1>Табель</h1>
+        <Button aria-expanded={filtersOpen} aria-controls="sheet-filters" onClick={() => setFiltersOpen(open => !open)}>
+          Фильтры{objectId || employeeId ? ` · ${Number(Boolean(objectId)) + Number(Boolean(employeeId))}` : ''} и Excel
+        </Button>
+      </header>}
+      <Surface as="section" padding="md" className={timesheetStyles.timesheetOverviewFilters} aria-label="Фильтры табеля"
+        id={workspacePeople ? 'sheet-filters' : undefined} data-expanded={workspacePeople ? filtersOpen : undefined}>
         <MonthPeriodPicker
           year={year}
           month={month}
@@ -319,6 +328,14 @@ export default function TimesheetPage(): React.JSX.Element {
         </Button>
       </Surface>
 
+      {workspacePeople && !filtersOpen && loadedAccessRevision === accessRevision && (objectId || employeeId) ? (
+        <div className="people-sheet-applied">
+          {objectId ? <Button variant="ghost" onClick={() => replaceFilters({ objectId: null, employeeId: null })}
+            aria-label="Снять фильтры объекта и сотрудника">{selectedObject?.value === objectId ? selectedObject.label : 'Объект'} ×</Button> : null}
+          {employeeId ? <Button variant="ghost" onClick={() => replaceFilters({ employeeId: null })}
+            aria-label="Снять фильтр сотрудника">{selectedEmployee?.value === employeeId ? selectedEmployee.label : 'Сотрудник'} ×</Button> : null}
+        </div>
+      ) : null}
       {loading && !overview ? <Surface padding="md">Загрузка табеля...</Surface> : null}
       {error ? <Surface padding="md" className="page-error">{error} <Button disabled={loading} onClick={refreshOverview}>Обновить табель</Button></Surface> : null}
       {loadedAccessRevision !== accessRevision && !error ? <Surface padding="md" role="status">Проверяем доступ к табелю…</Surface> : null}

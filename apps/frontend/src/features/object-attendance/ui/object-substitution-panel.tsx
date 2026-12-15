@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createObjectSubstitution, listObjectCompensationRates, searchEmployeeDirectory, type ObjectCompensationRate } from '@/entities/object/api/object-operations-client';
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
@@ -92,7 +93,7 @@ export function ObjectSubstitutionPanel({ objectId, employees, operationDate, em
       showNotice(null);
     }}>{open ? 'Скрыть подмену' : employee ? 'Подмена' : 'Назначить подмену'}</Button>
     {savedNotice ? <p role="status" className="ui-text-muted">{savedNotice}</p> : null}
-    {open ? <form className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
+    {open ? <form data-people={workspacePeople ? 'replacement' : undefined} className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
       {employee ? <p className="ui-text-muted">{employee.fullName} · {operationDate.split('-').reverse().join('.')}</p> : (
         <SelectField label="Кого заменить" value={employeeId} disabled={disabled} required clearable={false}
           options={employees.filter(item => item.isAssignedToObject).map(item => ({ value: item.id, label: item.fullName }))}
@@ -110,6 +111,11 @@ export function ObjectSubstitutionPanel({ objectId, employees, operationDate, em
       <Field label="Причина" required>
         <input value={reason} onChange={event => setReason(event.target.value)} minLength={2} maxLength={1000} required disabled={disabled} />
       </Field>
+      {workspacePeople && <div role="status" className="people-period">
+        {startDate ? startDate.split('-').reverse().join('.') : 'Укажите начало'}
+        {endDate !== startDate ? endDate ? ` — ${endDate.split('-').reverse().join('.')}` : ' · Без даты окончания' : ' · Один день'}
+        {rateOptionId && rates.find(rate => rate.id === rateOptionId) ? ` · ${rates.find(rate => rate.id === rateOptionId)?.name}` : null}
+      </div>}
       <details onToggle={event => setAdvanced(event.currentTarget.open)}>
         <summary>Период и условия оплаты</summary>
         <div className={styles.panelForm}>

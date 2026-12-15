@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -89,6 +90,7 @@ export function EmployeeScheduleSection({
   onItemChange: (employee: EmployeeDetail) => void;
 }): React.JSX.Element {
   const accessRevision = useAccessRevision();
+  const [chosenDay, chooseDay] = useState('');
   const [cursor, setCursor] = useState<MonthCursor>(currentMonth);
   const attendanceScope = `${item.id}:${cursor.year}:${cursor.month}:${accessRevision}`;
   const [loadedAttendanceScope, setLoadedAttendanceScope] = useState<string | null>(null);
@@ -126,6 +128,7 @@ export function EmployeeScheduleSection({
 
   useEffect(() => { setConfirm(null); }, [accessRevision]);
 
+  const selectedDay = chosenDay.startsWith(attendanceScope + '/') ? chosenDay.slice(attendanceScope.length + 1) : '';
   const grid = useMemo(() => buildMonthGrid(cursor), [cursor]);
   const substitutions = useMemo(
     () => [...item.substitutions].sort((left, right) => right.startDate.localeCompare(left.startDate)),
@@ -280,7 +283,7 @@ export function EmployeeScheduleSection({
         </div>
         <ul className={styles.legend} aria-label="Итоги месяца">
           <li><span className={`${styles.swatch} ${styles.swatchWorked}`} aria-hidden="true" />Выходы: <strong>{attendanceError ? '—' : isAttendanceLoading || loadedAttendanceScope !== attendanceScope ? '…' : attendance?.days.length ?? 0}</strong></li>
-          <li><span className={`${styles.swatch} ${styles.swatchUnavailable}`} aria-hidden="true" />Недоступна: <strong>{countDays('unavailable')}</strong></li>
+          <li><span className={`${styles.swatch} ${styles.swatchUnavailable}`} aria-hidden="true" />{workspacePeople ? 'Недоступность' : 'Недоступна'}: <strong>{countDays('unavailable')}</strong></li>
           <li><span className={`${styles.swatch} ${styles.swatchSubstitution}`} aria-hidden="true" />Подмены: <strong>{countDays('substitution')}</strong></li>
         </ul>
         {canManage ? (
@@ -320,6 +323,11 @@ export function EmployeeScheduleSection({
                         kinds.includes('unavailable') && styles.dayUnavailable,
                       ].filter(Boolean).join(' ')}
                     >
+                      {workspacePeople && events.length > 0 ? (
+                        <button type="button" className="person-event" aria-pressed={selectedDay === day.key}
+                          aria-label={`${formatCalendarDay(day.date)} · События: ${events.length}`}
+                          onClick={() => chooseDay(selectedDay === day.key ? '' : attendanceScope + '/' + day.key)} />
+                      ) : null}
                       <span className={`${styles.dayNumber} ${day.isToday ? styles.dayToday : ''}`} aria-hidden="true">
                         {day.date.getDate()}
                       </span>
@@ -345,8 +353,9 @@ export function EmployeeScheduleSection({
             ))}
           </div>
 
-          <ul className={`${styles.list} ${styles.dayList}`} aria-label="События месяца">
-            {monthDays.filter((day) => eventsByDay.has(day.key)).map((day) => (
+          {workspacePeople && selectedDay ? <Button variant="ghost" onClick={() => chooseDay('')}>Все события месяца</Button> : null}
+          <ul className={`${styles.list} ${styles.dayList}`} data-filtered={workspacePeople && !!selectedDay || undefined} aria-label="События месяца" aria-live="polite">
+            {monthDays.filter((day) => eventsByDay.has(day.key) && (!selectedDay || !eventsByDay.has(selectedDay) || day.key === selectedDay)).map((day) => (
               <li key={day.key} className={styles.listRow}>
                 <div className={styles.listMain}>
                   <span className={styles.listTitle}>{formatCalendarDay(day.date)}</span>

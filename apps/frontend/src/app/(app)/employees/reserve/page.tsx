@@ -1,3 +1,4 @@
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React from 'react';
 
@@ -7,7 +8,7 @@ import { PageHeader } from '@/shared/ui/foundation';
 
 export default function EmployeesReservePage(): React.JSX.Element {
   return (
-    <div className={styles.page}>
+    <div data-people={workspacePeople ? "reserve" : undefined} className={styles.page}>
       <PageHeader title="Сотрудники" />
       <nav className={styles.registryNav} aria-label="Разделы реестра">
         <Link href="/employees">Все</Link>

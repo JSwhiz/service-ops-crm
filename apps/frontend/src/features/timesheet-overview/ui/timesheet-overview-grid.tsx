@@ -1,3 +1,4 @@
+import { workspacePeople } from '@/shared/config/workspace';
 import React from 'react';
 
 import type {
@@ -8,7 +9,7 @@ import {
   type TimesheetCellMutation,
 } from '@/features/timesheet-cell-editing/ui/timesheet-cell-editor';
 import { isTimesheetDateEditable } from '@/shared/lib/timesheet-edit-window';
-import { Surface } from '@/shared/ui/foundation';
+import { Button, Surface } from '@/shared/ui/foundation';
 import timesheetStyles from '@/entities/timesheet/ui/timesheet-ui.module.css';
 import { TimesheetIdentity } from '@/entities/timesheet/ui/timesheet-identity';
 import { TimesheetScrollRegion } from '@/features/timesheet-grid/ui/timesheet-scroll-region';
@@ -43,6 +44,8 @@ export function TimesheetOverviewGrid({
   onRequestCorrection: (payload: Required<TimesheetCellMutation>) => Promise<void>;
   onOpenDetails: (objectId: string, employeeId: string) => void;
 }): React.JSX.Element {
+  const [limit, setLimit] = React.useState(24);
+  const rows = workspacePeople ? overview.rows.slice(0, limit) : overview.rows;
   const days = Array.from(
     { length: overview.daysInMonth },
     (_unused, index) => index + 1,
@@ -51,9 +54,9 @@ export function TimesheetOverviewGrid({
   return (
     <div className={timesheetStyles.timesheetOverview} aria-busy={refreshing}>
       <div className={timesheetStyles.timesheetOverviewTotals} aria-label="Итоги табеля">
-        <div><span>Аванс (начислено)</span><strong>{formatMoney(overview.totals.advanceTotal)}</strong></div>
-        <div><span>Зарплата (начислено)</span><strong>{formatMoney(overview.totals.salaryTotal)}</strong></div>
-        <div><span>Итого по выбранным фильтрам</span><strong>{formatMoney(overview.totals.monthTotal)}</strong></div>
+        <div><span>{workspacePeople ? 'Аванс' : 'Аванс (начислено)'}</span><strong>{formatMoney(overview.totals.advanceTotal)}</strong></div>
+        <div><span>{workspacePeople ? 'Зарплата' : 'Зарплата (начислено)'}</span><strong>{formatMoney(overview.totals.salaryTotal)}</strong></div>
+        <div><span>{workspacePeople ? 'Начислено' : 'Итого по выбранным фильтрам'}</span><strong>{formatMoney(overview.totals.monthTotal)}</strong></div>
       </div>
 
       {overview.rows.length === 0 ? (
@@ -62,7 +65,7 @@ export function TimesheetOverviewGrid({
         <>
           <div className={timesheetStyles.timesheetOverviewDesktop}>
             <TimesheetScrollRegion year={overview.year} month={overview.month} stickyWidth={240} className={timesheetStyles.timesheetOverviewScroll ?? ''}>
-              <table className={timesheetStyles.timesheetOverviewTable}>
+              <table className={timesheetStyles.timesheetOverviewTable} data-people-grid={workspacePeople || undefined}>
                 <caption className={timesheetStyles.timesheetCaption}>Начисления по дням, ₽. Прочерк означает 0 ₽; маркер — ручная корректировка. Выберите ячейку для просмотра. Стрелки перемещают фокус.</caption>
                 <colgroup>
                   <col style={{ width: 96 }} /><col style={{ width: 144 }} />
@@ -72,7 +75,7 @@ export function TimesheetOverviewGrid({
                 <thead>
                   <tr>
                     <th scope="col" className="is-object">Объект</th>
-                    <th scope="col" className="is-employee">Сотрудник</th>
+                    <th scope="col" className="is-employee">Сотрудник{workspacePeople && <span className="people-grid-object">Объект</span>}</th>
                     {days.map((day) => <TimesheetDayHeading key={day} year={overview.year} month={overview.month} day={day} />)}
                     <th scope="col" className="is-summary">Аванс (начислено)</th>
                     <th scope="col" className="is-summary">Зарплата (начислено)</th>
@@ -80,10 +83,13 @@ export function TimesheetOverviewGrid({
                   </tr>
                 </thead>
                 <tbody>
-                  {overview.rows.map((row) => (
+                  {rows.map((row) => (
                     <tr key={`${row.objectId}:${row.employeeId}`}>
                       <td className="is-object"><TimesheetIdentity name={row.objectName} /></td>
-                      <th scope="row" className="is-employee"><TimesheetIdentity name={row.employeeName} person /></th>
+                      <th scope="row" className="is-employee">
+                        <TimesheetIdentity name={row.employeeName} person />
+                        {workspacePeople && <span className="people-grid-object"><TimesheetIdentity name={row.objectName} /></span>}
+                      </th>
                       {row.entries.map((entry) => (
                         <td
                           key={entry.dayOfMonth}
@@ -125,6 +131,12 @@ export function TimesheetOverviewGrid({
                 </tbody>
               </table>
             </TimesheetScrollRegion>
+            {workspacePeople && overview.rows.length > 24 ? (
+              <div className="people-sheet-more">
+                <span role="status">Строки 1–{rows.length} из {overview.rows.length} · Итоги по всей выборке</span>
+                {limit < overview.rows.length ? <Button onClick={() => setLimit(count => count + 24)}>Показать ещё</Button> : null}
+              </div>
+            ) : null}
           </div>
 
         </>

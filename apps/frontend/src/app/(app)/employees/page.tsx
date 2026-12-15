@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -366,7 +367,7 @@ export default function EmployeesPage(): React.JSX.Element {
     item.workScheduleCode ? getEmployeeScheduleLabel(item.workScheduleCode, item.workScheduleCustom) : null;
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-people={workspacePeople ? 'directory' : undefined} data-ops={workspacePeople ? 'people' : undefined}>
       {loadedRevision !== accessRevision || loadedReloadKey !== reloadKey || error ? <Alert tone={error ? 'danger' : 'info'} action={error ? <Button size="sm" onClick={() => setReloadKey((current) => current + 1)}>Повторить</Button> : undefined}>{error ?? 'Обновляем доступ к сотрудникам…'}</Alert> : null}
       <AccessSnapshotBoundary blocked={loadedRevision !== accessRevision || loadedReloadKey !== reloadKey || !!error}>
       <PageHeader
@@ -387,6 +388,7 @@ export default function EmployeesPage(): React.JSX.Element {
       </nav>
 
       <RegistryToolbar
+        layout={workspacePeople ? 'workspace' : 'default'}
         key={accessRevision}
         searchValue={searchInput}
         searchLabel="Поиск по сотрудникам"
@@ -464,7 +466,9 @@ export default function EmployeesPage(): React.JSX.Element {
                       <td>{renderObjects(item)}</td>
                       <td>
                         <span className={styles.cellStack}>
-                          <span>{scheduleText(item) ?? <span className={styles.muted}>Не указан</span>}</span>
+                          {workspacePeople
+                            ? <Link href={`${href}?section=schedule`} aria-label={`График и подмены: ${item.fullName}`}>{scheduleText(item) || 'График'} →</Link>
+                            : <span>{scheduleText(item) ?? <span className={styles.muted}>Не указан</span>}</span>}
                           {item.workTimeText ? <span className={styles.personMeta} title={item.workTimeText}>{item.workTimeText}</span> : null}
                         </span>
                       </td>
@@ -479,7 +483,7 @@ export default function EmployeesPage(): React.JSX.Element {
           <ul className={styles.mobileList} aria-label="Сотрудники">
             {result.items.map((item) => (
               <li key={item.id}>
-                <article className={styles.mobileRow}>
+                <article data-person={workspacePeople || undefined} className={styles.mobileRow}>
                   <span className={styles.mobileRowHead}>
                     <span className={styles.person}>
                       <UserAvatar fullName={item.fullName} size="medium" variant="soft" decorative />
@@ -490,9 +494,13 @@ export default function EmployeesPage(): React.JSX.Element {
                     </span>
                     {renderStatus(item)}
                   </span>
-                  <span className={styles.mobileMeta}>
-                    <span>{formatPhone(item.phone) ?? 'Телефон не указан'}</span>
-                    {scheduleText(item) ? <span>{scheduleText(item)}</span> : null}
+                  <span className={styles.mobileMeta} data-contacts={workspacePeople || undefined}>
+                    {workspacePeople && getPhoneHref(item.phone)
+                      ? <a href={getPhoneHref(item.phone) ?? undefined}>{formatPhone(item.phone)}</a>
+                      : <span>{formatPhone(item.phone) ?? 'Телефон не указан'}</span>}
+                    {workspacePeople
+                      ? <Link href={`/employees/${item.id}?section=schedule`} aria-label={`График и подмены: ${item.fullName}`}>{scheduleText(item) || 'График'} →</Link>
+                      : scheduleText(item) ? <span>{scheduleText(item)}</span> : null}
                   </span>
                   {renderObjects(item)}
                 </article>

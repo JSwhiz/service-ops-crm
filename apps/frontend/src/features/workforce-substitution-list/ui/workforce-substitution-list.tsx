@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
@@ -44,9 +45,9 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
   }, [key, objectId, q, from, to, page, limit]);
 
-  return <div className={styles.page}>
+  return <div className={styles.page} data-people={workspacePeople ? "cover" : undefined}>
     <PageHeader title="Кадровые подмены" description="Сотрудники, периоды и объекты в доступной вам области. Только просмотр." />
-    <RegistryToolbar searchValue={q} searchLabel="Поиск кадровых подмен" searchPlaceholder="ФИО сотрудника или название объекта"
+    <RegistryToolbar layout={workspacePeople ? 'workspace' : 'default'} searchValue={q} searchLabel="Поиск кадровых подмен" searchPlaceholder="ФИО сотрудника или название объекта"
       onSearchChange={(value) => { setQ(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
     <Surface padding="md">
       <div className={styles.filters}>

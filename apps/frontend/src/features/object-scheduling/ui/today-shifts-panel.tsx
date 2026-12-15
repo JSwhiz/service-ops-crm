@@ -1,5 +1,7 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
+import { shiftOverlaps } from '../model/shift-overlaps';
 import { workspaceObjectDetail } from '@/shared/config/workspace';
 
 import React, { useContext, useEffect, useRef, useState } from 'react';
@@ -64,6 +66,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   const [substitutionId, setSubstitutionId] = useState('');
   const [substitutionNotice, setSubstitutionNotice] = useState<string | null>(null);
   const [attendanceNotice, setAttendanceNotice] = useState<string | null>(null);
+  const [scope, setScope] = useState<'all' | 'overlap' | 'replacement'>('all');
   const [shiftQuery, setShiftQuery] = useState('');
   const [visibleShifts, setVisibleShifts] = useState(shiftPageSize);
   const [showHistory, setShowHistory] = useState(false);
@@ -187,11 +190,17 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     return { shift, key, employee, fact, eligibleSubstitutions };
   });
   const waiting = shifts.filter(item => !item.fact);
-  const searchable = workspaceObjectDetail && (waiting.length > 10 || !!shiftQuery);
+  const conflicts = React.useMemo(() => shiftOverlaps(workspacePeople ? preview?.shifts ?? [] : []), [preview]);
+  const conflictRows = waiting.filter(row => conflicts.has(row.shift));
+  const replacements = waiting.filter(row => row.eligibleSubstitutions.length > 0);
+  const currentScope = scope === 'overlap' && conflictRows.length ? conflictRows
+    : scope === 'replacement' && replacements.length ? replacements : waiting;
+  const searchable = (workspaceObjectDetail || workspacePeople) && (waiting.length > 10 || !!shiftQuery);
   const term = searchable ? shiftQuery.trim().toLocaleLowerCase('ru') : '';
-  const matching = term ? waiting.filter(({ employee, shift }) =>
-    [employee?.fullName, shiftTime(shift.startsAt), shiftTime(shift.endsAt)].some(text => text?.toLocaleLowerCase('ru').includes(term))
-  ) : waiting;
+  const matching = term ? currentScope.filter(({ employee, shift, eligibleSubstitutions }) =>
+    [employee?.fullName, shiftTime(shift.startsAt), shiftTime(shift.endsAt),
+      ...(workspacePeople ? eligibleSubstitutions.map(item => item.counterpartEmployeeName) : [])].some(text => text?.toLocaleLowerCase('ru').includes(term))
+  ) : currentScope;
   const shiftGroups = new Map<string, typeof waiting>();
   for (const row of matching) {
     const interval = `${row.shift.startsAt}/${row.shift.endsAt}`;
@@ -205,15 +214,16 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   ));
   const actionsBlocked = !!pending || loading || !!error || attendanceReadBlocked || ancestorBlocked || loadedAccessRevision !== accessRevision;
 
+  const emptyPlan = workspacePeople && !loading && !error && preview?.shifts.length === 0;
   return <Surface padding="md">
     {discardDialog}
     <ReasonDialog open={!!cancelTarget} onOpenChange={(open) => { if (!open && !pending) setCancelTarget(null); }}
       title="Отменить подтверждённый выход?" description="Факт сохранится в истории с автором и причиной отмены. Дневной итог обновит сервер; ручная корректировка табеля сохранится."
       reason={cancelReason} onReasonChange={setCancelReason} reasonRequired confirmLabel="Отменить выход" pending={!!pending} error={cancelError}
       onConfirm={(reason) => { void cancelShift(reason); }} />
-    <section id="object-today-shifts" tabIndex={-1} className={`${styles.content} ${styles.todayAnchor}`} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
+    <section data-people={workspacePeople ? 'shifts' : undefined} id="object-today-shifts" tabIndex={-1} className={`${styles.content} ${styles.todayAnchor}`} aria-label="Плановые и подтверждённые смены" aria-busy={loading}>
       <div className="ui-section-header">
-        <div><h3 className="ui-section-title">Смены сегодня</h3>
+        <div><h3 className="ui-section-title">{emptyPlan ? 'Нет плановых смен' : 'Смены сегодня'}</h3>
           {!loading && !error && shifts.length ? <span className="ui-text-muted" role="status">Ожидают подтверждения: {waiting.length} из {shifts.length}</span> : null}
         </div>
         <Button size="sm" disabled={!!pending || loading} onClick={() => setRefresh(value => value + 1)}>Обновить</Button>
@@ -230,17 +240,26 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       {preview?.warnings.length ? <Alert tone="warning" title="Обратите внимание на график">
         <ul className={styles.warnings}>{preview.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul>
       </Alert> : null}
+      {workspacePeople && !loading && !error && (conflictRows.length > 0 || replacements.length > 0) ? (
+        <div role="group" aria-label="Отбор смен" className="people-segments">
+          <Button variant="ghost" aria-pressed={currentScope === waiting} onClick={() => { setScope('all'); setVisibleShifts(shiftPageSize); }}>Все {waiting.length}</Button>
+          {conflictRows.length > 0 && <Button variant="ghost" aria-pressed={currentScope === conflictRows} onClick={() => { setScope('overlap'); setVisibleShifts(shiftPageSize); }}>Пересечения {conflictRows.length}</Button>}
+          {replacements.length > 0 && <Button variant="ghost" aria-pressed={currentScope === replacements} onClick={() => { setScope('replacement'); setVisibleShifts(shiftPageSize); }}>Подмены {replacements.length}</Button>}
+        </div>
+      ) : null}
       {!!waiting.length && searchable && <div className="object-person-search">
         <input type="search" placeholder="Имя или время смены" aria-label="Поиск по сменам"
           value={shiftQuery} onChange={event => { setShiftQuery(event.target.value); setVisibleShifts(shiftPageSize); }} />
-        <span role="status">Найдено {matching.length} из {waiting.length}</span>
+        <span role="status">Найдено {matching.length} из {currentScope.length}</span>
       </div>}
+      {workspacePeople && term && !matching.length && waiting.length > 0 ? <Button variant="ghost" onClick={() => { setScope('all'); setShiftQuery(''); }}>Ничего не найдено · Сбросить</Button> : null}
       {matching.length ? <div className={styles.shiftList}>
         {groupedWaiting.slice(0, visibleShifts).map(({ shift, key, employee, eligibleSubstitutions, groupStart }) => <React.Fragment key={key}>
           {groupStart ? <h4 className={styles.shiftTime}>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</h4> : null}
           <div className={styles.shiftRow}>
             <div className={styles.shiftPerson}>
               <strong>{employee?.fullName ?? 'Сотрудник из сохранённого назначения'}</strong>
+              {conflicts.has(shift) ? <span className="people-overlap">Также запланировано {shiftTime(conflicts.get(shift)!.startsAt)} — {shiftTime(conflicts.get(shift)!.endsAt)}</span> : null}
               {eligibleSubstitutions.length > 0 ? <span className="ui-text-muted">Назначенная подмена: {eligibleSubstitutions.map(item => item.counterpartEmployeeName).join(', ')}</span> : null}
             </div>
             {canConfirm ? <div className={styles.shiftActions}>
@@ -267,7 +286,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
           { key: 'holiday', label: 'Исключение оплаты праздника', disabled: !!pending || loading || !!error, onSelect: () => setAdjustment({ kind: 'holiday_exception' }) },
         ]} /> : null}
       </div>
-      {!loading && (!workspaceObjectDetail || !error) && preview && preview.shifts.length === 0
+      {!emptyPlan && !loading && (!workspaceObjectDetail || !error) && preview && preview.shifts.length === 0
         ? workspaceObjectDetail ? <span className="ui-text-muted">На сегодня нет плановых смен.</span> : <EmptyState title="Плановых смен на сегодня нет" />
         : null}
       {facts.length ? <details className={styles.shiftHistory} onToggle={event => setShowHistory(event.currentTarget.open)}>

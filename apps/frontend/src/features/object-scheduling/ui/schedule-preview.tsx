@@ -1,5 +1,7 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
+import { shiftOverlaps } from '../model/shift-overlaps';
 import { workspaceObjectDetail } from '@/shared/config/workspace';
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,6 +22,8 @@ export function shiftTime(value: string): string {
 }
 
 function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<string, string> }) {
+  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const overlaps = React.useMemo(() => shiftOverlaps(workspacePeople ? result.shifts : []), [result.shifts]);
   const [day, selectDay] = useState('');
   const [limit, setLimit] = useState(20);
   const dates = Array.from(new Set([
@@ -28,8 +32,11 @@ function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<stri
   ])).sort();
   const gaps = new Set(result.coverage.filter(row => row.uncovered > 0).map(row => row.date));
   const coverage = result.coverage.filter(row => !day || row.date === day);
-  const shifts = result.shifts.filter(row => !day || row.operationDate === day);
+  const shifts = result.shifts.filter(row => (!day || row.operationDate === day) && (!conflictsOnly || !overlaps.size || overlaps.has(row)));
   return <div className="object-plan">
+    {overlaps.size > 0 && <Button type="button" aria-pressed={conflictsOnly} onClick={() => {
+      setConflictsOnly(value => !value); selectDay(''); setLimit(20);
+    }}>{conflictsOnly ? 'Все смены' : `Смены с пересечением · ${overlaps.size}`}</Button>}
     {dates.length > 1 && <div role="group" aria-label="Дни графика" className="object-plan-days">
       {['', ...dates].map(date => <button key={date} type="button" aria-pressed={day === date}
         title={date || 'Весь период'} data-gap={gaps.has(date) || undefined}
@@ -50,9 +57,10 @@ function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<stri
     {shifts.slice(0, limit).map((shift, index) => <div key={index} className="object-plan-line">
       <strong>{names.get(shift.employeeId) ?? 'Сотрудник из сохранённого назначения'}</strong>
       <span>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</span>
+      {overlaps.has(shift) ? <span className="people-overlap">Пересечение смен</span> : null}
     </div>)}
     {shifts.length > limit && <Button type="button" onClick={() => setLimit(n => n + 20)}>Показать ещё · {shifts.length - limit}</Button>}
-    {!shifts.length && <EmptyState title="Ожидаемых смен нет" description="Проверьте начало цикла, период действия и назначения сотрудников. Это не подтверждение отсутствия." />}
+    {!shifts.length && conflictsOnly && overlaps.size > 0 ? <p>На эту дату пересечений в плане нет.</p> : !shifts.length && <EmptyState title="Ожидаемых смен нет" description="Проверьте начало цикла, период действия и назначения сотрудников. Это не подтверждение отсутствия." />}
   </div>;
 }
 

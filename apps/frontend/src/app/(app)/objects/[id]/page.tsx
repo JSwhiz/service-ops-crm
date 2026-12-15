@@ -280,6 +280,7 @@ export default function ObjectDetailPage({
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
 
+  const [suggestedAttendance, setSuggestedAttendance] = useState(false);
   const [attendanceEmployeeIds, setAttendanceEmployeeIds] = useState<string[]>([]);
   const [attendancePolicy, setAttendancePolicy] = useState<Pick<ObjectAttendanceToday, 'attendanceMode' | 'needsAttendanceReconciliation'> | null>(null);
   const [attendanceEmployeeFacts, setAttendanceEmployeeFacts] = useState<ObjectAttendanceToday['employeeFacts']>([]);
@@ -476,6 +477,7 @@ export default function ObjectDetailPage({
       const response = await getTodayObjectAttendance(id);
       if (!isCancelled()) {
         setAttendancePolicy({ attendanceMode: response.attendanceMode, needsAttendanceReconciliation: response.needsAttendanceReconciliation });
+        setSuggestedAttendance(response.attendanceMode !== 'scheduled' && !response.submittedAt && !response.employeeIds?.length && !!response.suggestedEmployeeIds?.length);
         setAttendanceEmployeeIds(response.attendanceMode === 'scheduled' || response.submittedAt || response.employeeIds?.length ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? []);
         setAttendanceEmployeeFacts(response.employeeFacts ?? []);
         setAttendanceEmployees(Array.isArray(response.employees) ? response.employees : []);
@@ -815,6 +817,7 @@ export default function ObjectDetailPage({
                   objectId={objectId}
                   onSubstitutionSaved={async () => { await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }}
                   employees={attendanceEmployees}
+                  initiallySuggested={suggestedAttendance && !currentShiftDay?.owned}
                   initialEmployeeIds={currentShiftDay?.owned ? [...new Set([...attendanceEmployeeFacts.map((fact) => fact.employeeId), ...currentShiftDay.confirmedEmployeeIds])] : attendanceEmployeeIds}
                   initialEmployeeFacts={attendanceEmployeeFacts}
                   scheduledAttendanceHref={scheduledAttendance ? '#object-today-shifts' : undefined}

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useEffect, useId, useState } from 'react';
 
@@ -111,6 +112,7 @@ export function EmployeeAssignmentsSection({
                 <li key={assignment.assignmentId} className={styles.listRow}>
                   <div className={styles.listMain}>
                     <ObjectName objectId={assignment.objectId} objectName={assignment.objectName} canOpen={assignment.canOpenObjectCard} />
+                    {workspacePeople && assignment.canOpenObjectCard ? <Link className="person-today" href={`/objects/${assignment.objectId}#today`}>Сегодня →</Link> : null}
                     <span className={styles.listMeta}>С {formatDate(assignment.startDate)}</span>
                     {assignment.compensation ? (
                       <span className={assignment.compensation.amount ? styles.listMeta : styles.warningText}>

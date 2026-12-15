@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { TimesheetEntry, TimesheetOverviewEntry } from '@/entities/timesheet/model/timesheet.types';
 import { Alert, Button, Field } from '@/shared/ui/foundation';
@@ -165,7 +166,7 @@ export function TimesheetCellEditor({
         </>}
       </div>}
     >
-      <div className={styles.detail}>
+      <div className={styles.detail} data-people={workspacePeople ? 'correction' : undefined}>
         <h3 className={styles.employeeName} tabIndex={-1} data-dialog-initial-focus>{employeeName}</h3>
         <dl className={styles.facts}>
           <div><dt>Текущее начисление</dt><dd>{moneyFormatter.format(finalValue)}</dd></div>
@@ -180,7 +181,8 @@ export function TimesheetCellEditor({
         {comment ? <section aria-label="Причина корректировки"><h3>Причина корректировки</h3><p>{comment}</p></section> : null}
         {'updatedAt' in entry && entry.updatedAt ? <p>Последнее изменение: {formatUiDate(entry.updatedAt, { time: true, timeZone: 'Europe/Moscow' })}{entry.updatedByUserName ? ` · ${entry.updatedByUserName}` : ''}</p> : null}
         {!isEditableDate ? <p>Корректировка недоступна для закрытого или будущего периода.</p> : null}
-        {!canDirectEdit && canOfferCorrection ? <p>Прошлые начисления меняются после согласования другим пользователем руководящего круга. Автор не подтверждает свою заявку.</p> : null}
+        {workspacePeople && !canDirectEdit && canOfferCorrection && !requiresRetroApproval ? <p>Изменение за сегодня требует согласования.</p>
+          : !canDirectEdit && canOfferCorrection ? <p>Прошлые начисления меняются после согласования другим пользователем руководящего круга. Автор не подтверждает свою заявку.</p> : null}
         {success ? <Alert tone="success" role="status">{success}</Alert> : null}
         {message ? <Alert tone="warning" role="alert">{message}</Alert> : null}
         {mutationsBlocked ? <p role="status">Начисления обновляются или требуют обновления. Корректировка станет доступна после загрузки свежих данных.</p> : null}

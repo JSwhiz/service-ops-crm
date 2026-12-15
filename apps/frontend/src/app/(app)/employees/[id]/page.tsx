@@ -1,5 +1,7 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -299,12 +301,12 @@ export default function EmployeeDetailPage({
   ];
 
   return (
-    <div className={styles.page}>
+    <div data-people={workspacePeople ? 'profile' : undefined} className={styles.page}>
       {!fresh ? <Alert tone={loadError || !canAccessEmployeesHr ? 'warning' : 'info'} action={loadError && canAccessEmployeesHr ? <Button size="sm" onClick={() => setReloadKey((value) => value + 1)}>Повторить</Button> : undefined}>{!canAccessEmployeesHr ? 'У вас нет доступа к разделу сотрудников.' : loadError ?? 'Обновляем доступ к карточке сотрудника…'}</Alert> : null}
       <AccessSnapshotBoundary blocked={!fresh}>
       <BackLink href="/employees">Сотрудники</BackLink>
 
-      <div className={styles.headerBlock}>
+      <div className={styles.headerBlock} data-identity={workspacePeople || undefined}>
         <EntityHeader
           title={
             <span className={styles.identity}>
@@ -343,6 +345,10 @@ export default function EmployeeDetailPage({
         {revokedLifecycle?.key === JSON.stringify([user?.id, item.id]) && revokedLifecycle.restore ? <Alert tone="warning" role="status">Восстановление из архива недоступно: нет прав на действие.</Alert> : null}
         {notice ? <Alert tone="success" role="status">{notice}</Alert> : null}
 
+        {workspacePeople && !isEditing && user?.capabilities?.canAccessTimesheet ? (
+          <Link className="person-sheet" href={`/timesheet?employeeId=${item.id}`}>Табель сотрудника →</Link>
+        ) : null}
+        <ProfileFacts compact={workspacePeople}>
         <FactStrip
           items={[
             {
@@ -381,6 +387,7 @@ export default function EmployeeDetailPage({
             },
           ]}
         />
+        </ProfileFacts>
       </div>
 
       <WorkspaceTabs items={tabs} value={activeSection} onChange={changeSection} label="Разделы карточки сотрудника" />
@@ -524,4 +531,13 @@ export default function EmployeeDetailPage({
       </AccessSnapshotBoundary>
     </div>
   );
+}
+
+function ProfileFacts({ compact, children }: { compact: boolean; children: React.ReactNode }) {
+  return compact ? (
+    <details className="person-summary">
+      <summary>Контакты и сведения</summary>
+      {children}
+    </details>
+  ) : <>{children}</>;
 }
