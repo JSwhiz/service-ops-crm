@@ -412,6 +412,11 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
   }
 
   const today = getTodayDate();
+  const [dayView, setDayView] = useState(false);
+  const [picked, setPicked] = useState('');
+  const dates = calendar?.managers[0]?.days.map(day => day.date) ?? [];
+  const selectedDate = dates.includes(picked) ? picked : dates.includes(today) ? today : dates[0];
+  const dayIndex = selectedDate ? dates.indexOf(selectedDate) : -1;
   const mobileManager =
     calendar?.managers.find((manager) => manager.user.id === managerUserId) ??
     (workspaceOrders && !managerUserId ? calendar?.managers.find(manager => manager.user.id === user?.id) : undefined) ??
@@ -550,6 +555,31 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
         <Surface padding="md" className="ui-text-muted">Менеджеры за выбранный период не найдены.</Surface>
       ) : (
         <>
+          {workspaceOrders && <div className="ops-scopes" role="group" aria-label="Вид календаря">
+            <button type="button" aria-pressed={!dayView} onClick={() => setDayView(false)}>Месяц</button>
+            <button type="button" aria-pressed={dayView} onClick={() => setDayView(true)}>День</button>
+          </div>}
+          {workspaceOrders && dayView ? <div className="orders-agenda">
+            {selectedDate && <div>
+              <Button aria-label="Предыдущий день" disabled={dayIndex <= 0} onClick={() => setPicked(dates[dayIndex - 1]!)}>‹</Button>
+              <strong aria-live="polite">{formatDate(selectedDate, { weekday: 'short', day: 'numeric', month: 'long' })}</strong>
+              <Button aria-label="Следующий день" disabled={dayIndex >= dates.length - 1} onClick={() => setPicked(dates[dayIndex + 1]!)}>›</Button>
+            </div>}
+            {calendar.managers.map(manager => {
+              const day = manager.days.find(value => value.date === selectedDate);
+              return day ? <button type="button" key={manager.user.id} onClick={() => {
+                setError(null);
+                setDecisionComment('');
+                setSelectedDay({ manager, day });
+              }}>
+                <strong>{getUserDisplayName(manager.user)}{!manager.isActive && ' · Неактивен'}</strong>
+                <span>{orderCount(day.orders.length)} {conflictLabel(day.conflictLevel)}
+                  {day.pendingRequests.length ? ' · На согласовании ' + day.pendingRequests.length : ''}
+                  {day.availability ? ' · ' + availabilityLabel(day.availability.entryType) : ''}</span>
+                <span aria-hidden="true">›</span>
+              </button> : <p key={manager.user.id}>{getUserDisplayName(manager.user)} · Нет данных на эту дату</p>;
+            })}
+          </div> : <>
           <Surface padding="md" className={`data-table-shell ${calendarStyles.oneTimeCalendarGridShell}`}>
             <table className={calendarStyles.oneTimeCalendarGrid}>
               <thead>
@@ -676,6 +706,7 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
               ))}
             </div>
           ) : null}
+          </>}
         </>
       )}
 

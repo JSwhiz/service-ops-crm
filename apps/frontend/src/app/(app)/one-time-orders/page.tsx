@@ -209,8 +209,8 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
   ].filter(Boolean) as AvailableRegistryFilter[];
 
   const create = canCreate ? (
-    <CreateNavigationLink className="ui-button ui-button--primary" href="/one-time-orders/new">
-      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать заказ
+    <CreateNavigationLink title="Создать заказ" className="ui-button ui-button--primary" href="/one-time-orders/new">
+      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span><span className="workspace-create-label">Создать заказ</span>
     </CreateNavigationLink>
   ) : null;
   const catalog = canManageSpecificationCatalog
