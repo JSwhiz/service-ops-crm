@@ -6,7 +6,7 @@ import React from 'react';
 import { workspaceShell } from '@/shared/config/workspace';
 import { usePathname } from 'next/navigation';
 import type { CommandItem } from '../global-command/global-command-registry';
-import { dockItems, workspaceSections } from './workspace-navigation';
+import { currentDockItem, dockItems, workspaceSections } from './workspace-navigation';
 import { NavLink } from '@/shared/ui/nav-link/nav-link';
 
 import styles from './app-shell.client.module.css';
@@ -105,6 +105,10 @@ const icons: Record<string, IconName> = {
   'nav-objects': 'objects',
   'nav-counterparties': 'counterparties',
   'nav-orders': 'orders',
+  'nav-order-calendar': 'calendar',
+  'nav-movements': 'substitutions',
+  'nav-review': 'approvals',
+  'nav-new-candidate': 'candidates',
   'nav-accountability': 'accountability',
   'nav-inventory': 'inventory',
   'nav-mats': 'mats',
@@ -196,15 +200,15 @@ export function AppNavigation({ links, pins, unread, onNavigate, onPin, openSear
   );
 }
 
-export function MobileDock({ links, unread, open, onOpen }: NavigationProps & { open: boolean; onOpen: () => void }) {
+export function MobileDock({ links, unread, open, onOpen, lead }: NavigationProps & { lead: boolean; open: boolean; onOpen: () => void }) {
   const pathname = usePathname();
-  const items = dockItems(links, pathname);
-  const active = items.some(item => item.href === pathname);
+  const items = dockItems(links, pathname, lead);
+  const active = currentDockItem(items, pathname);
   return (
     <nav className="workspace-dock" aria-label="Быстрые разделы">
       {items.map(item => (
         <Link key={item.id} href={item.href} aria-label={item.id === 'nav-chats' ? accessibleLabel(item, unread) : item.caption}
-          aria-current={pathname === item.href ? 'page' : undefined}>
+          aria-current={active === item.id ? 'page' : undefined}>
           <span aria-hidden="true"><NavigationIcon item={item} unread={unread} /></span>
           {item.caption}
         </Link>

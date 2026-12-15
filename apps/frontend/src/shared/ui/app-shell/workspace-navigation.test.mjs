@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveGlobalActions, resolveGlobalNavigation } from '../global-command/global-command-registry.ts';
 import { isResolvableRecent } from '../global-command/global-command-recent.ts';
-import { dockItems, matchesCommandKey, workspaceContext, workspaceSections } from './workspace-navigation.ts';
+import { currentDockItem, dockItems, matchesCommandKey, workspaceContext, workspaceSections } from './workspace-navigation.ts';
 
 test('pinned items cannot resurrect a denied section or add a new route', () => {
   const user = { capabilities: {
@@ -57,4 +57,19 @@ test('malformed local history cannot suppress valid recent items in the palette'
   const rows = [valid, { ...valid, id: '11111111-1111-1111-1111-111111111111' },
     { ...valid, type: 'unknown' }, { ...valid, id: 'invalid' }];
   assert.deepEqual(rows.filter(isResolvableRecent), [valid]);
+});
+
+
+test('context dock highlights the most specific permitted destination only', () => {
+  const links = [
+    { id: 'nav-dashboard', href: '/dashboard' }, { id: 'nav-orders', href: '/one-time-orders' },
+    { id: 'nav-order-calendar', href: '/one-time-orders/calendar' }, { id: 'nav-plan', href: '/visit-plans' },
+  ];
+  const items = dockItems(links, '/one-time-orders/calendar', true);
+  assert.deepEqual(items.map(i => i.caption), ['Заказы', 'Календарь', 'План', 'Сегодня']);
+  assert.equal(currentDockItem(items, '/one-time-orders/calendar'), 'nav-order-calendar');
+  assert.equal(currentDockItem(items, '/one-time-orders/123'), 'nav-orders');
+  assert.equal(currentDockItem(items, '/one-time-orders-extra'), undefined);
+  const reduced = dockItems(links.slice(0, 2), '/one-time-orders/123', true);
+  assert.deepEqual(reduced.map(i => i.caption), ['Заказы', 'Сегодня']);
 });

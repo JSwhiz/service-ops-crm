@@ -183,7 +183,7 @@ export function AppHeader({
             </svg>
           </IconButton>
           {workspaceShell ? <>
-            {!nested && <span className="workspace-logo">Clean<span>40</span></span>}
+            {(!nested || showDock) && <span className="workspace-logo">Clean<span>40</span></span>}
             {group && <span className="workspace-trail">{group}<span aria-hidden="true">/</span></span>}
             <span className="app-header__title">{getRouteTitle(pathname)}</span>
             {root && <button type="button" className="workspace-pin" aria-pressed={pinned}

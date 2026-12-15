@@ -437,3 +437,10 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     font-weight: 650;
   }
 }
+
+@media (max-width:760px) {
+  .app-shell[data-workspace][data-dock] .app-header__context:has(.workspace-back) .app-header__title { display: none; }
+  .app-shell[data-workspace][data-dock] .app-header__context:has(.workspace-back) .workspace-pin { display: none; }
+  .app-shell[data-workspace][data-dock] .workspace-back { order: 1; }
+  .app-shell[data-workspace][data-dock] .app-header__context:has(.workspace-back) .workspace-logo { order: 2; }
+}

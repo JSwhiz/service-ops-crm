@@ -14,6 +14,7 @@ import { listChatRooms } from '@/entities/chat/api/chat-client';
 import { workspaceShell, workspaceFinance, workspaceResources, workspaceHR, workspaceSystem } from '@/shared/config/workspace';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { resolveGlobalNavigation } from '../global-command/global-command-registry';
+import { workspaceContext } from './workspace-navigation';
 import { useWorkspaceLayer } from './use-workspace-layer';
 import { AppNavigation, AppSidebar, MobileDock } from './app-sidebar';
 
@@ -94,7 +95,23 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
     return order.flatMap(id => visible.filter(item => item.id === 'nav-' + id));
   }, [user]);
   const navigation = { links, pins, unread: chatUnreadCount };
-  const showDock = workspaceShell && pathname !== '/chats' && links.some(item => item.href === pathname);
+  // Nested destinations use the same capability checks as their owning screens.
+  const dockLinks = React.useMemo(() => {
+    const allowed = [...links];
+    const caps = user?.capabilities;
+    const add = (id: string, label: string, href: string) => {
+      allowed.push({ id, label, href, kind: 'navigation', group: 'Навигация' });
+    };
+    const calendar = resolveGlobalNavigation(user, true).find(item => item.id === 'nav-order-calendar');
+    if (calendar) allowed.push(calendar);
+    if (caps?.canAccessInventory && caps.canViewInventoryMovements) add('nav-movements', 'Журнал', '/inventory/movements');
+    if (caps?.canDiscoverAccountabilityReview) add('nav-review', 'Проверка', '/accountability/queue');
+    if (caps?.canAccessCandidates && caps.canCreateCandidate) add('nav-new-candidate', 'Создать', '/candidates/new');
+    return allowed;
+  }, [links, user]);
+  const showDock = workspaceShell && !accessBlocked && !['chats', 'files'].includes(moduleName)
+    && !/^\/objects\//.test(pathname) && !pathname.endsWith('/new') && !pathname.endsWith('/edit')
+    && !!workspaceContext(dockLinks, pathname).root;
 
 
   useEffect(() => {
@@ -170,7 +187,8 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
           >
             {children}
           </main>
-          {showDock && <MobileDock {...navigation} open={mobileMenuOpen} onOpen={openMenu} />}
+          {showDock && <MobileDock {...navigation} links={dockLinks}
+            lead={['founder', 'director', 'deputy_founder', 'deputy_director', 'corporate_director', 'operation_manager'].includes(user?.roleCode ?? '')} open={mobileMenuOpen} onOpen={openMenu} />}
         </div>
       </div>
       <Drawer
