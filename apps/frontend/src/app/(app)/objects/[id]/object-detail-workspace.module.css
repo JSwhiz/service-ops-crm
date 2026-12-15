@@ -285,3 +285,99 @@
     font-size: var(--ui-text-sm);
   }
 }
+
+.workspace[data-object-view] {
+  --object-topbar-offset: var(--ui-topbar-height);
+  --object-section-offset: calc(var(--object-topbar-offset) + 56px);
+  --object-day-offset: calc(var(--object-section-offset) + 48px);
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+}
+.workspace[data-object-view] .sectionDock { background: var(--ui-surface); }
+.workspace[data-object-view] .navigation { align-items: center; padding: 0; gap: 10px; }
+.workspace[data-object-view] .navigation :is(a,summary) {
+  min-height: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border-radius: 0;
+  cursor: pointer;
+  font-weight: 550;
+}
+.workspace[data-object-view] .navigation a[aria-current=location],
+.workspace[data-object-view] .sectionMenu summary[data-current=true] {
+  color: var(--ui-accent);
+  box-shadow: inset 0 -2px var(--ui-accent);
+}
+.workspace[data-object-view] .sectionMenu { width: auto; display: block; }
+.workspace[data-object-view] .sectionMenu summary { gap: 8px; }
+.workspace[data-object-view] .sectionMenu summary::after {
+  content: '';
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  width: 6px; height: 6px;
+}
+.workspace[data-object-view] .sectionMenu[open] summary::after { transform: rotate(225deg); }
+.workspace[data-object-view] .sectionMenu > div {
+  position: absolute;
+  inset: 100% auto auto 0;
+  display: grid;
+  max-height: min(52dvh, 480px);
+  overflow: auto;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  padding: 12px;
+  width: min(430px,100%);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-popover);
+}
+.workspace[data-object-view] .sectionGroup { display: grid; align-content: start; }
+.workspace[data-object-view] .sectionGroup > span { color: var(--ui-text-secondary); font-size: 12px; padding: 8px 10px; }
+.workspace[data-object-view] .dayActions { border-top: 1px solid var(--ui-border); padding: 0; gap: 4px; overflow: visible; }
+.workspace[data-object-view] .dayActions button {
+  padding: 0 10px;
+  min-height: 44px;
+  color: var(--ui-accent);
+  font-size: 13px;
+  font-weight: 550;
+}
+.workspace[data-object-view] .section, .workspace[data-object-view] .todayColumn { grid-template-columns: minmax(0,1fr); }
+.workspace[data-object-view] .section:focus { outline: none; }
+.workspace[data-object-view] .section:focus-visible { outline: 1px solid var(--ui-border-strong); outline-offset: 3px; }
+.workspace[data-object-view] .sectionMenu:not([open]) > div { display: none; }
+.workspace[data-object-view] .sectionMenu summary { max-width: 100%; }
+@media (max-width: 1024px) { .moreLabel { display: none; } }
+.workspace[data-object-view] .disclosure {
+  padding: 0;
+  scroll-margin-top: var(--object-section-offset);
+  border: none;
+  border-radius: 0;
+  border-block: 1px solid var(--ui-border);
+}
+.workspace[data-object-view] .disclosure > summary { padding: 16px 0; scroll-margin-top: var(--object-section-offset); }
+@media (min-width: 1025px) {
+  .workspace[data-object-view] .sectionGroup:has(a[data-shortcut]):not(:has(a:not([data-shortcut]))),
+  .workspace[data-object-view] .sectionGroup a[data-shortcut] { display: none; }
+  .workspace[data-object-view] .sectionMenu > div { left: min(40%, 360px); }
+  .workspace[data-object-view] .sectionMenu summary:has(.moreLabel) { box-shadow: none; color: var(--ui-text-secondary); }
+  .activeLabel:has(+ .moreLabel) { display: none; }
+}
+@media (min-width: 1101px) {
+  .workspace[data-object-view] .todayGrid { gap: 28px; }
+  .workspace[data-object-view] .todayColumn + .todayColumn { padding-left: 26px; border-left: 1px solid var(--ui-border); }
+}
+@media (max-width: 760px) {
+  .workspace[data-object-view] .navigation { gap: 2px; }
+  .workspace[data-object-view] .navigation :is(a,summary) { font-size: 13px; padding-inline: 6px; }
+  .workspace[data-object-view] .sectionMenu summary { overflow-wrap: anywhere; }
+  .workspace[data-object-view] .dayActions { flex-wrap: wrap; justify-content: space-between; gap: 0; }
+  .workspace[data-object-view] .dayActions button { padding: 0 5px; font-size: 13px; }
+}
+@media (hover: hover) {
+  .workspace[data-object-view] .navigation :is(a,summary):hover { background: var(--ui-surface-hover); color: var(--ui-accent); }
+}

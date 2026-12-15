@@ -121,3 +121,33 @@
     max-width: none;
   }
 }
+
+:global([data-manual-shift]) .attendanceList {
+  max-height: min(52dvh, 590px);
+  scroll-snap-type: none;
+  scrollbar-gutter: auto;
+  gap: 0;
+}
+:global([data-manual-shift]) .employeeCard {
+  border-radius: 0; border: 0; border-top: 1px solid var(--ui-border);
+  padding: 8px 0;
+  gap: 4px;
+  margin: 0;
+}
+:global([data-manual-shift]) .employeeLabel { min-height: 40px; cursor: pointer; }
+:global([data-manual-shift]) .employeeLabel input { height: 18px; width: 18px; flex-shrink: 0; accent-color: var(--ui-accent); }
+:global([data-manual-shift]) .submit {
+  display:flex;
+  align-items:center;
+  gap: 8px;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+:global([data-manual-shift]) .header { margin-bottom: 6px; }
+@media (max-width:760px) {
+  :global([data-manual-shift]) .employeeLabel { min-height:44px; }
+  :global([data-manual-shift]) .submit button { min-height:44px; }
+  :global([data-manual-shift]) .controls:not(.rateControls) { grid-template-columns: minmax(70px, .4fr) minmax(0,1fr); }
+}

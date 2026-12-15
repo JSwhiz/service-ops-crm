@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -139,6 +141,7 @@ const sectionLabels = {
 
 type ObjectSection = keyof typeof sectionLabels;
 const primarySections: ObjectSection[] = ['overview', 'today', 'team'];
+const workspaceShortcuts: ObjectSection[] = [...primarySections, 'tasks', 'reports', 'history'];
 const secondarySections: Array<{ label: string; links: ObjectSection[] }> = [
   { label: 'Работа', links: ['contacts', 'reports', 'tasks'] },
   { label: 'Ресурсы', links: ['inventory', 'equipment', 'rubber-mats'] },
@@ -271,6 +274,7 @@ export default function ObjectDetailPage({
   const [assignedEmployeesLoading, setAssignedEmployeesLoading] = useState(true);
   const [assignedEmployeesError, setAssignedEmployeesError] = useState<string | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const schedulePanel = useRef<HTMLDetailsElement>(null);
   const [scheduleOpenedFor, setScheduleOpenedFor] = useState<string | null>(null);
   const [directoryEmployees, setDirectoryEmployees] = useState<ObjectEmployeeOption[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
@@ -609,7 +613,7 @@ export default function ObjectDetailPage({
   }
 
   const renderSectionLinks = (sections: ObjectSection[]) => sections.map(section => (
-    <a key={section} href={`#${section}`} aria-current={section === visibleSection ? 'location' : undefined}
+    <a key={section} href={`#${section}`} data-shortcut={workspaceObjectDetail && workspaceShortcuts.includes(section) || undefined} aria-current={section === visibleSection ? 'location' : undefined}
       onClick={event => {
         const menu = event.currentTarget.closest('details');
         if (menu) {
@@ -660,14 +664,25 @@ export default function ObjectDetailPage({
       <AccessSnapshotBoundary blocked={(writeAcknowledged?.objectId === objectId && writeAcknowledged.actorId === user?.id) || !!capabilitiesRefreshError || coreLoading || !!coreError || loadedAccessRevision !== accessRevision || loadedParams !== params}>
       {item ? (
         <ObjectSectionContext.Provider value={visibleSection}>
-        <div key={item.id} className={styles.workspace}>
+        <div key={item.id} className={styles.workspace} data-object-view={workspaceObjectDetail ? visibleSection : undefined}>
           <ObjectSummaryCard item={item} />
           <div className={styles.sectionDock}>
           <nav className={styles.navigation} aria-label="Разделы объекта">
-            <div className={styles.sectionLinks}>{renderSectionLinks(visibleSections)}</div>
+            <div className={styles.sectionLinks}>{renderSectionLinks(workspaceObjectDetail
+              ? workspaceShortcuts.filter(section => visibleSections.includes(section)) : visibleSections)}</div>
             <div className={styles.primarySections}>{renderSectionLinks(primarySections.filter(section => visibleSections.includes(section)))}</div>
-            <details className={styles.sectionMenu}>
-              <summary aria-label="Другие разделы объекта" data-current={!primarySections.includes(visibleSection)}>Ещё</summary>
+            <details className={styles.sectionMenu} onKeyDown={event => {
+              if (workspaceObjectDetail && event.key === 'Escape') {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }} onBlur={event => {
+              if (workspaceObjectDetail && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}>
+              <summary aria-label="Другие разделы объекта" data-current={!primarySections.includes(visibleSection)}>{workspaceObjectDetail && !primarySections.includes(visibleSection)
+                ? <><span className={styles.activeLabel}>{sectionLabels[visibleSection]}</span>
+                    {workspaceShortcuts.includes(visibleSection) && <span className={styles.moreLabel}>Ещё</span>}</>
+                : 'Ещё'}</summary>
               <div>{secondarySections.map(({ label, links }) => {
                 const allowed = links.filter(section => visibleSections.includes(section));
                 return allowed.length ? <div className={styles.sectionGroup} key={label}>
@@ -677,6 +692,15 @@ export default function ObjectDetailPage({
             </details>
           </nav>
           {visibleSection === 'today' ? <div className={styles.dayActions} role="group" aria-label="Действия на сегодня">
+            {workspaceObjectDetail ? <>
+              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
+                {scheduledAttendance || attendanceLoading ? 'Смены' : 'Выходы'}
+              </Button>
+              {item.capabilities.canViewReportsHistory && !reportError?.denied ? <Button variant="ghost" size="sm"
+                onClick={() => moveToDayBlock(objectDayFocusIds.report)}>Отчёт</Button> : null}
+              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.arrival)}>Фото</Button>
+              <Button variant="ghost" size="sm" onClick={() => moveToDayBlock('object-day-comments')}>Комментарии</Button>
+            </> : <>
             <Button size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
               {scheduledAttendance || attendanceLoading ? 'Смены' : 'Отметить присутствие'}
             </Button>
@@ -684,6 +708,7 @@ export default function ObjectDetailPage({
               {reportLoading || reportError || !item.capabilities.canEditDailyReport ? 'Отчёт' : !report ? 'Заполнить отчёт' : report.publicationState === 'submitted' ? 'Отчёт отправлен' : 'Продолжить отчёт'}
             </Button> : null}
             <Button size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.arrival)}>Фото прибытия</Button>
+            </>}
           </div> : null}
           </div>
 
@@ -873,6 +898,7 @@ export default function ObjectDetailPage({
               </div>
               </div>
 
+              <div id="object-day-comments" className={styles.dayTarget} tabIndex={-1}>
               {commentsLoading ? <ObjectPanelLoading title="Оперативный комментарий" /> : null}
               {commentsError ? (
                 <ObjectPanelError title="Оперативный комментарий" message={commentsError} action={<Button size="sm" onClick={() => void loadComments(objectId)}>Повторить</Button>} />
@@ -902,6 +928,7 @@ export default function ObjectDetailPage({
                   return operation.current();
                 }} />
               </AccessSnapshotBoundary>
+              </div>
             </WorkspaceSection>
           ) : null}
 
@@ -913,6 +940,13 @@ export default function ObjectDetailPage({
             ) : null}
             <AccessSnapshotBoundary blocked={assignedEmployeesLoading || !!assignedEmployeesError}>
               <ObjectStaffingPanel
+                onOpenSchedule={workspaceObjectDetail && item.capabilities.canViewOperationalSections ? () => {
+                  const panel = schedulePanel.current;
+                  if (!panel) return;
+                  panel.open = true;
+                  panel.querySelector('summary')?.focus({ preventScroll: true });
+                  panel.scrollIntoView({ block: 'start' });
+                } : undefined}
                 object={item}
                 assignedEmployees={assignedEmployees}
                 directoryEmployees={directoryEmployees}
@@ -942,7 +976,7 @@ export default function ObjectDetailPage({
               />
             </AccessSnapshotBoundary>
             </>}
-            {item.capabilities.canViewOperationalSections ? <details className={styles.disclosure} onToggle={event => {
+            {item.capabilities.canViewOperationalSections ? <details ref={schedulePanel} className={styles.disclosure} onToggle={event => {
               if (event.currentTarget.open) setScheduleOpenedFor(objectId);
             }}>
               <summary>Штатные позиции и графики</summary>

@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useContext, useEffect, useId, useState } from 'react';
 
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
@@ -27,6 +29,7 @@ import type { CompensationVersion } from '@/entities/object/model/object-compens
 import { CompensationVersionDialog } from '@/features/object-compensation/ui/compensation-version-dialog';
 
 interface ObjectStaffingPanelProps {
+  onOpenSchedule?: () => void;
   object: ServiceObject;
   assignedEmployees: ObjectEmployeeOption[];
   directoryEmployees: ObjectEmployeeOption[];
@@ -220,6 +223,7 @@ function ScheduleEditor({
 }
 
 export function ObjectStaffingPanel({
+  onOpenSchedule,
   object,
   assignedEmployees,
   directoryEmployees,
@@ -431,12 +435,15 @@ export function ObjectStaffingPanel({
   };
 
   return (
-    <Surface padding="md">
+    <Surface padding="md" data-roster={workspaceObjectDetail || undefined}>
       <div className="ui-section-header">
-        <div><h3 className="ui-section-title">Сотрудники объекта</h3>
+        <div><h3 className="ui-section-title">{workspaceObjectDetail ? 'Команда' : 'Сотрудники объекта'}</h3>
           {!canManageAssignments ? <span className="ui-text-muted">Состав доступен для просмотра.</span> : null}
         </div>
-        {object.capabilities.canViewOperationalSections ? <a href="#today">К сменам сегодня</a> : null}
+        <div className="ui-inline">
+          {onOpenSchedule ? <Button variant="ghost" size="sm" onClick={onOpenSchedule}>Графики</Button> : null}
+          {object.capabilities.canViewOperationalSections ? <a href="#today">К сменам сегодня</a> : null}
+        </div>
       </div>
 
       {datedRateSaved ? <Alert tone="success" role="status">Условия сохранены с выбранной даты. Прежние начисления не изменены. <a href="#planning">Открыть условия оплаты</a></Alert> : null}

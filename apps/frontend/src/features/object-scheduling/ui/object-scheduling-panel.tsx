@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createStaffingPosition, getPayContours, getStaffingPositions, previewSchedule, saveStaffingPosition } from '@/entities/object/api/object-scheduling-client';
 import { searchEmployeeDirectory } from '@/entities/object/api/object-operations-client';
@@ -120,16 +122,19 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
       setError(caught instanceof ApiError && [403, 404].includes(caught.statusCode) ? 'Доступ к графикам объекта не подтверждён. Черновик сохранён.' : getErrorMessage(caught, 'Не удалось сохранить график.'));
     } finally { setPending(false); }
   };
-  return <Surface padding="md">
+  return <Surface padding="md" data-team-plan={workspaceObjectDetail || undefined}>
     {loading ? <LoadingState label="Проверка доступа к графикам" /> : null}
     {error ? <Alert tone="danger">{error}<Button disabled={pending} onClick={() => { void refresh(); }}>Обновить данные</Button></Alert> : null}
     <AccessSnapshotBoundary blocked={accessBlocked}>
     {dialog}
     <div className={styles.content}>
-      <div className="ui-section-header"><h3 className="ui-section-title">Штатные позиции и графики</h3>
+      <div className="ui-section-header"><h3 className="ui-section-title">{workspaceObjectDetail ? `Позиции${data && !accessBlocked ? ' · ' + data.positions.length : ''}` : 'Штатные позиции и графики'}</h3>
         {canManagePositions && !draft ? <Button onClick={() => start(null)}>Добавить позицию</Button> : null}
       </div>
-      <p className="ui-text-muted">Фонд команды распределяется по позициям, а не по числу сотрудников. <a href="#planning">Фонд, датированные условия и история начислений — в «Бюджете и сезонах»</a>. Подмена получает оплату вместо основного по условиям заменяемой смены.</p>
+      {workspaceObjectDetail ? <details>
+        <summary>Фонд команды и оплата подмен</summary>
+        <p className="ui-text-muted">Фонд команды распределяется по позициям, а не по числу сотрудников. <a href="#planning">Фонд, датированные условия и история начислений — в «Бюджете и сезонах»</a>. Подмена получает оплату вместо основного по условиям заменяемой смены.</p>
+      </details> : (<p className="ui-text-muted">Фонд команды распределяется по позициям, а не по числу сотрудников. <a href="#planning">Фонд, датированные условия и история начислений — в «Бюджете и сезонах»</a>. Подмена получает оплату вместо основного по условиям заменяемой смены.</p>)}
       {loading ? <LoadingState label="Загрузка графиков" /> : null}
       {success ? <Alert tone="success">{success}</Alert> : null}
       {conflict ? <Alert tone="warning">Сервер отклонил запись. Черновик сохранён; автоматического повтора нет. Сравните его со свежими данными и проверьте дату новой версии.
@@ -158,7 +163,7 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
           </details>
         </section>;
       })}
-      {!loading && data && data.positions.length === 0 && !draft ? <EmptyState title="Позиции пока не заведены" description="Действующий состав и прежняя посещаемость доступны ниже." /> : null}
+      {!loading && data && data.positions.length === 0 && !draft ? <EmptyState title="Позиции пока не заведены" description={workspaceObjectDetail ? undefined : 'Действующий состав и прежняя посещаемость доступны ниже.'} /> : null}
       {draft && !canManagePositions ? <Alert tone="warning">Право изменения графика отозвано. Черновик сохранён; автоматического повтора нет.</Alert> : null}
       {draft && data ? <form onSubmit={(event) => { void save(event); }} className={styles.editor}>
         {draftAccessMessage ? <Alert tone="warning">{draftAccessMessage}</Alert> : null}

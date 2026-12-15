@@ -114,7 +114,7 @@ test('contour zero remains a rate, seasonal blanks inherit, missing base is reje
 test('atomic object creation keeps nested numeric/null payload and planning off sends base mode only', async () => {
   const calls = [];
   const client = load('entities/object/api/object-client.ts', {
-    '@/shared/api/fetcher': { fetcher: async (url, options) => { calls.push({ url, ...options }); return {}; } },
+    '@/shared/api/fetcher': { committedWrite: async (url, options) => { calls.push({ url, ...options }); return {}; } },
     '../lib/sort-object-options': { sortObjectOptions: (items) => items },
   });
   const draft = schedule.newPositionDraft(); draft.name = 'Уборщица'; draft.effectiveDate = '2026-11-01';
@@ -134,7 +134,7 @@ test('atomic object creation keeps nested numeric/null payload and planning off 
 test('client sends canonical preview/setup/position/contour/attendance routes and propagates conflicts once', async () => {
   const calls = [];
   const fetcher = async (url, options) => { calls.push({ url, ...options }); return {}; };
-  const client = load('entities/object/api/object-scheduling-client.ts', { '@/shared/api/fetcher': { fetcher } });
+  const client = load('entities/object/api/object-scheduling-client.ts', { '@/shared/api/fetcher': { fetcher, committedWrite: fetcher } });
   const setupClient = load('entities/object/api/object-setup-client.ts', { '@/shared/api/fetcher': { fetcher } });
   const position = schedule.newPositionDraft(); position.name = 'Уборщица'; position.effectiveDate = '2026-11-01';
   const draft = schedule.positionPayload(position);

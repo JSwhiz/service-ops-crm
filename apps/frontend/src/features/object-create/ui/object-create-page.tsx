@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -708,14 +710,14 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const addressIssue = visibleNativeIssues.find(issue => issue.control.id === 'new-object-address');
 
   return (
-    <div className={`ui-page object-create-page ${styles.page}`} data-basic={activeSection === 'basic'}>
+    <div className={`ui-page object-create-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'create' : undefined} data-basic={activeSection === 'basic'}>
       {omissionDialog}
       {exitDialog}
       <div className={styles.pageHead}>
         <button className={styles.returnLink} type="button" onClick={() => void requestClose()} disabled={isSubmitting}>
           ← К объектам
         </button>
-        <PageHeader title="Новый объект" description="Для создания нужны название и адрес. Остальное можно заполнить позже." />
+        <PageHeader title="Новый объект" description={workspaceObjectDetail ? undefined : "Для создания нужны название и адрес. Остальное можно заполнить позже."} />
       </div>
       <div className={styles.workspace}>
         <nav className={styles.sectionMenu} aria-label="Разделы создания объекта">
@@ -728,14 +730,14 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
                 aria-invalid={invalidSections.has(section.id) || undefined}
                 onClick={() => changeSection(section.id)}
               >
-                <span>{section.label}</span>
+                <span>{workspaceObjectDetail && <span className="object-step" aria-hidden="true">{index + 1}</span>}{section.label}</span>
                 {sectionState(section.id) ? <small>{sectionState(section.id)}</small> : null}
               </button>
             </React.Fragment>
           ))}
         </nav>
         <div className={styles.mobileSections}>
-          <SelectField label="Раздел формы" value={activeSection} clearable={false} searchable={false}
+          <SelectField label={workspaceObjectDetail ? `Раздел ${OBJECT_CREATE_SECTIONS.findIndex(section => section.id === activeSection) + 1} из ${OBJECT_CREATE_SECTIONS.length}` : "Раздел формы"} value={activeSection} clearable={false} searchable={false}
             options={OBJECT_CREATE_SECTIONS.map(section => ({ value: section.id, label: sectionName(section) }))}
             onChange={changeSection} />
         </div>
@@ -1052,6 +1054,15 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
       </DateInputDraftContext.Provider>
         </Surface>
       </div>
+      {workspaceObjectDetail ? <nav className="object-steps" aria-label="Переход между разделами формы">
+        {OBJECT_CREATE_SECTIONS.map((section, index) => {
+          const offset = index - OBJECT_CREATE_SECTIONS.findIndex(entry => entry.id === activeSection);
+          if (Math.abs(offset) !== 1) return null;
+          return <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
+            {offset < 0 ? '← Назад' : section.label + ' →'}
+          </button>;
+        })}
+      </nav> : null}
       <div className={styles.actionBar}>
         <div className={styles.actions}>
           <span className={styles.saveState} role="status">

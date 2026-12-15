@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -122,11 +124,20 @@ export default function EditObjectPage({
   const canManageCompensationRates = item.capabilities.canManageCompensationRates ?? item.capabilities.canEditMonthlySalary;
   const allowChangeStatus = item.capabilities.canChangeStatus;
 
+  const editLinks = <>
+        <a href="#edit-main">Основные данные</a>
+        <a href="#edit-season">Сезонные работы</a>
+        <a href="#edit-rates">Условия оплаты</a>
+        <a href="#edit-instructions">Инструкции</a>
+        <a href="#edit-setup">Договор и плановые статьи</a>
+        <a href="#edit-status">Статус</a>
+  </>;
+
   const currentAcknowledgement = writeAcknowledged?.actorId === user?.id && writeAcknowledged?.objectId === objectId;
   const accessBlocked = currentAcknowledgement || isLoading || !!loadError || !!capabilitiesRefreshError || loadedRevision !== accessRevision || loadedParams !== params;
 
   return (
-    <div className={`ui-page ${styles.page}`}>
+    <div className={`ui-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'edit' : undefined}>
       <PageTitle title={accessBlocked ? 'Редактирование объекта' : `Редактирование: ${item.name}`} />
 
       {accessBlocked ? <div className={styles.notice}>Проверяем доступ к объекту. Черновик сохранён.</div> : null}
@@ -149,13 +160,14 @@ export default function EditObjectPage({
         }}>Проверить сохранённый объект</Button>
       </div> : null}
       <AccessSnapshotBoundary blocked={accessBlocked}>
+      {allowEditObject && workspaceObjectDetail ? <details className="object-edit-jump">
+        <summary>Перейти к разделу</summary>
+        <nav aria-label="Быстрый переход" onClick={event => {
+          if (event.target instanceof HTMLAnchorElement) event.currentTarget.closest('details')?.removeAttribute('open');
+        }}>{editLinks}</nav>
+      </details> : null}
       {allowEditObject ? <nav className={styles.editNavigation} aria-label="Разделы редактирования">
-        <a href="#edit-main">Основные данные</a>
-        <a href="#edit-season">Сезонные работы</a>
-        <a href="#edit-rates">Условия оплаты</a>
-        <a href="#edit-instructions">Инструкции</a>
-        <a href="#edit-setup">Договор и плановые статьи</a>
-        <a href="#edit-status">Статус</a>
+        {editLinks}
       </nav> : null}
       <ObjectEditForm
         mode={allowEditObject ? 'full' : 'compensation'}

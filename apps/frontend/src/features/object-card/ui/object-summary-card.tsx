@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import React from 'react';
 
@@ -43,9 +45,10 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
         <div className="object-summary__identity">
           <div className="object-summary__title-row">
             <h1 className="hero-title">{item.name}</h1>
+            {workspaceObjectDetail && item.internalName ? <span className="object-code" title="Краткое обозначение">{item.internalName}</span> : null}
             <StatusBadge status={item.status}>{getStatusLabel(item.status)}</StatusBadge>
           </div>
-          {item.internalName ? (
+          {!workspaceObjectDetail && item.internalName ? (
             <div className="object-summary__internal-name">
               <span>Краткое обозначение</span>
               <strong>{item.internalName}</strong>
@@ -57,8 +60,8 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
           {allowEdit ? (
             <ButtonLink href={`/objects/${item.id}/edit`}>{item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты'}</ButtonLink>
           ) : null}
-          {item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
-          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>Журнал изменений</ButtonLink>
+          {!workspaceObjectDetail && item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
+          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>{workspaceObjectDetail ? 'Журнал' : 'Журнал изменений'}</ButtonLink>
         </div>
       </div>
 

@@ -6,3 +6,25 @@
 @media (max-width: 760px) {
   .serviceForm { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (max-width:760px) {
+  :global([data-object-view]) .panel { grid-template-columns: minmax(0,1fr); gap:12px; }
+  :global([data-object-view]) .panel table { table-layout: fixed; min-width: 0; }
+  :global([data-object-view]) .panel :is(th,td) {
+    padding: 10px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :global([data-object-view]) .panel table:has(.serviceForm) thead {
+    position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden;
+  }
+  :global([data-object-view]) .panel table:has(.serviceForm) tr {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  :global([data-object-view]) .panel td:has(.serviceForm) { grid-column: 1/-1; }
+  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(1)::before { content: 'Размер'; }
+  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(2)::before { content: 'Замена за шт.'; }
+  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(3)::before { content: 'Количество'; }
+  :global([data-object-view]) .panel table:has(.serviceForm) td::before { display:block; font-size:12px; font-weight:550; }
+}

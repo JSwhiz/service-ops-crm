@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBlockedContext, AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
@@ -62,6 +64,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   const [substitutionId, setSubstitutionId] = useState('');
   const [substitutionNotice, setSubstitutionNotice] = useState<string | null>(null);
   const [attendanceNotice, setAttendanceNotice] = useState<string | null>(null);
+  const [shiftQuery, setShiftQuery] = useState('');
   const [visibleShifts, setVisibleShifts] = useState(shiftPageSize);
   const [showHistory, setShowHistory] = useState(false);
   const [confirmDiscard, discardDialog] = useConfirm();
@@ -184,8 +187,13 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     return { shift, key, employee, fact, eligibleSubstitutions };
   });
   const waiting = shifts.filter(item => !item.fact);
+  const searchable = workspaceObjectDetail && (waiting.length > 10 || !!shiftQuery);
+  const term = searchable ? shiftQuery.trim().toLocaleLowerCase('ru') : '';
+  const matching = term ? waiting.filter(({ employee, shift }) =>
+    [employee?.fullName, shiftTime(shift.startsAt), shiftTime(shift.endsAt)].some(text => text?.toLocaleLowerCase('ru').includes(term))
+  ) : waiting;
   const shiftGroups = new Map<string, typeof waiting>();
-  for (const row of waiting) {
+  for (const row of matching) {
     const interval = `${row.shift.startsAt}/${row.shift.endsAt}`;
     const rows = shiftGroups.get(interval) ?? [];
     rows.push(row);
@@ -222,7 +230,12 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       {preview?.warnings.length ? <Alert tone="warning" title="Обратите внимание на график">
         <ul className={styles.warnings}>{preview.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul>
       </Alert> : null}
-      {waiting.length ? <div className={styles.shiftList}>
+      {!!waiting.length && searchable && <div className="object-person-search">
+        <input type="search" placeholder="Имя или время смены" aria-label="Поиск по сменам"
+          value={shiftQuery} onChange={event => { setShiftQuery(event.target.value); setVisibleShifts(shiftPageSize); }} />
+        <span role="status">Найдено {matching.length} из {waiting.length}</span>
+      </div>}
+      {matching.length ? <div className={styles.shiftList}>
         {groupedWaiting.slice(0, visibleShifts).map(({ shift, key, employee, eligibleSubstitutions, groupStart }) => <React.Fragment key={key}>
           {groupStart ? <h4 className={styles.shiftTime}>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</h4> : null}
           <div className={styles.shiftRow}>
@@ -241,8 +254,8 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
             </div> : null}
           </div>
         </React.Fragment>)}
-        {waiting.length > visibleShifts ? <div className={styles.shiftMore}>
-          <span className="ui-text-muted" role="status">Показано {visibleShifts} из {waiting.length}</span>
+        {matching.length > visibleShifts ? <div className={styles.shiftMore}>
+          <span className="ui-text-muted" role="status">Показано {visibleShifts} из {matching.length}</span>
           <Button size="sm" onClick={() => setVisibleShifts(count => count + shiftPageSize)}>Показать ещё смены</Button>
         </div> : null}
       </div> : null}
@@ -254,7 +267,9 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
           { key: 'holiday', label: 'Исключение оплаты праздника', disabled: !!pending || loading || !!error, onSelect: () => setAdjustment({ kind: 'holiday_exception' }) },
         ]} /> : null}
       </div>
-      {!loading && preview && preview.shifts.length === 0 ? <EmptyState title="Плановых смен на сегодня нет" /> : null}
+      {!loading && (!workspaceObjectDetail || !error) && preview && preview.shifts.length === 0
+        ? workspaceObjectDetail ? <span className="ui-text-muted">На сегодня нет плановых смен.</span> : <EmptyState title="Плановых смен на сегодня нет" />
+        : null}
       {facts.length ? <details className={styles.shiftHistory} onToggle={event => setShowHistory(event.currentTarget.open)}>
         <summary>История отметок · {facts.length}</summary>
         {showHistory ? facts.map((fact) => <div className={styles.shiftFact} key={fact.id}>

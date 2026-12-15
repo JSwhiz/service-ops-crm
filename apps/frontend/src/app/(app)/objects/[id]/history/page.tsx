@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useEffect, useState } from 'react';
 
 import { getObjectById, listObjectAuditLogs } from '@/entities/object/api/object-client';
@@ -61,9 +63,9 @@ export default function ObjectHistoryPage({
   }, [item, auditAttempt]);
 
   return (
-    <div className={`ui-page object-history-page ${styles.page}`}>
+    <div className={`ui-page object-history-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'history' : undefined}>
       <BackLink href={objectId ? `/objects/${objectId}` : '/objects'}>
-        {item?.name ?? 'К объекту'}
+        {workspaceObjectDetail ? 'К карточке объекта' : item?.name ?? 'К объекту'}
       </BackLink>
       <header className={styles.historyHeader}>
         <div className={styles.historyHeading}>
