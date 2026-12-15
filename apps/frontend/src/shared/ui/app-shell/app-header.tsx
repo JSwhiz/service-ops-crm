@@ -166,7 +166,7 @@ export function AppHeader({
               <ChevronLeftIcon size={19} />
             </Link>
           ) : null}
-          {!showDock && <IconButton
+          <IconButton
             className={styles.mobileMenuTrigger}
             aria-label="Открыть меню разделов"
             aria-haspopup="dialog"
@@ -181,7 +181,7 @@ export function AppHeader({
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <path d="M4.5 6.5h15m-15 5.5h15m-15 5.5h15" />
             </svg>
-          </IconButton>}
+          </IconButton>
           {workspaceShell ? <>
             {!nested && <span className="workspace-logo">Clean<span>40</span></span>}
             {group && <span className="workspace-trail">{group}<span aria-hidden="true">/</span></span>}

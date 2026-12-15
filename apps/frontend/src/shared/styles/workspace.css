@@ -1,5 +1,7 @@
 /* Clean40 4.1. Enable on the shell only. Entity and media surfaces keep their own contracts. */
 .app-shell[data-workspace], #mobile-navigation[data-workspace] {
+  --ui-sidebar-expanded: 222px;
+  --ui-topbar-height: 54px;
   --ws-rail: var(--ui-accent-pressed);
   --ws-ink: var(--ui-accent-contrast);
   --ws-label: color-mix(in srgb, var(--ws-ink) 85%, var(--ws-rail));
@@ -338,3 +340,90 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   [data-workspace-content] .ui-field :is(input:not([type="checkbox"],[type="radio"]), select, textarea) { font-size: 16px; }
   [data-workspace-content] .ui-action-group > .ui-button { min-height: var(--ws-touch); }
 }
+
+/* Workspace 3.13 • surfaces outside the chat and attachment controllers. */
+[data-workspace-content] {
+  --ui-control-md: 38px;
+  --ws-record: 52px;
+  --ws-measure: 60px;
+  font-variant-numeric: tabular-nums;
+}
+[data-workspace-content] .ui-button--primary {
+  border-radius: 100px;
+  padding-inline: 16px;
+  font-weight: 600;
+}
+[data-workspace-content] .ui-button:focus-visible,
+#mobile-navigation[data-workspace] input:focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: 2px;
+}
+[data-workspace-content] :is(.ui-page-header__title,.ui-entity-header__title,h1) {
+  letter-spacing: -.032em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-workspace-content] .ui-section-title { font-size: 19px; font-weight: 600; }
+@media (max-width: 760px) {
+  [data-workspace-content] { --ui-control-md: var(--ws-touch); }
+  #main-content[data-workspace-content] :is(input:not([type=checkbox],[type=radio]),select,textarea),
+  main[data-workspace][data-signin] input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
+  .app-shell[data-workspace] .app-header input:not([type=checkbox]):not([type=radio]):not([type=file]),
+  .app-shell[data-workspace] .command-dialog input:not([type=checkbox]):not([type=radio]):not([type=file]),
+  body:has([data-workspace-content]) dialog:not(:has(video,iframe,canvas)) :is(input:not([type=checkbox],[type=radio]),select,textarea),
+  #mobile-navigation[data-workspace] input { font-size: 16px; }
+  .app-shell[data-dock] .workspace-pin { display: none; }
+  .app-shell[data-workspace] .app-header__context { gap: 4px; padding-inline-start: 0; }
+  .app-shell[data-workspace] .app-header .workspace-logo { font-size: 18px; }
+  #mobile-navigation[data-workspace] {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    height: min(80dvh, 720px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    padding-block: 0 env(safe-area-inset-bottom);
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    margin: 0 auto;
+    animation: none;
+  }
+  #mobile-navigation[data-workspace] .workspace-find { padding: 2px 6px 6px; }
+  #mobile-navigation[data-workspace] input {
+    width: 100%;
+    min-height: var(--ws-touch);
+    background: var(--ui-canvas);
+    color: var(--ui-text);
+    padding: 0 16px;
+    border-radius: 100px;
+    border: none;
+  }
+  #mobile-navigation[data-workspace] .app-sidebar__link { min-height: var(--ws-touch); }
+  .workspace-dock a[aria-current]::before, .workspace-dock button[data-current=true]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 32px;
+    border-top: 3px solid currentColor;
+  }
+  .workspace-dock :is(a,button) { position: relative; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  #mobile-navigation[data-workspace][data-motion=pointer][open] {
+    animation: workspace-sections-in 160ms ease-out;
+  }
+  @keyframes workspace-sections-in { from { opacity: 0; transform: translateY(24px); } }
+}
+
+.workspace-destination { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 44px; }
+.workspace-destination > button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  color: var(--ui-text-secondary);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.workspace-destination > button[aria-pressed=true] { color: var(--ui-accent); }
+.workspace-find .ops-scopes { gap: 12px; justify-content: space-between; }
+.workspace-find .ops-scopes button { font-size: 13px; min-height: 44px; }

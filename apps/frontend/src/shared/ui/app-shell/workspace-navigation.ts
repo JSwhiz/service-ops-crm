@@ -32,13 +32,21 @@ export function workspaceContext(links: CommandItem[], path: string) {
   return { root, group };
 }
 
-export function dockItems(links: CommandItem[]) {
+export function dockItems(links: CommandItem[], path = '') {
   const captions: Record<string, string> = {
     'nav-dashboard': 'Сегодня', 'nav-objects': 'Объекты', 'nav-tasks': 'Задачи',
     'nav-chats': 'Чаты', 'nav-orders': 'Заказы', 'nav-plan': 'План',
     'nav-employees': 'Люди', 'nav-approvals': 'Решения', 'nav-timesheet': 'Табель',
   };
-  return Object.entries(captions).flatMap(([id, caption]) => {
+  const current = workspaceContext(links, path).root?.id;
+  const priority = current && ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions'].includes(current)
+    ? ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions']
+    : current && ['nav-tasks', 'nav-approvals'].includes(current)
+      ? ['nav-dashboard', 'nav-tasks', 'nav-approvals', 'nav-chats']
+      : current && ['nav-orders', 'nav-plan'].includes(current)
+        ? ['nav-dashboard', 'nav-orders', 'nav-plan', 'nav-chats'] : [];
+  return [...new Set([...priority, ...Object.keys(captions)])].flatMap(id => {
+    const caption = captions[id] ?? (id === 'nav-user-absences' ? 'Календарь' : 'Замещения');
     const item = links.find(entry => entry.id === id);
     return item ? [{ ...item, caption }] : [];
   }).slice(0, 4);

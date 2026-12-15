@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveGlobalActions, resolveGlobalNavigation } from '../global-command/global-command-registry.ts';
+import { isResolvableRecent } from '../global-command/global-command-recent.ts';
 import { dockItems, matchesCommandKey, workspaceContext, workspaceSections } from './workspace-navigation.ts';
 
 test('pinned items cannot resurrect a denied section or add a new route', () => {
@@ -39,4 +40,21 @@ test('command key handles both layouts and ignores composition and unrelated sho
   for (const extra of [{ shiftKey: true }, { altKey: true }, { isComposing: true }, { ctrlKey: false }]) {
     assert(!matchesCommandKey({ ctrlKey: true, key: 'k', ...extra }));
   }
+});
+
+test('context dock keeps denied routes out and returns to general shortcuts outside the section', () => {
+  const links = ['dashboard', 'objects', 'tasks', 'chats', 'employees', 'timesheet', 'approvals']
+    .map(name => ({ id: 'nav-' + name, href: '/' + name }));
+  const items = path => dockItems(links, path).map(item => item.href);
+  assert.deepEqual(items('/timesheet'), ['/employees', '/timesheet', '/dashboard', '/objects']);
+  assert.deepEqual(items('/approvals'), ['/dashboard', '/tasks', '/approvals', '/chats']);
+  assert.deepEqual(items('/objects'), ['/dashboard', '/objects', '/tasks', '/chats']);
+  assert.equal(new Set(items('/timesheet')).size, 4);
+});
+
+test('malformed local history cannot suppress valid recent items in the palette', () => {
+  const valid = { type: 'object', id: '00000000-0000-4000-8000-000000000001' };
+  const rows = [valid, { ...valid, id: '11111111-1111-1111-1111-111111111111' },
+    { ...valid, type: 'unknown' }, { ...valid, id: 'invalid' }];
+  assert.deepEqual(rows.filter(isResolvableRecent), [valid]);
 });

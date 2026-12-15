@@ -32,6 +32,13 @@ const ENTITY_ROUTES: Array<{
   { type: 'equipment_unit', pattern: /^\/equipment\/([0-9a-f-]{36})(?:\/|$)/i },
 ];
 
+// Match ResolveRecentSearchDto before sending local history. One malformed
+// reference would otherwise invalidate the entire request, including valid rows.
+export function isResolvableRecent(ref: StoredRecentRef): boolean {
+  return ENTITY_ROUTES.some(route => route.type === ref.type)
+    && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(ref.id);
+}
+
 function storageKey(userId: string): string {
   return `${RECENT_KEY_PREFIX}:${userId}`;
 }

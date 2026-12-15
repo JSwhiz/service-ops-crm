@@ -23,6 +23,7 @@ import {
   resolveGlobalNavigation,
 } from './global-command-registry';
 import {
+  isResolvableRecent,
   readRecentRefs,
   recordRecentCommand,
 } from './global-command-recent';
@@ -107,7 +108,8 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
       setActiveIndex(0);
       const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
 
-      const refs = readRecentRefs(user?.id);
+      const history = readRecentRefs(user?.id);
+      const refs = workspaceShell ? history.filter(isResolvableRecent) : history;
       const requestId = ++recentRequestRef.current;
       if (refs.length > 0) {
         void resolveGlobalSearchRecent(refs)

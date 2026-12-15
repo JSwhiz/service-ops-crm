@@ -189,7 +189,10 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
         }}
       >
         {mobileMenuOpen && (
-          <AppNavigation {...navigation} onNavigate={sameSection => {
+          <AppNavigation {...navigation} onPin={workspaceShell ? togglePin : undefined}
+            openSearch={workspaceShell && user && user.capabilities?.canAccessSearch !== false
+              ? () => layers.close(() => layers.open('search')) : undefined}
+            onNavigate={sameSection => {
             if (!workspaceShell || sameSection) dismissMenu();
             else layers.consume();
           }} />

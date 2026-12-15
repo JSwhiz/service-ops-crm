@@ -131,7 +131,10 @@ function accessibleLabel(item: CommandItem, unread: number) {
   return item.id === 'nav-chats' && unread > 0 ? `Чаты, непрочитанных: ${unread}` : item.label;
 }
 
-export function AppNavigation({ links, pins, unread, onNavigate }: NavigationProps & { onNavigate?: (sameSection: boolean) => void }) {
+export function AppNavigation({ links, pins, unread, onNavigate, onPin, openSearch }: NavigationProps & {
+  onPin?: (id: string) => void;
+  openSearch?: () => void;
+  onNavigate?: (sameSection: boolean) => void }) {
   const panel = React.useRef<HTMLElement>(null);
   const pathname = usePathname();
   React.useEffect(() => {
@@ -144,6 +147,12 @@ export function AppNavigation({ links, pins, unread, onNavigate }: NavigationPro
     if (row.top < region.top || row.bottom > region.bottom) active.scrollIntoView({ block: 'nearest' });
   }, [pathname, pins]);
 
+  const [favorites, showFavorites] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const term = query.trim().toLocaleLowerCase('ru');
+  const results = term ? links.filter(item => item.label.toLocaleLowerCase('ru').includes(term)) : links;
+  const sections = workspaceShell ? workspaceSections(favorites ? results.filter(item => pins.includes(item.id)) : results, onPin && !favorites ? [] : pins) : [];
+
   const render = (item: CommandItem) => (
     <NavLink key={item.id} href={item.href} label={item.label} accessibleName={accessibleLabel(item, unread)}
       icon={<NavigationIcon item={item} unread={unread} />} onNavigate={onNavigate}
@@ -152,10 +161,32 @@ export function AppNavigation({ links, pins, unread, onNavigate }: NavigationPro
 
   return (
     <nav ref={panel} className={onNavigate ? styles.mobileNavigation : 'app-sidebar__nav'} aria-label={onNavigate ? 'Основная навигация' : undefined}>
-      {workspaceShell ? workspaceSections(links, pins).map(group => (
+      {workspaceShell && onNavigate && (
+        <div className="workspace-find">
+          <input type="search" autoComplete="off" placeholder="Найти раздел" aria-label="Найти раздел"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          <div className="ops-scopes">
+            <button type="button" aria-pressed={!favorites} onClick={() => showFavorites(false)}>Разделы</button>
+            <button type="button" aria-pressed={favorites} onClick={() => showFavorites(true)}>Избранное</button>
+            {openSearch && <button type="button" onClick={openSearch}>Недавние</button>}
+          </div>
+          {!sections.length && <p role="status">{favorites && !term ? 'Нет закреплённых разделов' : 'Разделов не найдено'}</p>}
+        </div>
+      )}
+      {workspaceShell ? sections.map(group => (
         <div className="workspace-group" key={group.label} role="group" aria-label={group.label}>
           <div className="workspace-group-label" aria-hidden="true">{group.label}</div>
-          {group.items.map(render)}
+          {group.items.map(item => onPin ? <div key={item.id} className="workspace-destination">
+            {render(item)}
+            <button type="button" aria-label={(pins.includes(item.id) ? 'Открепить ' : 'Закрепить ') + item.label}
+              aria-pressed={pins.includes(item.id)} onClick={() => onPin(item.id)}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill={pins.includes(item.id) ? 'currentColor' : 'none'} stroke="currentColor"
+                strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                <path d="m10 1.8 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L1.5 8l5.9-.9Z" />
+              </svg>
+            </button>
+          </div> : render(item))}
+
         </div>
       )) : <>
         <div className="app-sidebar__nav-main">{links.filter(item => item.id !== 'nav-settings').map(render)}</div>
@@ -167,7 +198,7 @@ export function AppNavigation({ links, pins, unread, onNavigate }: NavigationPro
 
 export function MobileDock({ links, unread, open, onOpen }: NavigationProps & { open: boolean; onOpen: () => void }) {
   const pathname = usePathname();
-  const items = dockItems(links);
+  const items = dockItems(links, pathname);
   const active = items.some(item => item.href === pathname);
   return (
     <nav className="workspace-dock" aria-label="Быстрые разделы">
