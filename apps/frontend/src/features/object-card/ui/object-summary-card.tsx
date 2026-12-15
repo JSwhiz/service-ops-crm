@@ -41,6 +41,11 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
 
   return (
     <Surface padding="md" className={`hero-card object-summary ${styles.summary}`}>
+      {workspaceObjectDetail && (
+        <svg aria-hidden="true" className="object-summary__mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 20V7l8-4 8 4v13M8 20v-5h8v5M8 9h.01M12 9h.01M16 9h.01M8 12h.01M12 12h.01M16 12h.01" />
+        </svg>
+      )}
       <div className="object-summary__top">
         <div className="object-summary__identity">
           <div className="object-summary__title-row">

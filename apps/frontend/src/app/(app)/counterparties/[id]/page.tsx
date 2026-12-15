@@ -482,10 +482,10 @@ export default function CounterpartyPage({
   </>;
 
   return (
-    <Stack gap="lg" className={`ui-page ${styles.page}`}>
+    <Stack gap="lg" data-entity-return={workspaceSystem && cardAccessCurrent && !relationAccessNotice || undefined} className={`ui-page ${styles.page}`}>
       {loadedAccessRevision !== accessRevision ? <div role="status">{error || 'Проверяем доступ к контрагенту…'}{error ? <Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button> : null}</div> : null}
       <AccessSnapshotBoundary blocked={!cardAccessCurrent}>
-      <BackLink href="/counterparties">Контрагенты</BackLink>
+      <BackLink href="/counterparties" aria-label="Контрагенты" title="Контрагенты">Контрагенты</BackLink>
       {relationAccessNotice ? <Alert tone="warning" role="status">{relationAccessNotice}</Alert> : null}
       <Surface as="section" padding="md" className={styles.counterpartyHero}>
         <div className={styles.summaryTop}>

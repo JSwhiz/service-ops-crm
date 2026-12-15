@@ -458,3 +458,33 @@
 @media (min-width: 1000px) {
   [data-module] [data-candidate="view"] .ui-fact-strip__item:has([role=combobox]) { grid-template-columns: minmax(0,1fr); }
 }
+
+
+[data-module] [data-stock-card] > .hero-card,
+[data-module] [data-stock-card] > .ui-surface:not(.hero-card) {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+[data-stock-card] .hero-card .ui-detail-grid {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding-block: 18px;
+  border-block: 1px solid var(--ui-border);
+}
+[data-stock-card] .hero-card .ui-detail-field:first-child .ui-detail-value {
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  font-weight: 600;
+  color: var(--ui-accent-pressed);
+}
+@media (max-width: 760px) {
+  [data-module] [data-stock-card] .hero-card .ui-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
+
+@media (max-width: 1080px) {
+  [data-module=accountability] .ledger-account { gap: 8px; }
+  [data-module=accountability] .ledger-history > input[type=search] { margin-top: 4px; }
+  [data-module=accountability] [data-ledger] [data-money] { padding-block: 4px; }
+}

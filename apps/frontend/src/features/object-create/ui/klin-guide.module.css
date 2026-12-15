@@ -1,10 +1,10 @@
-.guide { max-width: 1200px; margin-inline: auto; width: 100%; color: var(--ui-text); }
+.guide { max-width: 1150px; margin-inline: auto; width: 100%; color: var(--ui-text); }
 .top, .intro, .actions, .row { display: flex; align-items: center; gap: 12px; }
 .top { border-bottom: 1px solid var(--ui-border); padding-bottom: 12px; gap: 8px; }
 .top strong { margin-right: auto; font-size: 18px; letter-spacing: -.03em; }
 .top button { display: inline-flex; gap: 6px; min-height: 40px; align-items: center; padding-inline: 10px; background: var(--ui-canvas); box-shadow: none; border: 0; color: var(--ui-text); font-size: 13px; font-weight: 550; border-radius: 8px; cursor: pointer; }
 .top button:first-child { background: transparent; font-size: 18px; }
-.columns { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(245px,1fr); gap: clamp(36px,6vw,110px); padding: clamp(34px,3vw,48px) 2%; align-items: start; }
+.columns { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(245px,1fr); gap: clamp(36px,6vw - 4.08px,110px); padding: clamp(22px,3vw - 2px,42px) clamp(2.5%,4vw - 17px,46px); align-items: start; }
 .intro { color: var(--ui-accent-pressed); font-size: 16px; }
 .mark { width: 82px; height: 66px; margin-left: -5px; }
 .guide small { display: block; font-size: 13px; color: var(--ui-text-secondary); line-height: 1.4; font-weight: 400; margin-top: 3px; }
@@ -55,3 +55,11 @@
 
 .days { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px; }
 .days button[aria-pressed=true] { color: var(--ui-accent-pressed); background: var(--ui-accent-subtle); }
+
+@media (min-width: 861px) {
+  .guide[data-step=name] fieldset { margin-top: 24px; }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  .guide[data-step=name] .columns { padding: 12px 3px; }
+}
+.guide[data-step=name] fieldset input { min-height: 50px; }

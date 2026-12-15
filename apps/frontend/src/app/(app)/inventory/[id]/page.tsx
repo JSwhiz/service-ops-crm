@@ -488,7 +488,7 @@ export default function InventoryItemDetailPage({
       {isLoading ? (
         <LoadingState label="Загружаем позицию…" />
       ) : item ? (
-        <div className="ui-stack ui-stack--lg">
+        <div className="ui-stack ui-stack--lg" data-stock-card={workspaceResources || undefined}>
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
             <div className="ui-section-header">
               <div>
@@ -604,6 +604,7 @@ export default function InventoryItemDetailPage({
           {referencesError ? <Alert tone="warning" role="alert">Списки объектов и заказов не загрузились. Обновите страницу перед выбором назначения движения.</Alert> : null}
 
           {item.isActive ? <AccessSnapshotBoundary blocked={!item.capabilities.canCreateMovement}>
+            <MovementArea>
             <InventoryMovementForm
               key={item.id}
               items={[item]}
@@ -636,6 +637,7 @@ export default function InventoryItemDetailPage({
                 setMovementReloadKey((value) => value + 1);
               }}
             />
+            </MovementArea>
           </AccessSnapshotBoundary> : null}
 
           {canViewMovementHistory ? (
@@ -768,4 +770,13 @@ export default function InventoryItemDetailPage({
       </AccessSnapshotBoundary>
     </div>
   );
+}
+
+
+function MovementArea({ children }: { children: React.ReactNode }) {
+  if (!workspaceResources) return <>{children}</>;
+  return <details className="ws-movement">
+    <summary className="ui-button ui-button--primary">Движение</summary>
+    {children}
+  </details>;
 }

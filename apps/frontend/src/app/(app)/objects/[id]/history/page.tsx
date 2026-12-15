@@ -64,13 +64,22 @@ export default function ObjectHistoryPage({
 
   return (
     <div className={`ui-page object-history-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'history' : undefined}>
-      <BackLink href={objectId ? `/objects/${objectId}` : '/objects'}>
+      <BackLink aria-label={workspaceObjectDetail ? 'К карточке объекта' : undefined} title="К карточке объекта" href={objectId ? `/objects/${objectId}` : '/objects'}>
         {workspaceObjectDetail ? 'К карточке объекта' : item?.name ?? 'К объекту'}
       </BackLink>
       <header className={styles.historyHeader}>
         <div className={styles.historyHeading}>
-          <span className={styles.historyEyebrow}>Журнал изменений</span>
-          <h1 className={styles.historyTitle}>{item?.name ?? 'Объект'}</h1>
+          {workspaceObjectDetail ? (
+            <>
+              <h1 className={styles.historyTitle}>Журнал изменений</h1>
+              <span className={styles.historyEyebrow}>{item?.name ?? 'Объект'}</span>
+            </>
+          ) : (
+            <>
+              <span className={styles.historyEyebrow}>Журнал изменений</span>
+              <h1 className={styles.historyTitle}>{item?.name ?? 'Объект'}</h1>
+            </>
+          )}
         </div>
       </header>
 

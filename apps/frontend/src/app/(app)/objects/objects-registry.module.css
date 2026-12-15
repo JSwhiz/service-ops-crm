@@ -190,3 +190,8 @@
 @media (max-width: 760px) {
   .order { flex: 1 1 180px; }
 }
+
+@media (min-width: 1081px) {
+  .page[data-pilot] { row-gap: 9px; }
+  .page[data-pilot]:not([data-compact]) .panel tbody tr { height: 67px; font-size: 13px; }
+}

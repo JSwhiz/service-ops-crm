@@ -528,8 +528,8 @@ export default function CandidatePage({
   );
 
   return (
-    <div className={card.page}>
-      <BackLink href="/candidates">Кандидаты</BackLink>
+    <div className={card.page} data-entity-return={workspaceHR && snapshotReady || undefined}>
+      <BackLink href="/candidates" aria-label="Кандидаты" title="Кандидаты">Кандидаты</BackLink>
       {!snapshotReady ? <div role="status">{capabilitiesRefreshError || error || 'Проверяем доступ к кандидату…'}{error ? <Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button> : null}</div> : null}
       <AccessSnapshotBoundary blocked={!snapshotReady}>
 
