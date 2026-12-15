@@ -49,7 +49,7 @@ function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<stri
     {coverage.length > 0 && <details open={Boolean(day && gaps.has(day))}>
       <summary>Покрытие по дням и интервалам · {coverage.length}</summary>
       {coverage.map((row, i) => <div key={i} className="object-plan-line">
-        <strong>{row.date}</strong>
+        <strong>{'positionName' in row && typeof row.positionName === 'string' && row.positionName + ' · '}{row.date}</strong>
         <span>Нужно {row.required}, назначено не менее {row.assigned}. <b data-gap={row.uncovered > 0 || undefined}>Не хватает {row.uncovered}</b></span>
         {row.intervals.map((part, j) => <small key={j}>{shiftTime(part.startsAt)} — {shiftTime(part.endsAt)} · нужно {part.required}, назначено {part.assigned}, не хватает {part.uncovered}</small>)}
       </div>)}
@@ -64,11 +64,12 @@ function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<stri
   </div>;
 }
 
-export function SchedulePreviewPanel({ draftKey, onPreview, employeeNames }: {
+export function SchedulePreviewPanel({ draftKey, onPreview, employeeNames, initialDate }: {
+  initialDate?: string;
   draftKey: string; onPreview: (from: string, to: string) => Promise<SchedulePreview>; employeeNames: Map<string, string>;
 }): React.JSX.Element {
-  const [from, setFrom] = useState(moscowToday);
-  const [to, setTo] = useState(moscowToday);
+  const [from, setFrom] = useState(initialDate || moscowToday);
+  const [to, setTo] = useState(initialDate || moscowToday);
   const [result, setResult] = useState<SchedulePreview | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

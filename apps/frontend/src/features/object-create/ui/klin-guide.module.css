@@ -1,0 +1,57 @@
+.guide { max-width: 1200px; margin-inline: auto; width: 100%; color: var(--ui-text); }
+.top, .intro, .actions, .row { display: flex; align-items: center; gap: 12px; }
+.top { border-bottom: 1px solid var(--ui-border); padding-bottom: 12px; gap: 8px; }
+.top strong { margin-right: auto; font-size: 18px; letter-spacing: -.03em; }
+.top button { display: inline-flex; gap: 6px; min-height: 40px; align-items: center; padding-inline: 10px; background: var(--ui-canvas); box-shadow: none; border: 0; color: var(--ui-text); font-size: 13px; font-weight: 550; border-radius: 8px; cursor: pointer; }
+.top button:first-child { background: transparent; font-size: 18px; }
+.columns { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(245px,1fr); gap: clamp(36px,6vw,110px); padding: clamp(34px,3vw,48px) 2%; align-items: start; }
+.intro { color: var(--ui-accent-pressed); font-size: 16px; }
+.mark { width: 82px; height: 66px; margin-left: -5px; }
+.guide small { display: block; font-size: 13px; color: var(--ui-text-secondary); line-height: 1.4; font-weight: 400; margin-top: 3px; }
+.guide .columns h1 { margin: 12px 0 0; font-size: clamp(25px,2.65vw - 1.8px,35px); letter-spacing: -.035em; line-height: 1.14; outline: none; }
+.guide h2 { font-size: 18px; margin: 20px 0 8px; }
+.guide p { color: var(--ui-text-secondary); font-size: 15px; line-height: 1.5; margin: 10px 0 0; overflow-wrap: anywhere; }
+.guide fieldset { margin: 20px 0 0; border: none; padding: 0; min-width: 0; }
+.guide label { display: block; margin-bottom: 18px; font-weight: 550; }
+.guide fieldset > input, .guide label > input:not([type=checkbox]) { display: block; width: 100%; font-size: 16px; padding: 12px; min-height: 50px; margin-top: 0; box-sizing: border-box; }
+.guide input:focus-visible, .guide button:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: 2px; }
+.row { justify-content: space-between; width: 100%; padding: 14px 0; background: transparent; border: 0; border-bottom: 1px solid var(--ui-border); text-align: left; cursor: pointer; font: 550 15px/1.35 var(--ui-font-sans); color: var(--ui-text); overflow-wrap: anywhere; }
+.row:is(:hover,[aria-pressed=true]), .top button:not(:disabled):hover { background: var(--ui-accent-subtle); color: var(--ui-accent); }
+.row[aria-pressed=true]::after { content: '✓'; }
+.guide aside { border-left: 1px solid var(--ui-border); padding-left: 32px; min-width: 0; }
+.guide aside h2 { margin-top: 4px; }
+.guide aside .row { font-size: 13px; color: var(--ui-text-secondary); }
+.guide aside .row small { font-size: 14px; color: var(--ui-text); font-weight: 550; }
+.guide aside > small:last-child { margin-top: 24px; }
+.help b { display: block; margin-top: 18px; font-size: 15px; }
+.help small { margin-top: 9px; }
+.row svg { color: var(--ui-accent-pressed); }
+.guide summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 550; }
+.guide[data-step=name] .actions { padding-top: 0; border-top: 0; position: static; margin-top: 24px; }
+.guide[data-step=name] .actions button { min-height: 46px; font-size: 15px; }
+.guide fieldset > small { margin-block: 10px; }
+.guide fieldset > div + div { margin-block-start: 14px; }
+.actions { position: sticky; bottom: 0; background: var(--ui-surface); padding: 12px 0 max(12px,env(safe-area-inset-bottom)); margin-top: 25px; border-top: 1px solid var(--ui-border); flex-wrap: wrap; }
+.actions button { min-height: 44px; }
+.actions button:last-child { margin-left: auto; border-radius: 100px; padding-inline: 20px; }
+.guide .error { color: var(--ui-danger); }
+@media (max-width: 860px) {
+  .columns { grid-template-columns: minmax(0,1fr); padding: 22px 0; }
+  .guide aside { border: 0; border-top: 1px solid var(--ui-border); padding: 22px 0 0; }
+  .guide .columns h1 { margin-top: 14px; }
+  .guide .columns { gap: 30px; }
+  .guide fieldset { margin-top: 18px; }
+  .guide[data-step=name] .actions { margin-top: 16px; }
+  .guide[data-step=hub] .intro, .guide[data-step=review] .intro { display: none; }
+  .guide[data-step=hub] .columns h1 { margin-top: 0; }
+  .guide[data-step=hub] .actions { margin-top: 14px; }
+  .guide[data-step=hub] .row { padding-block: 12px; }
+  .guide[data-step=hub] .actions button { padding-inline: 12px; }
+  .top button span { display: none; }
+  .top button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .top strong { font-size: 16px; }
+  .mark { width: 64px; height: 52px; }
+}
+
+.days { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px; }
+.days button[aria-pressed=true] { color: var(--ui-accent-pressed); background: var(--ui-accent-subtle); }

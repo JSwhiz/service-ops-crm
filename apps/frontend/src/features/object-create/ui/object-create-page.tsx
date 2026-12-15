@@ -11,6 +11,7 @@ import { createObject } from '@/entities/object/api/object-client';
 import { WindowCleaningFields } from '@/entities/object/ui/window-cleaning-fields';
 import { windowCleaningDraft, windowCleaningPayload, windowCleaningValidation, type WindowCleaningDraft } from '@/entities/object/lib/window-cleaning';
 import { listEmployees } from '@/entities/employee/api/employee-client';
+import { KlinGuide } from './klin-guide';
 import { PositionsEditor } from '@/features/object-scheduling/ui/positions-editor';
 import { previewNewObjectSchedule } from '@/entities/object/api/object-scheduling-client';
 import { PayContourEditor } from '@/features/object-scheduling/ui/pay-contour-editor';
@@ -282,6 +283,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const [draftError, setDraftError] = useState<string | null>(null);
   const [budgetValidationRequested, setBudgetValidationRequested] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const [guided, setGuided] = useState(workspaceObjectDetail);
   const [activeSection, setActiveSection] = useState('basic');
   const [createdWithoutAccess, setCreatedWithoutAccess] = useState(false);
   const fallbackSearch = navigation.getTargetSearchParams().toString();
@@ -524,6 +526,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (isSubmitting || submitLock.current) return;
+    setGuided(false);
     setError(null);
 
     const windowError = windowCleaningValidation(form);
@@ -713,7 +716,32 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
     <div className={`ui-page object-create-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'create' : undefined} data-basic={activeSection === 'basic'}>
       {omissionDialog}
       {exitDialog}
+      {workspaceObjectDetail && <div hidden={!guided}>
+        <KlinGuide name={form.name} address={form.address}
+          status={STATUS_OPTIONS.find(option => option.value === form.status)?.label ?? form.status}
+          update={patch => setForm(prev => ({ ...prev, ...patch }))} close={() => void requestClose()}
+          responsible={responsibleOptions.find(item => item.value === responsibleUserId)?.label}
+          sections={OBJECT_CREATE_SECTIONS.map(item => ({ id: item.id, label: sectionName(item) }))}
+          preview={!!createCaps?.base && !!createCaps.preview && guided}
+          schedule={!!createCaps?.base && !!createCaps.schedule && employeeIds.every(id => createCaps.employees[id])}
+          positions={createCaps?.base && createCaps.schedule && employeeIds.every(id => createCaps.employees[id]) ? positions : []}
+          add={item => setPositions(prev => [...prev, item])}
+          edit={section => { setGuided(false); changeSection(section); }}
+          submit={() => formRef.current?.requestSubmit()}
+          save={persistDraft} dirty={dirty && !!createCaps?.base} busy={isSubmitting}
+          ready={!!createCaps?.base && referencesReady}
+          notice={<>
+            {projectionError ? <Alert tone="danger" action={<Button onClick={() => setProjectionRetry(v => v + 1)}>Повторить</Button>}>{projectionError}</Alert>
+              : !createCaps ? <p role="status">Проверяем права создания…</p> : !createCaps.base ? <Alert tone="warning">Создание объекта недоступно.</Alert>
+              : !referencesReady ? <p role="status">Уточните доступ к команде в форме.</p> : null}
+            {draftError && <Alert tone="warning">{draftError}</Alert>}
+            {draftNotice && <p role="status">{draftNotice}</p>}
+          </>}
+        />
+      </div>}
+      <div hidden={guided} style={{ display: guided ? 'none' : 'contents' }}>
       <div className={styles.pageHead}>
+        {workspaceObjectDetail && <Button disabled={isSubmitting} onClick={() => { setGuided(true); window.scrollTo(0, 0); }}>К Клину</Button>}
         <button className={styles.returnLink} type="button" onClick={() => void requestClose()} disabled={isSubmitting}>
           ← К объектам
         </button>
@@ -1098,6 +1126,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
             {isSubmitting ? 'Создаём…' : 'Создать объект'}
           </Button>
         </div>
+      </div>
       </div>
     </div>
   );
