@@ -179,6 +179,7 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
           <main
             id="main-content"
             data-ops={workspaceModule ? moduleName : undefined}
+            data-workspace-section={workspaceShell && !['chats','files'].includes(moduleName) ? moduleName : undefined}
             data-module={workspaceModule ? moduleName : undefined}
             data-workspace-content={workspaceShell && !/^\/(chats|files)(\/|$)/.test(pathname) || undefined}
             ref={contentRef}

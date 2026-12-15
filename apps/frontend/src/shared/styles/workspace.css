@@ -160,7 +160,7 @@
   color: var(--ui-accent);
   background: var(--ui-accent-subtle);
 }
-.app-shell[data-workspace] .app-header__command-zone { margin-right: 0; flex-basis: 314px; }
+.app-shell[data-workspace] .app-header__command-zone { margin-right: 0; flex-basis: min(370px, 25vw - 17px); }
 .app-shell[data-workspace] .global-command-trigger {
   background: var(--ui-canvas);
   border: 1px solid transparent;
@@ -232,7 +232,7 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
 
 @media (max-width: 1320px) {
   .app-shell[data-workspace][data-sidebar-expanded="true"] .workspace-trail { display: none; }
-  .app-shell[data-workspace] .app-header__command-zone { flex-basis: 246px; }
+  .app-shell[data-workspace] .app-header__command-zone { flex-basis: clamp(210px, 25vw - 17px, 314px); }
 }
 @media (max-width: 1080px) {
   .app-shell[data-workspace] .app-header__command-zone { flex: 0 0 auto; min-width: 0; }
@@ -443,4 +443,129 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   .app-shell[data-workspace][data-dock] .app-header__context:has(.workspace-back) .workspace-pin { display: none; }
   .app-shell[data-workspace][data-dock] .workspace-back { order: 1; }
   .app-shell[data-workspace][data-dock] .app-header__context:has(.workspace-back) .workspace-logo { order: 2; }
+}
+
+
+/* 3.13 sizes the page against the space beside the rail. */
+#main-content[data-workspace-section] {
+  --ws-page-edge: clamp(20px, 2.7%, 52px);
+  --ws-page-title: 32px;
+  padding-inline: var(--ws-page-edge);
+  padding-top: 24px;
+}
+#main-content:is([data-workspace-section=employees],[data-workspace-section=one-time-orders],
+  [data-workspace-section=user-absences],[data-workspace-section=user-substitutions],
+  [data-workspace-section=visit-plans],[data-workspace-section=workforce-substitutions]) {
+  --ws-page-edge: clamp(18px, 3%, 56px);
+}
+#main-content:is([data-workspace-section=tasks],[data-workspace-section=approvals]) {
+  --ws-page-edge: 18px;
+  padding-top: 16px;
+}
+#main-content[data-workspace-section=counterparties] { --ws-page-edge: clamp(16px,3.2%,52px); }
+#main-content[data-workspace-section] :is(h1,.ui-page-header__title,.ui-entity-header__title,.hero-title):not([tabindex="-1"]) {
+  font-size: var(--ws-page-title);
+  font-weight: 600;
+  line-height: 1.13;
+  letter-spacing: -.043em;
+  overflow-wrap: anywhere;
+}
+#main-content[data-workspace-section] :is(.ui-section-title,h2):not(h1) {
+  letter-spacing: -.027em;
+  font-weight: 600;
+}
+#main-content[data-workspace-section] :is(.ops-scopes,.order-switch nav,.ws-jumps) {
+  font-weight: 520;
+  gap: 4px 18px;
+}
+#main-content[data-workspace-section] :is(.order-switch nav,.ops-scopes) > :is(button,a,span) {
+  font-size: 13px;
+  font-weight: 550;
+}
+.app-shell[data-workspace] .app-header__account-trigger {
+  min-height: 42px;
+  gap: 9px;
+  border-radius: 11px;
+}
+.app-shell[data-workspace] .app-header__account-name { font-size: 13px; font-weight: 600; }
+.app-shell[data-workspace] .app-header__account-role { font-size: 12px; font-weight: 400; }
+.workspace-recent {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  border-radius: 10px;
+  color: var(--ui-text-secondary);
+}
+.workspace-recent:hover { background: var(--ui-canvas); color: var(--ui-accent); }
+.workspace-recent:focus-visible { outline: 2px solid var(--ui-focus-border); }
+@media (min-width: 1081px) {
+  .app-shell[data-workspace] .app-header { gap: 4px; padding-inline: clamp(12px, 1.9%, 30px); }
+  .app-shell[data-workspace] .global-create__trigger {
+    padding-inline: 11px;
+    min-height: 38px;
+    font-weight: 550;
+    background: var(--ui-accent-subtle);
+    border-radius: 8px;
+  }
+  .app-shell[data-workspace] .global-create__trigger:is(:hover, [aria-expanded=true]) { background: var(--ui-canvas); }
+  .app-shell[data-workspace] .notification-bell__trigger { margin-inline: 4px; }
+  .app-shell[data-workspace] .global-command-trigger { width: 100%; min-height: 36px; font-size: 13px; }
+  .app-shell[data-workspace] .global-command-trigger svg { color: var(--ui-accent); }
+  .app-shell[data-workspace] .app-header__account-trigger { padding-inline: 7px; min-width: 178px; min-height: 43px; }
+}
+@media (min-width: 761px) and (max-width: 1080px) {
+  .app-shell[data-workspace] .app-header { gap: 4px; padding-inline: 1.9%; }
+  .app-shell[data-workspace] .app-header__account-chevron { display: none; }
+  .app-shell[data-workspace] .app-header__account-trigger { padding: 2px; min-height: 36px; min-width: 36px; }
+  .app-shell[data-workspace] .global-command-trigger { min-height: 36px; min-width: 43px; }
+  .app-shell[data-workspace] .global-create__trigger { min-height: 38px; min-width: 39px; }
+}
+@media (max-width: 1080px) {
+  .workspace-recent { display: none; }
+  #main-content[data-workspace-section] { --ws-page-title: 25px; padding-top: 20px; }
+}
+@media (max-width: 760px) {
+  .app-shell[data-workspace] { --ui-topbar-height: 52px; }
+  .app-shell[data-workspace] .app-header { gap: 0; padding-inline: 7px; }
+  .app-shell[data-workspace] .app-header__context { gap: 0; padding-inline-start: 0; }
+  .app-shell[data-workspace] .global-command-trigger { background: transparent; }
+  .app-shell[data-workspace] .app-header__account-trigger { padding: 0; min-height: 44px; }
+  #main-content[data-workspace-section] { padding-top: 22px; }
+  #main-content:is([data-workspace-section=employees],[data-workspace-section=one-time-orders],
+    [data-workspace-section=visit-plans],[data-workspace-section=user-absences],
+    [data-workspace-section=user-substitutions]) { --ws-page-edge: 15px; padding-top: 16px; }
+  #main-content:is([data-workspace-section=tasks],[data-workspace-section=approvals],
+    [data-workspace-section=counterparties]) { --ws-page-edge: 16px; padding-top: 14px; }
+  #main-content[data-workspace-section=objects]:has(.object-create-page) { --ws-page-edge: 16px; padding-top: 14px; }
+  #main-content[data-workspace-section] :is(.ops-scopes,.order-switch nav,.ws-jumps) { gap: 2px 10px; }
+}
+
+/* Inline return control only while the matching detail heading is present. */
+@media (min-width: 761px) {
+  :is([data-entity-return], [data-object-editor=history]) { position: relative; }
+  :is([data-entity-return], [data-object-editor=history]) .ui-back-link {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    font-size: 0;
+    gap: 0;
+    border-radius: 50%;
+  }
+  :is([data-entity-return], [data-object-editor=history]) .ui-back-link:hover { background: var(--ui-canvas); }
+  :is([data-entity-return], [data-object-editor=history]) .ui-back-link > span { font-size: 20px; }
+  [data-entity-return] .ui-entity-header:first-of-type,
+  [data-object-editor=history] > header { margin-inline-start: 45px; }
+  [data-entity-return] .ui-surface:has(h1) {
+    margin-inline-start: 45px;
+    padding: 4px 0;
+    box-shadow: none;
+    border: 0;
+  }
 }

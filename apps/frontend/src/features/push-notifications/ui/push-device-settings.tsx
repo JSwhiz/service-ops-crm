@@ -126,7 +126,15 @@ export function PushDeviceSettings(): React.JSX.Element {
 
   return (
     <div className={`ui-page ${styles.page}`} data-ops={workspaceOperations ? 'device' : undefined}>
-      <PageHeader title="Уведомления на устройстве" description="Получайте общее уведомление, даже когда CRM закрыта. Содержимое записей открывается только после проверки доступа." />
+      {workspaceOperations ? <>
+        <PageHeader title="Настройки" />
+        <nav className={styles.categories} aria-label="Категории настроек">
+          <a href="#push-device-title">Уведомления</a>
+          <a href="#push-install-title">На телефоне</a>
+          {!capabilitiesRefreshError && user?.capabilities?.canManageUserAccess && (user.roleCode === 'founder' || user.roleCodes.includes('founder')) &&
+            <a href="/settings">Пользователи и доступы</a>}
+        </nav>
+      </> : <PageHeader title="Уведомления на устройстве" description="Получайте общее уведомление, даже когда CRM закрыта. Содержимое записей открывается только после проверки доступа." />}
       {notice ? <Alert tone="success" role="status">{notice}</Alert> : null}
       {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
       <Surface as="section" padding="md" aria-labelledby="push-device-title">
