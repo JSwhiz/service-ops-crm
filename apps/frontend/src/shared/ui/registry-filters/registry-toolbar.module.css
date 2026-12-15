@@ -361,3 +361,9 @@
   }
   :global([data-ops]) .toolbar :is(.addFilterOption, .filterOption) { min-height: 44px; }
 }
+
+:global([data-module]) .toolbar[data-layout='workspace'] .quickSearch {
+  max-width: none;
+  min-width: 0;
+  background: var(--ui-canvas);
+}

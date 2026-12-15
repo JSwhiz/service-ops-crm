@@ -427,3 +427,13 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
 .workspace-destination > button[aria-pressed=true] { color: var(--ui-accent); }
 .workspace-find .ops-scopes { gap: 12px; justify-content: space-between; }
 .workspace-find .ops-scopes button { font-size: 13px; min-height: 44px; }
+
+@media (min-width:761px) {
+  [data-workspace-content] :is(.ops-heading,.order-heading,[data-people=directory],[data-object-editor]) h1,
+  [data-workspace-content][data-module] h1 {
+    font-size: clamp(26px,2.4vw,32px);
+    line-height: 1.18;
+    letter-spacing: -.035em;
+    font-weight: 650;
+  }
+}

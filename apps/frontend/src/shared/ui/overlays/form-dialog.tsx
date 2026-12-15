@@ -37,6 +37,7 @@ export interface FormDialogProps {
   open: boolean;
   title: React.ReactNode;
   size: FormDialogSize;
+  workspace?: boolean;
   busy?: boolean;
   dirty: boolean;
   closeContext: FormDialogCloseContext;
@@ -51,6 +52,7 @@ export function FormDialog({
   open,
   title,
   size,
+  workspace,
   busy = false,
   dirty,
   closeContext,
@@ -97,6 +99,16 @@ export function FormDialog({
         title={title}
         size={size}
         busy={busy}
+        data-workspace-create={workspace ? size : undefined}
+        onKeyDown={workspace && (dirty || busy) ? event => {
+          // After repeated dismissals Chromium can dispatch a non-cancelable
+          // dialog cancel. Keep the form mounted until discard is confirmed.
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+          if (!(event.target instanceof Element) || event.target.closest('dialog') !== event.currentTarget) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat && !busy) void requestClose();
+        } : undefined}
         className={styles.formDialog}
         footer={typeof footer === 'function' ? footer({ requestClose }) : footer}
       >

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 
@@ -39,7 +40,7 @@ export function LoginForm(): React.JSX.Element {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
-      <h1 className={styles.title}>Вход</h1>
+      <h1 className={styles.title}>{workspaceSystem ? 'Вход в CRM' : 'Вход'}</h1>
 
       <div className={styles.fields}>
         <label className={styles.field}>

@@ -80,7 +80,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
     candidateType === 'regular' && (!objectId || managers.length === 0);
 
   return (
-    <FormDialog open title="Новый кандидат" size="regular" busy={saving} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
+    <FormDialog workspace={workspaceHR} open title="Новый кандидат" size="regular" busy={saving} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
       footer={({ requestClose }) => <div className={createStyles.footer}>
         <Button disabled={saving} onClick={() => void requestClose()}>Отмена</Button>
         {canCreate ? <Button variant="primary" type="submit" form="candidate-create-form" pending={saving} disabled={Boolean(createdId) || fullName.trim().length < 2 || !phoneDraftsValid(phones, true) || !candidateManagersValid(managers, candidateType === 'regular') || regularReferencesMissing}>{createdId ? 'Создано' : 'Создать'}</Button> : null}

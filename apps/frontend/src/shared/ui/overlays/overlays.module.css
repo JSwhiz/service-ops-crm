@@ -216,3 +216,79 @@
     min-height: 44px;
   }
 }
+
+
+/* Route-backed forms keep native modality, focus restoration and discard checks. */
+.dialog[data-workspace-create] {
+  --form-rail: var(--ui-sidebar-collapsed);
+  --form-top: 54px;
+  --form-width: 700px;
+  --form-pad: max(32px, (100% - var(--form-width)) / 2);
+  margin: 0;
+  inset: var(--form-top) 0 0 var(--form-rail);
+  width: calc(100% - var(--form-rail));
+  height: calc(100dvh - var(--form-top));
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.dialog[data-workspace-create='compact'] { --form-width: 540px; }
+.dialog[data-workspace-create='wide'] { --form-width: 1320px; }
+.dialog[data-workspace-create]::backdrop { background: color-mix(in srgb, var(--ui-canvas) 18%, transparent); }
+@media (min-width: 761px) {
+  :global(body:has(.app-shell[data-sidebar-expanded=true])) .dialog[data-workspace-create] { --form-rail: 222px; }
+}
+.dialog[data-workspace-create] .header {
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 20px var(--form-pad) 16px;
+  border: none;
+}
+.dialog[data-workspace-create] .title { font-size: clamp(22px, 2.4vw, 32px); letter-spacing: -.035em; }
+.dialog[data-workspace-create] .closeButton {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.dialog[data-workspace-create] .closeButton:hover { background: var(--ui-canvas); }
+.dialog[data-workspace-create] .closeButton > span[aria-hidden] { font-size: 0; }
+.dialog[data-workspace-create] .closeButton > span[aria-hidden]::after { content: '←'; font-size: 21px; }
+.dialog[data-workspace-create] .body { padding: 4px var(--form-pad) 32px; scroll-padding-block: 20px; }
+.dialog[data-workspace-create] .footer {
+  padding: 12px var(--form-pad) max(12px, env(safe-area-inset-bottom));
+  background: var(--ui-surface);
+}
+.dialog[data-workspace-create] .footer > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.dialog[data-workspace-create] .footer button { border-radius: 100px; min-height: 40px; padding-inline: 16px; }
+.dialog[data-workspace-create] .footer button:first-child:not(:only-child) { background: transparent; border-color: transparent; box-shadow: none; }
+.dialog[data-workspace-create] .footer button:first-child:not(:only-child):hover { background: var(--ui-canvas); }
+.dialog[data-workspace-create] .body :is(input:not([type='checkbox'],[type='radio'],[type='file']),textarea,select,button[role=combobox]):not([aria-invalid=true]):not(:disabled):not(:focus) {
+  background-color: var(--ui-canvas);
+  border: 1px solid transparent;
+  border-bottom-color: var(--ui-border-strong);
+  border-radius: 7px 7px 3px 3px;
+  box-shadow: none;
+}
+.dialog[data-workspace-create] .body :is(input:not([type='radio'],[type='checkbox']),select,button[role=combobox]) { min-height: 40px; }
+.dialog[data-workspace-create] .body :is(input,textarea,select,button[role=combobox]):focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: 1px;
+}
+@media (max-width: 760px) {
+  .dialog[data-workspace-create] { --form-top: 0px; --form-rail: 0px; --form-pad: 16px; }
+  .dialog[data-workspace-create] .header { padding-block: max(8px, env(safe-area-inset-top)) 12px; gap: 4px; }
+  .dialog[data-workspace-create] .footer button { min-height: 44px; padding-inline: 12px; }
+  .dialog[data-workspace-create] .body :is(input:not([type='radio'],[type='checkbox']),select,button[role=combobox],textarea) { font-size: 16px; min-height: 44px; }
+}
+
+.dialog[data-workspace-create] .footer > div { flex-direction: row; }
+.dialog[data-workspace-create] .footer > div > button { width: auto; max-width: 100%; }
+.dialog[data-workspace-create] .body input:not(:focus):not(:disabled):hover,
+.dialog[data-workspace-create] .body textarea:not(:focus):not(:disabled):hover { border-bottom-color: var(--ui-accent); }

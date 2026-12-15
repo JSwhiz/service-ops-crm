@@ -124,3 +124,13 @@
     padding-block: var(--ui-space-5);
   }
 }
+
+.createColumn { display: contents; }
+:global([data-people=create]) .createColumn { display: block; min-width: 0; }
+:global([data-people=create]) .form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+:global([data-people=create]) .requiredNote { grid-column: 1 / -1; margin: 0; }
+:global([data-people=create]) .section { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1050px) {
+  :global([data-people=create]) .form { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: 64px; }
+  :global([data-people=create]) .createColumn:last-child .grid { grid-template-columns: minmax(0, 1fr); }
+}

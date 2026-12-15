@@ -233,26 +233,14 @@ export function OneTimeOrderCreateDialog(): React.JSX.Element {
     };
   }, [canCreateOneTimeOrder, copyFromId, searchParams, accessRevision, capabilitiesRefreshError]);
 
-  const nextSection = ORDER_CREATE_SECTIONS[ORDER_CREATE_SECTIONS.findIndex(section => section.id === activeSection) + 1];
-
   return (
-    <FormDialog open title={copyFromId ? 'Скопировать разовый заказ' : 'Создать разовый заказ'} size="wide" busy={isSubmitting} dirty={draft.dirty}
+    <FormDialog workspace={workspaceOrders} open title={copyFromId ? 'Скопировать разовый заказ' : workspaceOrders ? 'Новый заказ' : 'Создать разовый заказ'} size="wide" busy={isSubmitting} dirty={draft.dirty}
       closeContext={closeContext} clearDraft={draft.clear}
-      sections={{ sections: ORDER_CREATE_SECTIONS, activeSectionId: activeSection, onSectionChange: (id) => {
+      sections={workspaceOrders ? undefined : { sections: ORDER_CREATE_SECTIONS, activeSectionId: activeSection, onSectionChange: (id) => {
         if (isOrderCreateSection(id)) setActiveSection(id);
       } }}
       footer={({ requestClose }) => <div className="ui-inline">
         <Button onClick={() => void requestClose()} disabled={isSubmitting}>Отмена</Button>
-        {workspaceOrders && canSubmit && !error && !isLoading && nextSection ? (
-          <Button disabled={isSubmitting} onClick={() => {
-            if (!isOrderCreateSection(nextSection.id)) return;
-            setActiveSection(nextSection.id);
-            requestAnimationFrame(() => {
-              document.querySelector<HTMLElement>('#one-time-order-create-form fieldset:not([hidden])')
-                ?.scrollIntoView({ block: 'start' });
-            });
-          }}>Далее</Button>
-        ) : null}
         {context.current.allowed ? <Button variant="primary" type="submit" form="one-time-order-create-form" pending={isSubmitting} pendingLabel="Создаём…">{copyFromId ? 'Создать копию' : 'Создать заказ'}</Button> : null}
       </div>}>
     <div data-orders={workspaceOrders ? "create" : undefined} className={`ui-page ${orderStyles.orderDetailPage}`}>
@@ -280,7 +268,7 @@ export function OneTimeOrderCreateDialog(): React.JSX.Element {
       ) : (
         <OneTimeOrderForm
           formId="one-time-order-create-form"
-          activeSection={activeSection}
+          activeSection={workspaceOrders ? undefined : activeSection}
           hideSubmitActions
           dialogMode
           initialDraft={draft.value ?? undefined}

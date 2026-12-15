@@ -63,3 +63,5 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.form[data-workspace-form] .fields { grid-template-columns: minmax(0, 1fr); gap: 18px; }

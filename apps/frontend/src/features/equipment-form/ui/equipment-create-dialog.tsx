@@ -117,7 +117,7 @@ export function EquipmentCreateDialog(): React.JSX.Element {
     }
   };
 
-  return <FormDialog open title={completed && !typePanel ? 'Единица оборудования создана' : typePanel ? 'Новый тип оборудования' : 'Новая единица оборудования'} size={typePanel ? 'compact' : 'regular'} busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
+  return <FormDialog workspace={workspaceResources} open title={completed && !typePanel ? 'Единица оборудования создана' : typePanel ? 'Новый тип оборудования' : 'Новая единица оборудования'} size={typePanel ? 'compact' : 'regular'} busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
     footer={({ requestClose }) => <div className="ui-inline">
       <Button disabled={pending} onClick={() => { if (typePanel && !standaloneType) void backToUnit(); else void requestClose(); }}>{completed ? 'Закрыть' : typePanel && !standaloneType ? 'Назад к единице' : 'Отмена'}</Button>
       {canSubmit && !completed ? <Button variant="primary" type="submit" form="equipment-create-form" pending={pending} disabled={completed || (!typePanel && unitSelectionBlocked)}>{completed ? 'Создано' : typePanel ? 'Создать тип' : 'Создать единицу'}</Button> : null}

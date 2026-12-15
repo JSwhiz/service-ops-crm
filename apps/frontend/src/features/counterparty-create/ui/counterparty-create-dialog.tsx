@@ -102,7 +102,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
   };
 
   return (
-    <FormDialog
+    <FormDialog workspace={workspaceSystem}
       open
       title="Новый контрагент"
       size="regular"

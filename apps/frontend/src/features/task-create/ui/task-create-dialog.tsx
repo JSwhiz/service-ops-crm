@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { listObjects } from '@/entities/object/api/object-client';
@@ -123,12 +124,12 @@ export function TaskCreateDialog(): React.JSX.Element {
     router.push('/tasks/' + result);
   };
 
-  if (savedWithoutAccessFor !== null && savedWithoutAccessFor === (user?.id ?? '')) return <FormDialog open title="Задача сохранена" size="regular" dirty={false} closeContext={closeContext} clearDraft={draft.clear}
+  if (savedWithoutAccessFor !== null && savedWithoutAccessFor === (user?.id ?? '')) return <FormDialog workspace={workspaceOperations} open title="Задача сохранена" size="regular" dirty={false} closeContext={closeContext} clearDraft={draft.clear}
     footer={({ requestClose }) => <Button onClick={() => void requestClose()}>Закрыть</Button>}>
     <Alert tone="success">Задача сохранена. Доступ к карточке изменился. Повторное создание и загрузка файлов не запускаются.</Alert>
   </FormDialog>;
 
-  return <FormDialog open title="Создать задачу" size="regular" busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
+  return <FormDialog workspace={workspaceOperations} open title={workspaceOperations ? "Новая задача" : "Создать задачу"} size="regular" busy={pending} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
     footer={({ requestClose }) => <div className="ui-inline">
       <Button disabled={pending} onClick={() => void requestClose()}>{draft.value.completed ? 'Закрыть' : 'Отмена'}</Button>
       <Button variant="primary" type="submit" form="task-create-form" pending={pending} disabled={loading || Boolean(error) || draft.value.completed || (!canCreateTask && !draft.value.createdTaskId)}>

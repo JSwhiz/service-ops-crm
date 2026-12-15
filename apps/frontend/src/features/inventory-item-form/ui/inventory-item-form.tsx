@@ -124,9 +124,9 @@ export function InventoryItemForm({
   };
 
   return (
-    <FormDialog
+    <FormDialog workspace={workspaceResources}
       open
-      title="Новая номенклатура"
+      title={workspaceResources ? 'Новый расходник' : 'Новая номенклатура'}
       size="regular"
       busy={isSaving}
       dirty={draft.dirty}

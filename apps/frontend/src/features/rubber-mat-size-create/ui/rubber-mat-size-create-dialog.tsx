@@ -94,7 +94,7 @@ export function RubberMatSizeCreateDialog(): React.JSX.Element {
   };
 
   return (
-    <FormDialog
+    <FormDialog workspace={workspaceResources}
       open
       title="Новый размер ковра"
       size="compact"
