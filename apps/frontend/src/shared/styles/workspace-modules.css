@@ -488,3 +488,26 @@
   [data-module=accountability] .ledger-history > input[type=search] { margin-top: 4px; }
   [data-module=accountability] [data-ledger] [data-money] { padding-block: 4px; }
 }
+
+[data-stock-card] .hero-card h1 { margin: 0; overflow-wrap: anywhere; }
+[data-stock-card] .hero-card > .ui-detail-grid { padding-block: 12px; }
+[data-stock-card] .ws-stock-details > summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-weight: 550;
+  color: var(--ui-text-secondary);
+}
+[data-stock-card] .ws-stock-details > summary:hover { color: var(--ui-accent); }
+[data-stock-card] .ws-stock-details .ui-detail-grid { padding-block: 10px; }
+[data-stock-card] .ws-stock-details .ui-detail-field:first-child .ui-detail-value {
+  color: var(--ui-text);
+  font-size: 14px;
+  letter-spacing: normal;
+}
+[data-stock-card] #movement-filters[hidden] { display: none; }
+[data-stock-card] .ui-section-header > :first-child { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  [data-stock-card].ui-stack, [data-stock-card] .hero-card.ui-stack { gap: 8px; }
+  [data-stock-card] .ws-movement > summary { min-height: 44px; }
+}

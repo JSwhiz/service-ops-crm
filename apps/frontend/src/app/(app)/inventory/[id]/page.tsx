@@ -98,6 +98,8 @@ export default function InventoryItemDetailPage({
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const filterCount = [movementType, movementStatus, selectedObjectId, selectedOrderId, dateFrom, dateTo].filter(Boolean).length;
   const [movementPage, setMovementPage] = useState(1);
   const [movementTotal, setMovementTotal] = useState(0);
   const [movementTotalPages, setMovementTotalPages] = useState(0);
@@ -477,6 +479,29 @@ export default function InventoryItemDetailPage({
             </Surface>
           ) : null);
 
+  const stockMetadata = item && (
+    <>
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Создал</div>
+        <div className="ui-detail-value">
+          {getUserDisplayName(item.createdBy)}
+        </div>
+      </div>
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Создано</div>
+        <div className="ui-detail-value">
+          {new Date(item.createdAt).toLocaleString('ru-RU')}
+        </div>
+      </div>
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Изменено</div>
+        <div className="ui-detail-value">
+          {new Date(item.updatedAt).toLocaleString('ru-RU')}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
       <BackLink href="/inventory">Расходники</BackLink>
@@ -492,7 +517,7 @@ export default function InventoryItemDetailPage({
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
             <div className="ui-section-header">
               <div>
-                <div className="hero-title">{item.name}</div>
+                {workspaceResources ? <h1 className="hero-title">{item.name}</h1> : <div className="hero-title">{item.name}</div>}
                 <div className="hero-meta">
                   {item.category} · {item.unit} · версия {item.version}
                 </div>
@@ -534,42 +559,29 @@ export default function InventoryItemDetailPage({
                   {item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽
                 </div>
               </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Создал</div>
-                <div className="ui-detail-value">
-                  {getUserDisplayName(item.createdBy)}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Создано</div>
-                <div className="ui-detail-value">
-                  {new Date(item.createdAt).toLocaleString('ru-RU')}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Изменено</div>
-                <div className="ui-detail-value">
-                  {new Date(item.updatedAt).toLocaleString('ru-RU')}
-                </div>
-              </div>
+              {!workspaceResources && stockMetadata}
             </div>
 
-            {item.summary ? <FactStrip
-              aria-label="Движения по позиции"
-              items={[
-                { key: 'all', label: 'Все движения', value: item.summary.movementsCount },
-                { key: 'receipts', label: 'Приходы', value: item.summary.receiptsCount },
-                { key: 'issues', label: 'Выдачи', value: item.summary.issuesCount },
-                { key: 'returns', label: 'Возвраты', value: item.summary.returnsCount },
-                { key: 'writeoffs', label: 'Списания', value: item.summary.writeoffsCount },
-                { key: 'adjustments', label: 'Корректировки', value: item.summary.adjustmentsCount },
-              ]}
-            /> : null}
-
-            <div className="ui-detail-field">
-              <div className="ui-detail-label">Примечание</div>
-              <div className="ui-detail-value">{item.notes || 'Не указано'}</div>
-            </div>
+            <StockDetails>
+              {workspaceResources && <div className="ui-detail-grid">{stockMetadata}</div>}
+              {item.summary ? <FactStrip
+                aria-label="Движения по позиции"
+                items={[
+                  { key: 'all', label: 'Все движения', value: item.summary.movementsCount },
+                  { key: 'receipts', label: 'Приходы', value: item.summary.receiptsCount },
+                  { key: 'issues', label: 'Выдачи', value: item.summary.issuesCount },
+                  { key: 'returns', label: 'Возвраты', value: item.summary.returnsCount },
+                  { key: 'writeoffs', label: 'Списания', value: item.summary.writeoffsCount },
+                  { key: 'adjustments', label: 'Корректировки', value: item.summary.adjustmentsCount },
+                ]}
+              /> : null}
+            </StockDetails>
+            {(!workspaceResources || item.notes) && (
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Примечание</div>
+                <div className="ui-detail-value">{item.notes || 'Не указано'}</div>
+              </div>
+            )}
           </Surface>
 
           {directEdit && !isEditing && item.isActive && !item.capabilities.canEditCatalog ? (
@@ -646,10 +658,16 @@ export default function InventoryItemDetailPage({
                 <div className="ui-section-header">
                   <div>
                     <div className="ui-section-title">История движений</div>
-                    <div className="ui-text-muted">{isMovementsLoading ? 'Обновляем историю…' : `Найдено записей: ${movementTotal}`}</div>
+                    <div className="ui-text-muted">{isMovementsLoading ? 'Обновляем историю…' : movementError ? null : `Найдено записей: ${movementTotal}`}</div>
                   </div>
+                  {workspaceResources && (
+                    <Button variant="ghost" aria-expanded={showFilters} aria-controls="movement-filters"
+                      onClick={() => setShowFilters(value => !value)}>
+                      Фильтры{filterCount ? ` · ${filterCount}` : ''}
+                    </Button>
+                  )}
                 </div>
-                <div className="ui-detail-grid">
+                <div className="ui-detail-grid" id="movement-filters" hidden={workspaceResources && !showFilters}>
                   <label>
                     <div className="ui-detail-label">Тип</div>
                     <Select
@@ -772,6 +790,16 @@ export default function InventoryItemDetailPage({
   );
 }
 
+
+function StockDetails({ children }: { children: React.ReactNode }) {
+  if (!workspaceResources) return <>{children}</>;
+  return (
+    <details className="ws-stock-details">
+      <summary>Сведения и статистика движений</summary>
+      {children}
+    </details>
+  );
+}
 
 function MovementArea({ children }: { children: React.ReactNode }) {
   if (!workspaceResources) return <>{children}</>;
