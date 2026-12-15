@@ -39,7 +39,7 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     }
     const people = staff.map(person => ({ ...(data.employees ?? data)[0], ...person, activeSubstitutions: [] }));
     return route.fulfill({ json: Array.isArray(data) ? people : {
-      ...data, employees: people, employeeIds: [], employeeFacts: [], suggestedEmployeeIds: [],
+      ...data, employees: people, employeeIds: [], employeeFacts: [], submittedAt: null, suggestedEmployeeIds: scheduled ? [] : staff.slice(0, 3).map(person => person.id),
       attendanceMode: scheduled ? 'scheduled' : 'manual',
     } });
   });
@@ -49,6 +49,18 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     await page.goto(today);
     const group = page.locator('[data-people=presence]');
     const search = group.getByLabel('Поиск для отметки присутствия');
+    const selected = group.locator('input[type=checkbox]:checked');
+    const proposal = group.getByRole('button', { name: /Выбрать состав/ });
+    await proposal.waitFor();
+    assert.equal(await selected.count(), 0);
+    await group.getByText('Нет выходов', { exact: true }).click();
+    await page.getByText('Сегодня никто не вышел?', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await proposal.click();
+    assert.equal(await selected.count(), 3);
+    await page.reload();
+    await proposal.waitFor();
+    assert.equal(await selected.count(), 0);
     await search.fill('Сотрудник 180');
     await group.locator('input[type=checkbox]:visible').check();
     const hours = group.locator('input[type=number]:visible').first();

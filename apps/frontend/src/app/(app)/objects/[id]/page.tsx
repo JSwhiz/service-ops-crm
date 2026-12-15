@@ -280,7 +280,8 @@ export default function ObjectDetailPage({
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
 
-  const [suggestedAttendance, setSuggestedAttendance] = useState(false);
+  const [sourceDate, setSourceDate] = useState<string | null>(null);
+  const [suggestedAttendance, setSuggestedAttendance] = useState<string[]>([]);
   const [attendanceEmployeeIds, setAttendanceEmployeeIds] = useState<string[]>([]);
   const [attendancePolicy, setAttendancePolicy] = useState<Pick<ObjectAttendanceToday, 'attendanceMode' | 'needsAttendanceReconciliation'> | null>(null);
   const [attendanceEmployeeFacts, setAttendanceEmployeeFacts] = useState<ObjectAttendanceToday['employeeFacts']>([]);
@@ -477,8 +478,11 @@ export default function ObjectDetailPage({
       const response = await getTodayObjectAttendance(id);
       if (!isCancelled()) {
         setAttendancePolicy({ attendanceMode: response.attendanceMode, needsAttendanceReconciliation: response.needsAttendanceReconciliation });
-        setSuggestedAttendance(response.attendanceMode !== 'scheduled' && !response.submittedAt && !response.employeeIds?.length && !!response.suggestedEmployeeIds?.length);
-        setAttendanceEmployeeIds(response.attendanceMode === 'scheduled' || response.submittedAt || response.employeeIds?.length ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? []);
+        // A proposed roster is not evidence that anyone has arrived.
+        setSourceDate(response.prefillSourceDate ?? null);
+        setSuggestedAttendance(response.attendanceMode !== 'scheduled' && !response.submittedAt &&
+          !response.employeeIds?.length && !response.employeeFacts?.length ? response.suggestedEmployeeIds ?? [] : []);
+        setAttendanceEmployeeIds(response.employeeIds ?? []);
         setAttendanceEmployeeFacts(response.employeeFacts ?? []);
         setAttendanceEmployees(Array.isArray(response.employees) ? response.employees : []);
       }
@@ -817,7 +821,8 @@ export default function ObjectDetailPage({
                   objectId={objectId}
                   onSubstitutionSaved={async () => { await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }}
                   employees={attendanceEmployees}
-                  initiallySuggested={suggestedAttendance && !currentShiftDay?.owned}
+                  suggestionDate={sourceDate}
+                  suggestedEmployeeIds={currentShiftDay?.owned ? undefined : suggestedAttendance}
                   initialEmployeeIds={currentShiftDay?.owned ? [...new Set([...attendanceEmployeeFacts.map((fact) => fact.employeeId), ...currentShiftDay.confirmedEmployeeIds])] : attendanceEmployeeIds}
                   initialEmployeeFacts={attendanceEmployeeFacts}
                   scheduledAttendanceHref={scheduledAttendance ? '#object-today-shifts' : undefined}
