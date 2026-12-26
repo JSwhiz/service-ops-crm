@@ -569,3 +569,17 @@
 .gridScroll[data-week] :is(.dayHeader,.dayCell) { width: auto; min-width: 0; padding: 0; }
 .gridScroll[data-week] .event { min-height: 44px; font-size: 11px; text-align: center; }
 .gridScroll[data-week] .addDay { opacity: 1; }
+
+@media (max-width: 760px) {
+  :global([data-module=user-absences]) .summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 8px;
+    border: 0;
+    background: var(--ui-canvas);
+    padding: 8px 10px;
+  }
+  :global([data-module=user-absences]) .summaryItem { align-items: baseline; gap: 6px; }
+  :global([data-module=user-absences]) .summaryItem strong { font-size: 16px; }
+  :global([data-module=user-absences]) .summaryItem span { font-size: 12px; line-height: 1.35; }
+}

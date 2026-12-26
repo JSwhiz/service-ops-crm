@@ -180,6 +180,14 @@
     justify-content: space-between;
   }
   [data-people] nav[aria-label="Разделы реестра"] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  @media (min-width: 700px) {
+    [data-people=directory] nav[aria-label="Разделы реестра"] {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 0 16px;
+    }
+  }
   [data-people] nav[aria-label="Разделы реестра"] :is(button,a) {
     justify-content: center;
     font-size: 13px;
@@ -297,12 +305,69 @@
 [data-people=presence] [data-people-save] { border-radius: 0; gap: 8px; }
 @media (max-width: 760px) {
   [data-people=sheet] div[aria-label="Итоги табеля"] { padding: 0; }
-  [data-people=sheet] div[aria-label="Итоги табеля"] > div { padding: 9px 5px; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div { padding: 6px 5px; }
   [data-people=sheet] #sheet-filters:not([data-expanded=true]) { margin-block: 0; }
-  [data-people=sheet] .sheet-week { margin-block: 4px; background: var(--ui-canvas); padding: 2px 0; }
   [data-people=sheet] .sheet-week button { min-height: 48px; }
   [data-people=sheet] .sheet-week strong { font-size: 14px; }
   [data-people=sheet] [data-day-grid] .is-employee { overflow-wrap: anywhere; }
   [data-people=directory] [data-person] { gap: 4px; padding-block: 12px; }
   [data-people=directory] [data-person] [data-contacts] { font-size: 13px; line-height: 1.35; }
+}
+
+[data-people=sheet] div[aria-label="Итоги табеля"] > div:last-child {
+  background: transparent;
+}
+[data-people=sheet] div[aria-label="Итоги табеля"] > div:last-child strong {
+  color: var(--ui-text);
+  font-size: 22px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div:last-child strong { font-size: 16px; }
+}
+[data-people=sheet] [data-people-grid] thead th {
+  height: auto;
+  padding-block: 6px;
+  background: var(--ui-canvas);
+}
+[data-people=sheet] [data-people-grid] tbody :is(td,th) {
+  padding-block: 5px;
+  border-inline-color: transparent;
+}
+[data-people=sheet] [data-people-grid] tbody tr {
+  border-bottom: 1px solid var(--ui-border);
+}
+[data-people=directory] table :is(td,th) {
+  border-inline: 0;
+  padding-block: 10px;
+}
+[data-people=directory] table th { background: var(--ui-canvas); }
+@media (min-width: 761px) and (max-width: 1000px) {
+  [data-people=directory] table :is(td,th) { padding-inline: 5px; }
+  [data-people=directory] table th { font-size: 12px; }
+}
+@media (max-width: 780px) {
+  [data-people=sheet] #sheet-filters[data-expanded=false] > :first-child > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-people=sheet] .sheet-period .ops-scopes { gap: 16px; }
+  [data-people=sheet] .sheet-period .ops-scopes button { min-height: 44px; }
+  [data-people=sheet] .sheet-period .ops-scopes button:not([aria-pressed]) { margin-inline-start: auto; }
+  [data-people=sheet] .sheet-week { margin-block: 0; background: transparent; padding: 0; }
+  [data-people=sheet] .sheet-week button[aria-pressed=true] {
+    color: var(--ui-accent);
+    background: var(--ui-accent-subtle);
+  }
+  [data-people=sheet] [data-day-grid] thead th[data-timesheet-day] {
+    white-space: normal;
+    text-align: center;
+  }
+  [data-people=profile] [data-identity] .ui-entity-header__actions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
 }

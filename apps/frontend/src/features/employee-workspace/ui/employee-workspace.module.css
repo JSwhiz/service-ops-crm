@@ -971,5 +971,7 @@ a.listTitle:hover {
     align-items: baseline;
   }
   :global([data-people=profile]) .detailRow dt { overflow-wrap: anywhere; }
-  :global([data-people=profile]) .details { gap: 10px; }
+  :global([data-people=profile]) .details { gap: 8px; }
+  :global([data-people=profile]) .detailRow dd { font-weight: 500; }
+  :global([data-people=profile]) .detailRow dt { line-height: 1.4; }
 }

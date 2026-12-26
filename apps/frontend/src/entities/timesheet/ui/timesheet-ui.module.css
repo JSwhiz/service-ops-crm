@@ -992,3 +992,8 @@
 }
 
 /* Табель — moved from globals.css; classes are local to this module. */
+
+@media (max-width: 780px) {
+  :global([data-people=sheet]) .timesheetOverview { gap: 6px; }
+  :global([data-people=sheet]) .timesheetOverviewScroll { border: 0; border-radius: 0; }
+}
