@@ -73,3 +73,22 @@
   border-bottom: 1px solid var(--ui-border); box-shadow: none; color: var(--ui-text);
   overflow-wrap: anywhere; min-width: 0;
 }
+
+:global([data-directory=true]) .candidateMobileList .candidateMobileCard {
+  grid-template-columns: minmax(0,1fr);
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.35;
+  padding-block: 12px;
+}
+:global([data-directory=true]) .candidateMobileCard :global(.ui-section-header) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,34%);
+  align-items: baseline;
+  gap: 10px;
+}
+:global([data-directory=true]) .candidateMobileCard strong { font-size: 15px; font-weight: 600; }
+:global([data-directory=true]) .candidateMobileCard :global(.ui-section-header) > span { text-align: right; }
+:global([data-directory=true]) .candidateMobileCard > div:nth-child(2) { color: var(--ui-text-secondary); }
+:global([data-directory=true]) .candidateTable th { font-size: 12px; }
+:global([data-directory=true]) .candidateTable tbody td { padding-block: 10px; vertical-align: top; }

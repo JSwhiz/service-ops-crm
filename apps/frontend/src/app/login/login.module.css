@@ -192,6 +192,11 @@
   }
   .page[data-signin] .brandPane :global(.workspace-logo) { font-size: 36px; letter-spacing: -.055em; }
   .page[data-signin] .shell { min-height: 0; width: 100%; max-width: 420px; flex-shrink: 0; }
-  .page[data-signin] .brandPane { padding: 0 0 22px; }
+  .page[data-signin] .brandPane { padding: 0 0 28px; }
+  .page[data-signin] .formPane label { font-size: 13px; }
+  .page[data-signin] .formPane button[type=submit] { min-height: 44px; }
+  @media (min-height: 720px) {
+    .page[data-signin] { padding-bottom: 14dvh; }
+  }
   .page[data-signin] .formPane h1 { font-size: 25px; }
 }
