@@ -120,7 +120,7 @@
   justify-content: space-between;
 }
 .people-sheet-head h1 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
-.people-sheet-head > button, .people-sheet-applied, .people-grid-object { display: none; }
+.people-sheet-head > button, .people-sheet-applied { display: none; }
 .people-sheet-more { font-size: 13px; color: var(--ui-text-secondary); padding: 10px; }
 [data-people=sheet] div[aria-label="Итоги табеля"] {
   grid-template-columns: repeat(3,minmax(0,1fr));
@@ -179,22 +179,13 @@
     gap: 0 6px;
     justify-content: space-between;
   }
-  [data-people] nav[aria-label="Разделы реестра"] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  @media (min-width: 700px) {
-    [data-people=directory] nav[aria-label="Разделы реестра"] {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-start;
-      gap: 0 16px;
-    }
-  }
   [data-people] nav[aria-label="Разделы реестра"] :is(button,a) {
     justify-content: center;
     font-size: 13px;
   }
   [data-people=directory] ul[aria-label="Сотрудники"] { border: 0; border-radius: 0; }
   [data-people=directory] [data-person] { gap: 2px; padding: 10px 0; }
-  [data-person] > :not(:first-child) { margin-left: 46px; }
+
   [data-person] [data-contacts] { justify-content: space-between; align-items: center; min-width: 0; }
   [data-person] [data-contacts] a { display: inline-flex; min-height: 40px; align-items: center; overflow-wrap: anywhere; }
   [data-person] [data-contacts] a:last-child { font-weight: 600; }
@@ -233,14 +224,6 @@
     max-width: 100%;
     min-height: 28px;
   }
-  [data-people=sheet] .people-grid-object {
-    display: block;
-    font-size: 12px;
-    color: var(--ui-text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  [data-people=sheet] .people-grid-object button { color: var(--ui-text-secondary); font-weight: 400; }
   [data-people=sheet] [data-people-grid] [data-timesheet-cell] { min-height: 48px; }
 }
 
@@ -256,7 +239,7 @@
 [data-people=presence] > [data-expanded=false] { grid-area: 1 / 2; }
 @media (min-width: 1000px) {
   [data-people=sheet] #sheet-filters {
-    grid-template-columns: minmax(200px,1fr) repeat(2,minmax(145px,1fr)) auto;
+    grid-template-columns: minmax(206px, .7fr) minmax(160px, .8fr) minmax(180px, 1fr);
   }
   [data-people=sheet] #sheet-filters > button { grid-column: auto; }
 }
@@ -354,9 +337,6 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  [data-people=sheet] .sheet-period .ops-scopes { gap: 16px; }
-  [data-people=sheet] .sheet-period .ops-scopes button { min-height: 44px; }
-  [data-people=sheet] .sheet-period .ops-scopes button:not([aria-pressed]) { margin-inline-start: auto; }
   [data-people=sheet] .sheet-week { margin-block: 0; background: transparent; padding: 0; }
   [data-people=sheet] .sheet-week button[aria-pressed=true] {
     color: var(--ui-accent);
@@ -369,5 +349,253 @@
   [data-people=profile] [data-identity] .ui-entity-header__actions {
     gap: 8px;
     flex-wrap: wrap;
+  }
+}
+
+.people-navigation, .people-filters {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+.people-navigation { border-bottom: 1px solid var(--ui-border); }
+.people-navigation a, .people-filters > a, .people-category > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--ui-accent);
+  font-size: 14px;
+  font-weight: 550;
+}
+.people-navigation a { color: var(--ui-text-secondary); }
+.people-navigation a:is(:hover,[aria-current=page]) { color: var(--ui-accent); box-shadow: inset 0 -2px currentColor; }
+.people-filters > :first-child { flex: 1; min-width: 0; }
+.people-missing { color: var(--ui-warning); }
+.people-category, .people-mobile-count { display: none; }
+[data-people=directory] nav[aria-label="Разделы реестра"] { border: 0; gap: 4px; }
+[data-people=directory] nav[aria-label="Разделы реестра"] > button {
+  border-radius: 22px;
+  min-height: 36px;
+  padding-inline: 12px;
+}
+[data-people=directory] nav[aria-label="Разделы реестра"] > button[aria-current=page] {
+  background: var(--ui-accent-subtle);
+  color: var(--ui-accent);
+  box-shadow: none;
+}
+[data-people=directory] table small { display: block; margin-top: 3px; }
+[data-people=directory] table tbody tr { height: 65px; }
+[data-people=directory] table thead tr th { height: 33px; min-height: 0; padding-block: 4px; font-size: 12px; font-weight: 600; }
+[data-people=directory] table tbody td { white-space: normal; overflow-wrap: anywhere; }
+[data-people=directory] table tbody td:first-child { padding-left: 0; }
+
+.people-export { margin-left: auto; }
+.people-export .ui-button { padding-inline: 8px; min-width: 0; width: auto; margin: 0; }
+.people-sheet-head { justify-content: flex-start; gap: 18px; }
+.people-sheet-head .people-navigation { border: 0; }
+.people-sheet-head h1 { font-size: 32px; font-weight: 600; }
+
+.sheet-employee { display: flex; align-items: center; gap: 10px; }
+.sheet-employee > div { min-width: 0; display: grid; text-align: left; }
+.sheet-employee small { font-size: 12px; font-weight: 400; color: var(--ui-text-secondary); }
+[data-people=sheet] [data-people-grid] .sheet-object th {
+  padding: 0;
+  background: var(--ui-canvas);
+  text-align: left;
+}
+.sheet-object th > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+  padding-inline: 10px;
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+  max-width: 100%;
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+  font-size: 12px;
+}
+[data-people=sheet] .sheet-object button {
+  min-height: 32px;
+  text-align: left;
+  min-width: 0;
+  width: auto;
+  color: var(--ui-accent-pressed);
+  font-weight: 600;
+}
+[data-people=sheet] [data-people-grid] .sheet-employee button {
+  min-height: 26px;
+  text-align: left;
+  font-size: 14px;
+  padding: 0;
+  font-weight: 600;
+}
+[data-people=sheet] [data-people-grid] tbody :is(td,th):not(.sheet-object th) { padding-block: 3px; }
+[data-people=sheet] [data-people-grid] thead th[data-timesheet-day] > span {
+  display: inline;
+  margin-inline: 2px;
+  font-size: 12px;
+  color: inherit;
+}
+[data-people=sheet] [data-people-grid] thead th[data-today] { background: var(--ui-accent-pressed); color: var(--ui-accent-contrast); }
+@media (min-width: 761px) {
+  [data-people=sheet] [data-people-grid] :is(col:first-child, .is-object) { display: none; }
+  [data-people=sheet] [data-people-grid] .is-employee { left: 0; width: 236px; max-width: 236px; min-width: 236px; }
+  [data-people=sheet] [data-people-grid] .is-total { position: sticky; right: 0; z-index: 4; background: var(--ui-surface); }
+  [data-people=sheet] [data-people-grid] thead .is-total { z-index: 12; background: var(--ui-canvas); }
+  [data-people=sheet] div[aria-label="Итоги табеля"] { grid-template-columns: repeat(4,minmax(0,1fr)); padding: 0; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div { background: var(--ui-canvas); }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div strong { font-size: 24px; line-height: 34px; }
+  [data-people=sheet] [data-people-grid] thead tr th { height: 36px; }
+  [data-people=sheet] [data-people-grid] tbody tr:not(.sheet-object) { height: 52px; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div { padding: 9px 16px; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div + div { border-left: 1px solid var(--ui-border); }
+}
+@media (max-width: 760px) {
+  .people-navigation, .people-filters > a, [data-people=directory] nav[aria-label="Разделы реестра"] > button { display: none; }
+  [data-people=directory] nav[aria-label="Разделы реестра"] { display: flex; }
+  .people-category { display: flex; align-items: center; gap: 14px; max-width: 100%; }
+  .people-category > :first-child { min-width: 0; flex: 1; }
+  [data-people=directory] .people-category button.searchable-select__trigger { border-color: transparent; background: transparent; }
+  .people-mobile-count > span + span { display: none; }
+}
+@media (max-width: 1000px) {
+  .people-mobile-count {
+    display: block;
+    font-size: 12px;
+    color: var(--ui-text-secondary);
+    font-weight: 600;
+    background: var(--ui-canvas);
+    padding: 7px 8px;
+  }
+  [data-people][data-people=directory] { gap: 8px; }
+  [data-people=directory] [data-person] {
+    position: relative;
+    min-width: 0;
+    grid-template-columns: minmax(0,1fr);
+    gap: 2px;
+    padding-block: 10px;
+  }
+  .people-mobile-person { display: inline-flex; align-items: center; gap: 10px; color: var(--ui-text); margin-right: 44px; min-width: 0; }
+  .people-mobile-person strong { font-weight: 600; font-size: 15px; }
+  .people-mobile-person > span:last-child { display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .people-mobile-person small, .people-mobile-sites { font-weight: 400; color: var(--ui-text-secondary); font-size: 13px; }
+  .people-mobile-sites { margin: 0 44px 0 42px; }
+  [data-person] > details > summary {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 12px;
+    right: 0;
+    width: 44px;
+    height: 48px;
+    list-style: none;
+    color: var(--ui-text-secondary);
+    cursor: pointer;
+  }
+  [data-person] summary::-webkit-details-marker { display: none; }
+  [data-person] details[open] summary svg { transform: rotate(180deg); }
+  [data-person] details [data-contacts] { display: flex; flex-wrap: wrap; padding-left: 42px; }
+  [data-person] details [data-contacts] a { min-height: 44px; }
+  .people-mobile-info { padding-left: 42px; color: var(--ui-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+  [data-person] details { grid-column: 1/-1; }
+  [data-person] details:not([open]) { position: absolute; top: 0; right: 0; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .people-mobile-count, [data-people=directory] [data-person] {
+    display: grid;
+    grid-template-columns: minmax(0, 57fr) minmax(0, 43fr);
+  }
+  .people-mobile-sites { margin-left: 0; overflow-wrap: anywhere; }
+  [data-people][data-people=directory] { gap: 14px; }
+  .people-sheet-head .people-navigation {
+    order: 1;
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .people-sheet-head { row-gap: 0; }
+  .people-sheet-head h1 { font-size: 25px; }
+  [data-people=sheet] .sheet-employee > :first-child { flex: none; }
+}
+@media (max-width: 760px) {
+  .people-sheet-head { gap: 6px; }
+  .people-sheet-head h1 { font-size: 25px; }
+  .people-sheet-head > button { min-height: 44px; border-color: transparent; padding-inline: 6px; }
+  .people-export .ui-button { font-size: 13px; }
+  .sheet-employee > :first-child { display: none; }
+  .sheet-employee > div { white-space: normal; }
+  .sheet-employee small { font-size: 11px; }
+}
+
+.sheet-mobile-bar, .sheet-window { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sheet-window > span { font-size: 13px; font-weight: 550; }
+.sheet-key { margin-left: auto; color: var(--ui-text-secondary); display: flex; gap: 14px; }
+.sheet-key span::before, [data-sheet-fact] [data-timesheet-cell]::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ui-success);
+}
+.sheet-key span:last-child::before { background: var(--ui-accent); border-radius: var(--ui-radius-xs); }
+[data-sheet-fact] [data-timesheet-cell]::before { position: absolute; top: 4px; left: 4px; }
+.sheet-window button, .sheet-mobile-bar button, .sheet-mobile-totals summary {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-height: 38px;
+  min-width: 36px;
+  padding-inline: 7px;
+  font: 550 13px/1.3 var(--ui-font-sans);
+  color: var(--ui-accent);
+  align-content: center;
+}
+.sheet-window button[aria-label] { font-size: 20px; color: var(--ui-text-secondary); }
+.sheet-window button:disabled { opacity: .4; cursor: default; }
+.sheet-mobile-bar button, .sheet-mobile-totals summary { min-height: 44px; }
+.sheet-mobile-totals summary { text-align: right; color: var(--ui-text); }
+.sheet-mobile-totals { margin-left: auto; min-width: 0; max-width: 100%; }
+.sheet-mobile-totals[open] { flex: 1 1 100%; }
+.sheet-window button:enabled:hover, .sheet-mobile-bar button:hover, .sheet-mobile-totals summary:hover { background: var(--ui-accent-subtle); }
+[data-week-grid] [data-people-grid] col:last-child { width: 116px !important; }
+[data-week-grid] [data-people-grid] td[data-timesheet-day] { min-width: 0; }
+[data-week-grid] [data-people-grid] [data-timesheet-cell] { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+[data-people=sheet] [data-day-grid] .is-employee { min-width: 0; max-width: none; }
+@media (max-width: 1000px) {
+  .people-sheet-head > button { display: inline-flex; }
+  [data-people=sheet] #sheet-filters[data-expanded=false] > :not(:first-child) { display: none; }
+  [data-people=sheet] #sheet-filters[data-expanded=false] { grid-template-columns: minmax(0, 1fr); }
+  [data-people=sheet] .sheet-week { margin-block: 0; }
+  [data-people=sheet] [data-day-grid] [data-people-grid] col:nth-child(2) { width: 49% !important; }
+  [data-people=sheet] [data-day-grid] th.is-employee { width: auto; }
+  [data-people=sheet] .sheet-employee button { white-space: normal; overflow-wrap: anywhere; }
+}
+
+@media (min-width: 1001px) {
+  [data-people][data-people=directory] { gap: 15px; }
+  [data-people=directory] nav[aria-label="Разделы реестра"] > button { line-height: 30px; margin: 0; }
+  [data-people=directory] h1 { font-size: 32px; }
+  [data-people=sheet] #sheet-filters {
+    grid-template-columns: 254px minmax(0, 290px) minmax(0, 420px);
+    align-items: center;
+    padding-block: 10px;
+  }
+  #sheet-filters > :first-child > span:first-child, #sheet-filters .searchable-select > .ui-detail-label {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #sheet-filters > :first-child > div:nth-child(2):not(:focus-within),
+  #sheet-filters .searchable-select__trigger:not(:focus-visible):not(:hover):not([aria-expanded=true]) { border-color: transparent; }
+  #sheet-filters .searchable-select:last-child .searchable-select__trigger {
+    background: var(--ui-canvas);
+    border-radius: 24px;
   }
 }

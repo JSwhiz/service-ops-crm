@@ -40,6 +40,9 @@ import {
   type SearchableSelectOption,
 } from '@/shared/ui/searchable-select/searchable-select';
 
+import { PeopleNavigation } from '@/features/employee-workspace/ui/people-navigation';
+import { Select } from '@/shared/ui/searchable-select/select';
+import { ChevronDownIcon } from '@/shared/ui/icons/icons';
 import styles from '@/features/employee-workspace/ui/employee-workspace.module.css';
 import { Alert, Badge, Button, EmptyState, PageHeader, Skeleton } from '@/shared/ui/foundation';
 import { formatPhone, getPhoneHref } from '@/shared/lib/phone';
@@ -359,12 +362,35 @@ export default function EmployeesPage(): React.JSX.Element {
     return <Badge className={styles.badge} tone={badge.tone}>{badge.label}</Badge>;
   };
 
+  const tabs = [['all', 'Все'], ['regular', 'Постоянные'], ['one_time', 'Разовые'], ['substitution', 'Подменные'], ['archived', 'Архив']] as const;
+  const reserve = user?.capabilities?.canAccessCandidates ? <Link href="/employees/reserve">Резерв</Link> : null;
+  const renderDocuments = (item: EmployeeListItem) => (
+    <span className={item.passportReceived && item.contractReceived ? 'ui-text-muted' : 'people-missing'}>
+      {item.passportReceived && item.contractReceived ? 'Получены'
+        : item.passportReceived ? 'Нет договора' : item.contractReceived ? 'Нет паспорта' : 'Нет обоих'}
+    </span>
+  );
+
   const personMeta = (item: EmployeeListItem): string =>
+    workspacePeople ? item.position || getEmployeeTypeLabel(item.employeeType) :
     [item.position ?? 'Должность не указана', item.employeeType !== 'regular' ? getEmployeeTypeLabel(item.employeeType) : null]
       .filter(Boolean).join(' · ');
 
   const scheduleText = (item: EmployeeListItem): string | null =>
     item.workScheduleCode ? getEmployeeScheduleLabel(item.workScheduleCode, item.workScheduleCustom) : null;
+
+  const toolbar = (
+      <RegistryToolbar
+        layout={workspacePeople ? 'workspace' : 'default'}
+        key={accessRevision}
+        searchValue={searchInput}
+        searchLabel="Поиск по сотрудникам"
+        searchPlaceholder="ФИО или телефон"
+        onSearchChange={setSearchInput}
+        activeFilters={activeRegistryFilters}
+        availableFilters={availableRegistryFilters}
+      />
+  );
 
   return (
     <div className={styles.page} data-people={workspacePeople ? 'directory' : undefined} data-ops={workspacePeople ? 'people' : undefined}>
@@ -379,26 +405,25 @@ export default function EmployeesPage(): React.JSX.Element {
           : null}
       />
 
+      {workspacePeople && <PeopleNavigation current="employees" />}
+      {workspacePeople && <div className="people-filters">{toolbar}{reserve}</div>}
       <nav ref={registryNavRef} className={styles.registryNav} aria-label="Разделы реестра">
-        {([['all', 'Все'], ['regular', 'Постоянные'], ['one_time', 'Разовые'], ['substitution', 'Подменные'], ['archived', 'Архив']] as const)
-          .map(([value, label]) => (
+        {tabs.map(([value, label]) => (
             <Button key={value} aria-current={tab === value ? 'page' : undefined} onClick={() => setTab(value)}>
               {label}
             </Button>
           ))}
-        {user?.capabilities?.canAccessCandidates ? <Link href="/employees/reserve">Резерв</Link> : null}
+        {workspacePeople ? (
+          <span className="people-category">
+            <Select value={tab} aria-label="Группа сотрудников" onChange={event => setTab(event.target.value as typeof tab)}>
+              {tabs.map(([value, label]) => <option key={value} value={value}>{value === 'all' ? 'Все сотрудники' : label}</option>)}
+            </Select>
+            {reserve}
+          </span>
+        ) : reserve}
       </nav>
 
-      <RegistryToolbar
-        layout={workspacePeople ? 'workspace' : 'default'}
-        key={accessRevision}
-        searchValue={searchInput}
-        searchLabel="Поиск по сотрудникам"
-        searchPlaceholder="ФИО или телефон"
-        onSearchChange={setSearchInput}
-        activeFilters={activeRegistryFilters}
-        availableFilters={availableRegistryFilters}
-      />
+      {!workspacePeople && toolbar}
 
       {error ? (
         <Alert tone="danger" title="Список не загрузился"
@@ -419,16 +444,20 @@ export default function EmployeesPage(): React.JSX.Element {
         <div aria-busy={isLoading}>
           <DataTable label="Сотрудники" className={styles.registryTable} frameClassName={styles.tableFrame}>
             <colgroup>
-              <col className={styles.colPerson} /><col className={styles.colPhone} /><col className={styles.colObjects} />
-              <col className={styles.colSchedule} /><col className={styles.colStatus} /><col className={styles.colOpen} />
+              <col className={styles.colPerson} />
+              {!workspacePeople && <col className={styles.colPhone} />}
+              <col className={styles.colObjects} /><col className={styles.colSchedule} /><col className={styles.colStatus} />
+              {workspacePeople && <col className={styles.colPhone} />}
+              <col className={styles.colOpen} />
             </colgroup>
             <thead>
               <tr>
-                <th scope="col">Сотрудник</th>
-                <th scope="col">Телефон</th>
+                <th scope="col">Сотрудник{workspacePeople && ` · ${result.total}`}</th>
+                {!workspacePeople && <th scope="col">Телефон</th>}
                 <th scope="col">Объекты</th>
                 <th scope="col">Рабочий режим</th>
-                <th scope="col">Статус</th>
+                <th scope="col">{workspacePeople ? 'Документы' : 'Статус'}</th>
+                {workspacePeople && <th scope="col">Телефон</th>}
                 <th scope="col" aria-label="Открыть" />
               </tr>
             </thead>
@@ -442,6 +471,13 @@ export default function EmployeesPage(): React.JSX.Element {
                 : result.items.map((item) => {
                   const phoneHref = getPhoneHref(item.phone);
                   const href = `/employees/${item.id}`;
+                  const phoneCell = (
+                    <td>
+                        {item.phone
+                          ? phoneHref ? <a className={styles.phone} href={phoneHref}>{formatPhone(item.phone)}</a> : item.phone
+                          : <span className={styles.muted}>—</span>}
+                      </td>
+                  );
                   return (
                     <tr
                       key={item.id}
@@ -456,16 +492,12 @@ export default function EmployeesPage(): React.JSX.Element {
                           <UserAvatar fullName={item.fullName} size="medium" variant="soft" decorative />
                           <span className={styles.personText}>
                             <Link className={styles.personName} href={href} title={item.fullName}>{item.fullName}</Link>
-                            <span className={styles.personMeta}>{personMeta(item)}</span>
+                            <span className={styles.personMeta}>{personMeta(item)}{workspacePeople && <> · {getEmployeeLifecycleBadge(item).label}</>}</span>
                           </span>
                         </span>
                       </td>
-                      <td>
-                        {item.phone
-                          ? phoneHref ? <a className={styles.phone} href={phoneHref}>{formatPhone(item.phone)}</a> : item.phone
-                          : <span className={styles.muted}>—</span>}
-                      </td>
-                      <td>{renderObjects(item)}</td>
+                      {!workspacePeople && phoneCell}
+                      <td>{renderObjects(item)}{workspacePeople && <small className={styles.personMeta}>{getEmployeeTypeLabel(item.employeeType)}</small>}</td>
                       <td>
                         <span className={styles.cellStack}>
                           {workspacePeople
@@ -474,7 +506,8 @@ export default function EmployeesPage(): React.JSX.Element {
                           {item.workTimeText ? <span className={styles.personMeta} title={item.workTimeText}>{item.workTimeText}</span> : null}
                         </span>
                       </td>
-                      <td>{renderStatus(item)}</td>
+                      <td>{workspacePeople ? renderDocuments(item) : renderStatus(item)}</td>
+                      {workspacePeople && phoneCell}
                       <td className="registry-open-cell"><RegistryOpenLink href={href} label={`Открыть: ${item.fullName}`} /></td>
                     </tr>
                   );
@@ -482,10 +515,40 @@ export default function EmployeesPage(): React.JSX.Element {
             </tbody>
           </DataTable>
 
+          {workspacePeople && <div className="people-mobile-count"><span>Сотрудник · {result.total}</span><span>Объекты</span></div>}
           <ul className={styles.mobileList} aria-label="Сотрудники">
-            {result.items.map((item) => (
+            {result.items.map((item) => {
+              const contacts = (
+                <span className={styles.mobileMeta} data-contacts={workspacePeople || undefined}>
+                    {workspacePeople && getPhoneHref(item.phone)
+                      ? <a href={getPhoneHref(item.phone) ?? undefined}>{formatPhone(item.phone)}</a>
+                      : <span>{formatPhone(item.phone) ?? 'Телефон не указан'}</span>}
+                    {workspacePeople
+                      ? <Link href={`/employees/${item.id}?section=schedule`} aria-label={`График и подмены: ${item.fullName}`}>{scheduleText(item) || 'График'} →</Link>
+                      : scheduleText(item) ? <span>{scheduleText(item)}</span> : null}
+                  </span>
+              );
+              return (
               <li key={item.id}>
                 <article data-person={workspacePeople || undefined} className={styles.mobileRow}>
+                  {workspacePeople ? <>
+                    <Link className="people-mobile-person" href={`/employees/${item.id}`}>
+                      <UserAvatar fullName={item.fullName} variant="soft" decorative />
+                      <span>
+                        <strong>{item.fullName}</strong>
+                        <small>{personMeta(item)} · {getEmployeeLifecycleBadge(item).label}</small>
+                      </span>
+                    </Link>
+                    <div className="people-mobile-sites">{renderObjects(item)}</div>
+                    <details>
+                      <summary aria-label={`Телефон, график и документы: ${item.fullName}`}><ChevronDownIcon size={18} /></summary>
+                      {contacts}
+                      <div className="people-mobile-info">
+                        {getEmployeeTypeLabel(item.employeeType)}{item.workTimeText && <> · {item.workTimeText}</>}
+                        <div>Документы · {renderDocuments(item)}</div>
+                      </div>
+                    </details>
+                  </> : <>
                   <span className={styles.mobileRowHead}>
                     <span className={styles.person}>
                       <UserAvatar fullName={item.fullName} size="medium" variant="soft" decorative />
@@ -496,18 +559,13 @@ export default function EmployeesPage(): React.JSX.Element {
                     </span>
                     {renderStatus(item)}
                   </span>
-                  <span className={styles.mobileMeta} data-contacts={workspacePeople || undefined}>
-                    {workspacePeople && getPhoneHref(item.phone)
-                      ? <a href={getPhoneHref(item.phone) ?? undefined}>{formatPhone(item.phone)}</a>
-                      : <span>{formatPhone(item.phone) ?? 'Телефон не указан'}</span>}
-                    {workspacePeople
-                      ? <Link href={`/employees/${item.id}?section=schedule`} aria-label={`График и подмены: ${item.fullName}`}>{scheduleText(item) || 'График'} →</Link>
-                      : scheduleText(item) ? <span>{scheduleText(item)}</span> : null}
-                  </span>
+                  {contacts}
                   {renderObjects(item)}
+                  </>}
                 </article>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       )}

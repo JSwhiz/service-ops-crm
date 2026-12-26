@@ -1,5 +1,6 @@
 'use client';
 
+import { PeopleNavigation } from '@/features/employee-workspace/ui/people-navigation';
 import { workspacePeople } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -270,12 +271,36 @@ export default function TimesheetPage(): React.JSX.Element {
     </Alert>
   );
 
+  const exportButton = (
+        <Button
+          className={timesheetStyles.timesheetExportButton}
+          aria-label="Скачать Excel"
+          variant={workspacePeople ? 'ghost' : undefined}
+          size="md"
+          disabled={mutationsBlocked || isExporting || !overview?.capabilities.canExport}
+          onClick={() => {
+            const generation = getAccessGeneration();
+            setIsExporting(true);
+            setError(null);
+            void downloadTimesheetOverviewExcel({ year, month, objectId: objectId || undefined, employeeId: employeeId || undefined })
+              .then((blob) => { if (isAccessGenerationCurrent(generation)) saveBlob(blob, `timesheet-overview-${year}-${String(month).padStart(2, '0')}.xlsx`); })
+              .catch(() => setError('Не удалось скачать Excel.'))
+              .finally(() => setIsExporting(false));
+          }}
+        >
+          <DownloadIcon />
+          {isExporting ? 'Готовим Excel…' : workspacePeople ? 'Excel' : 'Скачать Excel'}
+        </Button>
+  );
+
   return (
     <div className={timesheetStyles.timesheetPage} data-people={workspacePeople ? 'sheet' : undefined}>
       {workspacePeople && <header className="people-sheet-head">
         <h1>Табель</h1>
+        <PeopleNavigation current="timesheet" />
+        <div className="people-export">{exportButton}</div>
         <Button aria-expanded={filtersOpen} aria-controls="sheet-filters" onClick={() => setFiltersOpen(open => !open)}>
-          Фильтры{objectId || employeeId ? ` · ${Number(Boolean(objectId)) + Number(Boolean(employeeId))}` : ''} и Excel
+          Фильтры{objectId || employeeId ? ` · ${Number(Boolean(objectId)) + Number(Boolean(employeeId))}` : ''}
         </Button>
       </header>}
       <Surface as="section" padding="md" className={timesheetStyles.timesheetOverviewFilters} aria-label="Фильтры табеля"
@@ -309,23 +334,7 @@ export default function TimesheetPage(): React.JSX.Element {
           onChange={(value) => replaceFilters({ employeeId: value || null })}
           asyncSearch={async (query) => (await listTimesheetOverviewEmployees({ year, month, objectId: objectId || undefined, q: query })).map((item) => ({ value: item.id, label: item.name }))}
         />
-        <Button
-          className={timesheetStyles.timesheetExportButton}
-          size="md"
-          disabled={mutationsBlocked || isExporting || !overview?.capabilities.canExport}
-          onClick={() => {
-            const generation = getAccessGeneration();
-            setIsExporting(true);
-            setError(null);
-            void downloadTimesheetOverviewExcel({ year, month, objectId: objectId || undefined, employeeId: employeeId || undefined })
-              .then((blob) => { if (isAccessGenerationCurrent(generation)) saveBlob(blob, `timesheet-overview-${year}-${String(month).padStart(2, '0')}.xlsx`); })
-              .catch(() => setError('Не удалось скачать Excel.'))
-              .finally(() => setIsExporting(false));
-          }}
-        >
-          <DownloadIcon />
-          {isExporting ? 'Готовим Excel…' : 'Скачать Excel'}
-        </Button>
+        {!workspacePeople && exportButton}
       </Surface>
 
       {workspacePeople && !filtersOpen && loadedAccessRevision === accessRevision && (objectId || employeeId) ? (

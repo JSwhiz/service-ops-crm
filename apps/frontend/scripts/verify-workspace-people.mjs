@@ -77,9 +77,15 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     await page.getByLabel('Поиск по сменам').fill('180');
     await page.getByText('Сотрудник 180', { exact: true }).first().waitFor();
     await page.goto(origin + '/timesheet');
-    const rows = page.locator('[data-people-grid] tbody tr');
+    const grid = page.locator('[data-people-grid]');
+    const rows = grid.locator('tbody tr:has(.is-employee)');
     await rows.first().waitFor();
     assert.equal(await rows.count(), 24);
+    await grid.locator('tbody .sheet-object').first().waitFor();
+    assert(await grid.evaluate(table => {
+      const total = table.querySelector('thead .is-total');
+      return Math.abs(total.getBoundingClientRect().right - table.getBoundingClientRect().right) <= 1;
+    }), 'The last visible column must end at the edge of the grid');
     await page.locator('.people-sheet-more button').click();
     assert.equal(await rows.count(), 48);
     const current = page.locator('thead [data-today]');

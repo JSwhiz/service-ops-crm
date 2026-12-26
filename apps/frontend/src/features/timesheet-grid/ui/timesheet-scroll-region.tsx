@@ -121,7 +121,7 @@ export function TimesheetScrollRegion({ year, month, stickyWidth, className, chi
       }}
       onKeyDown={(event) => {
         if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-timesheet-cell') || event.altKey || event.shiftKey) return;
-        const rows = [...(scrollRef.current?.querySelectorAll('tbody tr') ?? [])].map((row) => [...row.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]:not(td[hidden] *)')]);
+        const rows = [...(scrollRef.current?.querySelectorAll('tbody tr:not(.sheet-object)') ?? [])].map((row) => [...row.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]:not(td[hidden] *)')]);
         const row = rows.findIndex((items) => items.includes(event.target as HTMLButtonElement));
         const column = rows[row]?.indexOf(event.target) ?? -1;
         const next = getNextMatrixCell(row, column, event.key, rows.length, rows[row]?.length ?? 0, event.ctrlKey || event.metaKey);

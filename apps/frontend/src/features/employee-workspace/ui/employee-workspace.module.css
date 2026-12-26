@@ -975,3 +975,23 @@ a.listTitle:hover {
   :global([data-people=profile]) .detailRow dd { font-weight: 500; }
   :global([data-people=profile]) .detailRow dt { line-height: 1.4; }
 }
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  :global([data-people=directory]) .tableFrame { display: none; }
+  :global([data-people=directory]) .mobileList { display: grid; list-style: none; margin: 0; padding: 0; }
+  :global([data-people=directory]) .mobileRow {
+    display: grid;
+    align-items: center;
+    min-height: 66px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  :global([data-people=directory]) .mobileMeta { gap: 16px; align-items: center; }
+}
+
+@media (min-width: 1001px) {
+  :global([data-people=directory]) .colPerson { width: 28%; }
+  :global([data-people=directory]) .colObjects { width: 21%; }
+  :global([data-people=directory]) .colSchedule { width: 16%; }
+  :global([data-people=directory]) .colStatus { width: 15%; }
+  :global([data-people=directory]) .colPhone { width: 16%; }
+}
