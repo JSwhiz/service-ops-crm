@@ -754,7 +754,7 @@ export default function AccountabilityPage(): React.JSX.Element {
           aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
-          <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
+          <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: workspaceFinance ? 10 : 18 }}>
             {!workspaceFinance && <div className="ui-section-header">
               <div>
                 <div className="ui-section-title">Сверка и выдача денег</div>

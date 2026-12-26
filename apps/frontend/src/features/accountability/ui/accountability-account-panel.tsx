@@ -232,12 +232,29 @@ export function AccountabilityAccountPanel({
     ? section
     : 'overview';
 
+  const expenseAction = isOwnView && view.capabilities.canCreateExpense ? (
+    <Button
+      variant="primary"
+      onClick={() => {
+        onSectionChange('expenses');
+        setCreateRequest((current) => current + 1);
+      }}
+    >
+      {editingExpense ? 'Продолжить редактирование' : 'Добавить расход'}
+    </Button>
+  ) : null;
+  const reconcileAction = isOwnView && view.capabilities.canRequestClosure ? (
+    <div className="ui-inline">
+      <Button onClick={() => void onRequestClosure()}>Отправить на сверку</Button>
+    </div>
+  ) : null;
+
   return (
     <div data-ledger={workspaceFinance || undefined} className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityAccountPanel}`}>
       <Surface padding="md" className="hero-card accountability-account-overview" style={{ display: 'grid', gap: 16 }}>
         <div className="ui-section-header">
           <div>
-            {(!workspaceFinance || !isOwnView) && <div className="hero-title">{title}</div>}
+            {!workspaceFinance && <div className="hero-title">{title}</div>}
             <div className="hero-meta">
               {[getUserDisplayName(view.account.user), getUserSecondaryLabel(view.account.user)]
                 .filter(Boolean)
@@ -281,7 +298,7 @@ export function AccountabilityAccountPanel({
         hidden={activeSection !== 'overview'}
       >
         <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
-          {isOwnView && view.capabilities.canCreateExpense ? <Button variant="primary" onClick={() => { onSectionChange('expenses'); setCreateRequest((current) => current + 1); }}>{editingExpense ? 'Продолжить редактирование' : 'Добавить расход'}</Button> : null}
+          {!workspaceFinance && expenseAction}
           {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Для начала работы используйте выдачу средств над карточкой.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div data-money={workspaceFinance || undefined} className={accountabilityStyles.moneySummary}>
             <dl className={accountabilityStyles.moneyPrimary}>
               {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
@@ -290,6 +307,9 @@ export function AccountabilityAccountPanel({
           </div>}
           {!workspaceFinance && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
           {!workspaceFinance && links}
+          {workspaceFinance && (expenseAction || reconcileAction) && (
+            <div className="ledger-actions">{expenseAction}{reconcileAction}</div>
+          )}
           <details className={accountabilityStyles.accountabilitySecondaryTotals}>
             <summary>Как считаются суммы и другие итоги</summary>
             {workspaceFinance && view.account.id && secondary}
@@ -304,11 +324,7 @@ export function AccountabilityAccountPanel({
               <div className="ui-detail-field"><div className="ui-detail-label">Сверено</div><div className="ui-detail-value">{formatMoney(view.summary.totalReconciledExpenses)}</div></div>
             </div>
           </details>
-          {isOwnView && view.capabilities.canRequestClosure ? (
-            <div className="ui-inline">
-              <Button onClick={() => void onRequestClosure()}>Отправить на сверку</Button>
-            </div>
-          ) : null}
+          {!workspaceFinance && reconcileAction}
         </Surface>
         {workspaceFinance && view.account.id && activeSection === 'overview' && (
           <AccountHistory key={view.account.id} fundings={view.fundings} expenses={view.expenses} />

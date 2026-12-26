@@ -391,3 +391,93 @@
     text-align: right;
   }
 }
+
+:global(.ledger-layout) .accountabilityReview[data-issue] {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+:global(.ledger-layout) .accountabilityReview[data-issue] > * {
+  grid-column: 1 / -1;
+}
+:global(.ledger-layout) .accountabilityReview[data-issue] > .accountabilityAccountDirectory {
+  border-inline: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+:global(.ledger-layout) .accountabilityReview[data-issue] > .accountabilityAccountDirectory summary {
+  font-size: 14px;
+  min-height: 44px;
+  align-content: center;
+  font-weight: 550;
+}
+:global(.ledger-layout) .accountabilityReview[data-issue] > .accountabilityAccountDirectory[open] {
+  padding-bottom: 12px;
+}
+:global(.ledger-layout) .accountabilityReview[data-issue] :global(.field-grid) {
+  grid-template-columns: minmax(0, 1fr) minmax(135px, .7fr);
+  gap: 12px;
+}
+@container (max-width: 470px) {
+  :global(.ledger-layout) .accountabilityReview[data-issue] :global(.field-grid) {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+@container (min-width: 690px) {
+  :global(.ledger-layout) .accountabilityReview[data-issue] > :global(.ui-detail-grid):has(+ :global(.ui-inline)) {
+    grid-column: 1;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  :global(.ledger-layout) .accountabilityReview[data-issue] > :global(.ui-detail-grid) + :global(.ui-inline) {
+    grid-column: 2;
+    align-self: center;
+    max-width: 190px;
+  }
+  :global(.ledger-layout) .accountabilityReview[data-issue] :global(.field-grid):has(textarea) {
+    grid-template-columns: minmax(190px, 1fr) minmax(140px, .62fr) minmax(220px, 1.25fr);
+    align-items: start;
+  }
+  :global(.ledger-layout) .accountabilityReview[data-issue] :global(.field-grid) label:has(textarea) {
+    grid-column: auto !important;
+  }
+  :global(.ledger-layout) .accountabilityReview[data-issue] textarea {
+    min-height: 42px;
+    height: 60px;
+    resize: vertical;
+  }
+}
+:global(.ledger-account) .accountabilityAccountPanel .accountabilitySecondaryTotals {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+:global(.ledger-account) .accountabilitySecondaryTotals summary {
+  font-size: 13px;
+  min-height: 40px;
+  align-content: center;
+}
+
+:global(.ledger-account) .accountabilityAccountPanel .accountabilityLedgerFilters {
+  grid-template-columns: minmax(0,1fr);
+  gap: 6px;
+  padding-inline: 0;
+  border-block: 1px solid var(--ui-border);
+}
+:global(.ledger-account) .accountabilityLedgerFilters :global(.ui-section-title) {
+  font-size: 15px;
+}
+:global(.ledger-account) .accountabilityLedgerFilters :global(.ui-section-subtitle) {
+  font-size: 13px;
+  line-height: 1.4;
+}
+@media (min-width: 761px) {
+  :global(.ledger-account) .accountabilityAccountPanel .accountabilityLedgerFilters {
+    grid-template-columns: minmax(0,1fr) minmax(136px, 45%);
+    align-items: center;
+  }
+  :global(.ledger-account) .accountabilityLedgerFilters [data-layout=workspace] {
+    grid-area: 1 / 2 / span 2;
+    flex-wrap: wrap;
+  }
+}
