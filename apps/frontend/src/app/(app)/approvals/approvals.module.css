@@ -362,3 +362,20 @@
 @media (min-width: 761px) {
   .detailContent[data-ops] .detailMeta { padding: 12px 16px; background: var(--ui-canvas); border-radius: var(--ui-radius-lg); }
 }
+
+@media (min-width: 1001px) {
+  .page[data-ops] .queueRow { padding-block: 12px; }
+  .page[data-ops] .queueRow:hover:not([data-selected]) { background: var(--ui-canvas); }
+  .page[data-ops] :global(.ui-empty-state) { padding-block: 24px; }
+  .detailContent[data-ops] .detailMeta {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    column-gap: 16px;
+  }
+  .detailContent[data-ops] .detailMeta > div {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    align-content: start;
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+}

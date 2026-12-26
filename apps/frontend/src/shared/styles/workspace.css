@@ -201,7 +201,7 @@
 .app-shell[data-workspace] .app-header__account-trigger { border-color: transparent; }
 .app-shell[data-workspace] .app-header__icon-link--with-badge { display: none; }
 .app-shell[data-workspace] .command-backdrop {
-  background: color-mix(in srgb, var(--ui-text) 26%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 35%, transparent);
   backdrop-filter: none;
 }
 html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
@@ -209,7 +209,7 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   border: 0;
   border-radius: 16px;
   box-shadow: var(--ui-shadow-dialog);
-  max-height: min(660px, 78dvh);
+  max-height: 77dvh;
 }
 .app-shell[data-workspace] .command-results { overscroll-behavior: contain; }
 .app-shell[data-workspace] .command-search input::placeholder { color: var(--ui-text-secondary); }
@@ -585,5 +585,32 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   .workspace-dock :is(a,button),
   #mobile-navigation[data-workspace] .workspace-destination {
     transition: color 120ms ease, background-color 120ms ease;
+  }
+}
+
+@media (min-width: 761px) {
+  .app-shell[data-workspace] .command-backdrop { padding-top: 10dvh; }
+  .app-shell[data-workspace] .command-dialog {
+    width: min(668px, 94vw);
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+  }
+  .app-shell[data-workspace] .command-item { padding-block: 5px; }
+}
+.app-shell[data-workspace] .app-header__account-menu .app-header__account-summary {
+  border-bottom: 1px solid var(--ui-border);
+  padding: 12px 10px;
+}
+.app-shell[data-workspace] .app-header .notification-popover {
+  border-radius: 12px;
+  box-shadow: var(--ui-shadow-popover);
+}
+.app-shell[data-workspace] .notification-popover__header { padding: 14px 16px; }
+@media (max-width: 600px) {
+  .app-shell[data-workspace] .app-header__account-menu {
+    width: min(380px, calc(100vw - 40px));
+    max-height: calc(100dvh - 86px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }

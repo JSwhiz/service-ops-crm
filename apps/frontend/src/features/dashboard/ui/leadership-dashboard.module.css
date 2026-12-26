@@ -1008,10 +1008,25 @@
 .root[data-ops] .copy small { font-size: 13px; line-height: 1.36; }
 @media (max-width: 760px) {
   .root[data-ops] .today { background: transparent; border-block: 1px solid var(--ui-border); border-radius: 0; }
-  .root[data-ops] .attentionRow { gap: 5px 10px; }
+  .root[data-ops] .attentionRow {
+    grid-template-areas: 'copy meta' 'copy badge';
+    grid-template-columns: minmax(0,1fr) fit-content(34%);
+    gap: 4px 10px;
+    padding: 10px 0;
+  }
+  .root[data-ops] .attentionRow > .meta { align-self: end; }
+  .root[data-ops] .attentionRow > .badge { justify-self: end; align-self: start; }
+  .root[data-ops] .attentionRow > .copy { align-self: center; }
   .root[data-ops] .head h2 { font-size: 19px; }
   .root[data-ops] .head { min-height: 44px; }
   .root[data-ops] .today { padding-inline: 0; gap: 4px; }
   .root[data-ops] .today .metricButton { border: 0; padding: 6px 4px; }
   .root[data-ops] .today .metricButton span { font-size: 12px; }
+}
+
+@media (min-width: 1001px) {
+  .root[data-ops] .desktopSidebar .head h2 { font-size: 16px; }
+  .root[data-ops] .desktopMain .attentionPanel .head h2 { font-size: 22px; }
+  .root[data-ops] .desktopMain .attentionPanel .head { min-height: 48px; }
+  .root[data-ops] .desktopSidebar { padding-top: 6px; }
 }

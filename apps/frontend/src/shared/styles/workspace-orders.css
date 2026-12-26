@@ -467,7 +467,7 @@
     justify-content: space-between;
     gap: 12px 24px;
   }
-  [data-orders=card] .hero-card .ui-entity-header__content { flex: 1 1 560px; min-width: 0; }
+  [data-orders=card] .hero-card .ui-entity-header__content { flex: 1 1 440px; min-width: 0; }
   [data-orders=card] .hero-card .ui-entity-header__actions { flex-wrap: wrap; max-width: 100%; }
 
 }
@@ -479,4 +479,26 @@
   [data-orders=calendar] [data-calendar-actions] :is(button,a) { min-height: 44px; }
   [data-orders=calendar] .filter-panel { padding-block: 0; }
   [data-orders=card] .hero-card .ui-entity-header__title { font-size: 23px; line-height: 1.18; }
+}
+
+@media (max-width: 760px) {
+  [data-orders=calendar] { gap: 8px; }
+  [data-orders=calendar] .filter-panel { gap: 6px; }
+  [data-orders=calendar] .orders-agenda > button { padding-block: 10px; }
+  [data-orders=registry] [role=region]:has(td[data-label="Заказ"]) {
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+  }
+  [data-orders=registry] table tbody tr:has([data-label="Заказ"]) {
+    row-gap: 2px;
+    padding-block: 9px;
+  }
+  [data-orders=registry] td[data-label="Даты"] { font-variant-numeric: tabular-nums; font-weight: 550; }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge {
+    border: 0;
+    background: transparent;
+    padding-inline: 0;
+    font-weight: 500;
+  }
 }
