@@ -1,5 +1,6 @@
 'use client';
 
+import { Dialog } from '@/shared/ui/overlays/overlays';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
 import { PlusIcon, SearchIcon, ArrowRightIcon, ChevronRightIcon } from '@/shared/ui/icons/icons';
@@ -46,6 +47,8 @@ export function AccountabilityAccountPanel({
   section,
   onSectionChange,
   movementContent,
+  onOpenReceipt,
+  visible = true,
   onOpenFunding,
   idPrefix,
   onSaveExpense,
@@ -61,6 +64,8 @@ export function AccountabilityAccountPanel({
   section: 'overview' | 'movements' | 'expenses' | 'reconciliation';
   onSectionChange: (section: 'overview' | 'movements' | 'expenses' | 'reconciliation') => void;
   onOpenFunding?: () => void;
+  visible?: boolean;
+  onOpenReceipt?: () => void;
   movementContent?: React.ReactNode;
   idPrefix: string;
   onSaveExpense: (payload: {
@@ -77,6 +82,7 @@ export function AccountabilityAccountPanel({
   onRequestClosure: () => Promise<void>;
   onReverseExternalReceipt: (fundingId: string, reason: string) => Promise<void>;
 }): React.JSX.Element {
+  const [reviewClosure, setReviewClosure] = useState(false);
   const [showTotals, setShowTotals] = useState(false);
   const [createRequest, setCreateRequest] = useState(0);
   const [editingExpense, setEditingExpense] =
@@ -253,9 +259,30 @@ export function AccountabilityAccountPanel({
       {editingExpense ? 'Продолжить редактирование' : workspaceFinance ? 'Расход' : 'Добавить расход'}
     </Button>
   ) : null;
+  const balanceLabel = view.account.id ? displayName + ' · ' + formatMoney(view.summary.currentBalance) : displayName;
   const reconcileAction = isOwnView && view.capabilities.canRequestClosure ? (
     <div className="ui-inline">
-      <Button aria-label="Отправить на сверку" onClick={() => void onRequestClosure()}>{workspaceFinance ? 'Сверить' : 'Отправить на сверку'}</Button>
+      <Button aria-label="Отправить на сверку" onClick={() => workspaceFinance ? setReviewClosure(true) : void onRequestClosure()}>
+        {workspaceFinance ? 'Сверить' : 'Отправить на сверку'}
+      </Button>
+      {workspaceFinance && (
+        <Dialog
+          className="ledger-sheet"
+          open={visible && compact && reviewClosure && !accessBlocked}
+          onOpenChange={setReviewClosure}
+          title="Сверка"
+          footer={<div className="ui-inline">
+            <Button variant="ghost" onClick={() => setReviewClosure(false)}>Отмена</Button>
+            <Button variant="primary" disabled={accessBlocked} onClick={() => {
+              setReviewClosure(false);
+              void onRequestClosure();
+            }}>Отправить на сверку</Button>
+          </div>}
+        >
+          <strong>{balanceLabel}</strong>
+          <p>До решения по сверке операции по счёту будут приостановлены.</p>
+        </Dialog>
+      )}
     </div>
   ) : null;
 
@@ -336,7 +363,10 @@ export function AccountabilityAccountPanel({
           {workspaceFinance && (expenseAction || movementContent || onOpenFunding || reconcileAction) && (
             <div className="ledger-actions">
               {expenseAction}
-              {movementContent && <Button variant="ghost" onClick={() => onSectionChange('movements')}
+              {movementContent && <Button variant="ghost" onClick={() => {
+                onOpenReceipt?.();
+                onSectionChange('movements');
+              }}
                 icon={<ArrowRightIcon size={16} style={{ transform: 'rotate(135deg)' }} />}>Поступление</Button>}
               {onOpenFunding && <Button variant="ghost" onClick={onOpenFunding}
                 icon={<ArrowRightIcon size={16} style={{ transform: 'rotate(-45deg)' }} />}>Выдать</Button>}
@@ -376,8 +406,10 @@ export function AccountabilityAccountPanel({
         {movementContent}
       {activeSection === 'movements' && (view.fundings.length > 0 || view.expenses.length > 0) ? (
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
-          <div className="ui-section-title">Фильтры финансовой истории</div>
-          <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
+          {!workspaceFinance && <>
+            <div className="ui-section-title">Фильтры финансовой истории</div>
+            <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
+          </>}
           <RegistryToolbar layout={workspaceFinance ? 'workspace' : 'default'} showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
         </Surface>
       ) : null}
@@ -439,7 +471,7 @@ export function AccountabilityAccountPanel({
                   <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                     {reversingFundingId === funding.id ? (
                       <>
-                        <textarea rows={2} value={fundingReversalReason} onChange={(event) => setFundingReversalReason(event.target.value)} maxLength={500} placeholder="Причина сторнирования (обязательно)" />
+                        <textarea aria-label="Причина сторнирования" rows={2} value={fundingReversalReason} onChange={(event) => setFundingReversalReason(event.target.value)} maxLength={500} placeholder="Причина сторнирования (обязательно)" />
                         <div className="ui-inline">
                           <Button disabled={!fundingReversalReason.trim()} onClick={() => void onReverseExternalReceipt(funding.id, fundingReversalReason.trim()).then(() => { setReversingFundingId(null); setFundingReversalReason(''); }).catch(() => undefined)}>Провести сторно</Button>
                           <Button onClick={() => { setReversingFundingId(null); setFundingReversalReason(''); }}>Отмена</Button>
@@ -468,7 +500,8 @@ export function AccountabilityAccountPanel({
       {isOwnView && !view.capabilities.canCreateExpense && !editingExpense ? <Alert tone="info">Создать расход сейчас нельзя. Нужны право на создание и открытый активный собственный подотчёт. Если счёт ещё не открыт, обратитесь к пользователю с правом выдачи средств.</Alert> : null}
       {isOwnView ? (
         <AccountabilityExpenseForm
-          active={!workspaceFinance || activeSection === 'expenses'}
+          active={!workspaceFinance || (visible && activeSection === 'expenses')}
+          accountLabel={workspaceFinance ? balanceLabel : undefined}
           openRequest={createRequest}
           initialExpense={editingExpense}
           canSave={editingExpense ? Boolean(liveEditingExpense?.capabilities.canEdit) : view.capabilities.canCreateExpense}
@@ -485,8 +518,10 @@ export function AccountabilityAccountPanel({
 
       {(view.fundings.length > 0 || view.expenses.length > 0) ? (
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
-          <div className="ui-section-title">Фильтры финансовой истории</div>
-          <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
+          {!workspaceFinance && <>
+            <div className="ui-section-title">Фильтры финансовой истории</div>
+            <div className="ui-section-subtitle">Отбор применяется к поступлениям и расходам ниже.</div>
+          </>}
           <RegistryToolbar layout={workspaceFinance ? 'workspace' : 'default'} showSearch={false} searchValue="" searchLabel="" searchPlaceholder="" onSearchChange={() => undefined} activeFilters={activeLedgerFilters} availableFilters={availableLedgerFilters} />
         </Surface>
       ) : null}

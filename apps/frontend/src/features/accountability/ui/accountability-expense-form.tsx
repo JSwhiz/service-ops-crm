@@ -15,6 +15,7 @@ import styles from './accountability-ui.module.css';
 
 export function AccountabilityExpenseForm({
   initialExpense,
+  accountLabel,
   openRequest = 0,
   active = true,
   canSave,
@@ -22,6 +23,7 @@ export function AccountabilityExpenseForm({
   onSave,
   onCancelEdit,
 }: {
+  accountLabel?: string;
   initialExpense?: AccountabilityExpenseItem | null;
   openRequest?: number;
   active?: boolean;
@@ -145,8 +147,9 @@ export function AccountabilityExpenseForm({
         <Dialog
           open={active && open}
           onOpenChange={setOpen}
-          title={initialExpense ? 'Редактирование расхода' : 'Новый расход'}
-          size="regular"
+          title={initialExpense ? 'Редактирование расхода' : accountLabel ? 'Расход' : 'Новый расход'}
+          size={accountLabel ? 'compact' : 'regular'}
+          className={accountLabel ? 'ledger-sheet' : undefined}
           busy={isSubmitting}
           footer={
             <div className="ui-inline">
@@ -190,15 +193,18 @@ export function AccountabilityExpenseForm({
             }}
           >
             <Stack gap="md">
+              {accountLabel ? <strong>{accountLabel}</strong> : (
               <div className="ui-text-muted">
                 Черновик можно сохранить без отправки на проверку. При закрытии
                 формы введённые данные остаются здесь.
               </div>
 
+              )}
               <div className={styles.expenseFormGrid}>
                 <Field label="Сумма, ₽" required>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min="0.01"
                     step="0.01"
                     value={amount}
@@ -253,6 +259,7 @@ export function AccountabilityExpenseForm({
                 />
               </Stack>
 
+              {accountLabel && <small>При закрытии формы черновик остаётся на этой странице.</small>}
               {saveError ? (
                 <Alert tone="danger" role="alert">
                   {saveError}

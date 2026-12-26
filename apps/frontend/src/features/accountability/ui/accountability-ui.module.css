@@ -481,3 +481,22 @@
     flex-wrap: wrap;
   }
 }
+
+:global(dialog.ledger-sheet) .expenseFormGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+:global(dialog.ledger-sheet) .accountabilityReview {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+:global(.ledger-account) .accountabilityAccountPanel .accountabilityLedgerFilters:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}

@@ -1,7 +1,8 @@
 'use client';
 
 import { workspaceFinance } from '@/shared/config/workspace';
-import { SearchIcon } from '@/shared/ui/icons/icons';
+import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
+import { ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -37,7 +38,7 @@ function parseView(value: string | null): QueueView {
 }
 
 function formatMoney(value: number): string {
-  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(value)} ₽`;
+  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: workspaceFinance ? 2 : 0 }).format(value)} ₽`;
 }
 
 function formatDate(value: string): string {
@@ -46,6 +47,23 @@ function formatDate(value: string): string {
     month: 'short',
     year: 'numeric',
   }).format(new Date(value));
+}
+
+function QueueEntry({ owner, label, date, status, amount, href, action }: {
+  owner: string; label: string; date: string; status: string; amount: string; href: string; action: string;
+}): React.JSX.Element {
+  return (
+    <article>
+      <Link href={href} className="ledger-entry" title={action}>
+        <UserAvatar fullName={owner} size="small" variant="soft" decorative />
+        <span><strong>{label}</strong><small>{owner}{date && ' · ' + date}</small></span>
+        <small>{status}</small>
+        <strong>{amount}</strong>
+        <ChevronRightIcon size={16} />
+        <span className={styles.destination}>{action}</span>
+      </Link>
+    </article>
+  );
 }
 
 export default function AccountabilityQueuePage(): React.JSX.Element {
@@ -200,7 +218,12 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
 
       {!loading && !error && view === 'submitted' ? (
         <div className={styles.list}>
-          {visibleExpenses.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleExpenses.length === 0 ? <div className={styles.empty}>Расходов на проверке нет.</div> : visibleExpenses.map(({ account, expense }) => (
+          {visibleExpenses.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleExpenses.length === 0 ? <div className={styles.empty}>Расходов на проверке нет.</div> : visibleExpenses.map(({ account, expense }) => workspaceFinance ? (
+            <QueueEntry key={expense.id} owner={getUserDisplayName(account.account.user)} label={expense.description}
+              amount={formatMoney(expense.amount)} date={formatDate(expense.submittedAt ?? expense.createdAt)}
+              status={getAccountabilityExpenseStatusLabel(expense.status)}
+              href={accountHref(account.account.user.id)} action="Открыть подотчёт" />
+          ) : (
             <article className={styles.row} key={expense.id}>
               <div className={styles.rowMain}>
                 <strong>{formatMoney(expense.amount)}</strong>
@@ -218,7 +241,13 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
 
       {!loading && !error && view === 'closing' ? (
         <div className={styles.list}>
-          {visibleClosing.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleClosing.length === 0 ? <div className={styles.empty}>Запросов на закрытие нет.</div> : visibleClosing.map(({ account, closure }) => (
+          {visibleClosing.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleClosing.length === 0 ? <div className={styles.empty}>Запросов на закрытие нет.</div> : visibleClosing.map(({ account, closure }) => workspaceFinance ? (
+            <QueueEntry key={account.account.id ?? account.account.user.id} owner={getUserDisplayName(account.account.user)}
+              label="Сверка остатка" amount={formatMoney(account.summary.currentBalance)}
+              date={closure ? formatDate(closure.requestedAt) : ''} status="Ожидает решения"
+              href={closure ? `/approvals?status=pending&sourceEntityType=accountability_closure&sourceEntityId=${closure.id}` : accountHref(account.account.user.id)}
+              action={closure ? 'Открыть согласование' : 'Открыть подотчёт'} />
+          ) : (
             <article className={styles.row} key={account.account.id ?? account.account.user.id}>
               <div className={styles.rowMain}>
                 <strong>{getUserDisplayName(account.account.user)}</strong>
@@ -242,7 +271,14 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
 
       {!loading && !error && view === 'one_time_receipts' ? (
         <div className={styles.list}>
-          {visibleReceipts.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleReceipts.length === 0 ? <div className={styles.empty}>Поступлений по разовым заказам нет.</div> : visibleReceipts.map(({ account, funding }) => (
+          {visibleReceipts.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleReceipts.length === 0 ? <div className={styles.empty}>Поступлений по разовым заказам нет.</div> : visibleReceipts.map(({ account, funding }) => workspaceFinance ? (
+            <QueueEntry key={funding.id} owner={getUserDisplayName(account.account.user)}
+              label={funding.comment || getAccountabilityFundingTypeLabel(funding.fundingType)}
+              amount={'+' + formatMoney(Number(funding.amount))} date={formatDate(funding.issuedAt)}
+              status={getAccountabilityFundingTypeLabel(funding.fundingType)}
+              href={funding.oneTimeOrderId ? `/one-time-orders/${funding.oneTimeOrderId}` : accountHref(account.account.user.id)}
+              action={funding.oneTimeOrderId ? 'Открыть заказ' : 'Открыть подотчёт'} />
+          ) : (
             <article className={styles.row} key={funding.id}>
               <div className={styles.rowMain}>
                 <strong>+{formatMoney(Number(funding.amount))}</strong>
