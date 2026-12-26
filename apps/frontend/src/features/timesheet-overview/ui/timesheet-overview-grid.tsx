@@ -70,12 +70,15 @@ export function TimesheetOverviewGrid({
     (_unused, index) => index + 1,
   );
 
+  const monthTotal = <div><span>{workspacePeople ? 'Начислено' : 'Итого по выбранным фильтрам'}</span><strong>{formatMoney(overview.totals.monthTotal)}</strong></div>;
+
   return (
     <div className={timesheetStyles.timesheetOverview} aria-busy={refreshing}>
       <div className={timesheetStyles.timesheetOverviewTotals} aria-label="Итоги табеля">
+        {workspacePeople && monthTotal}
         <div><span>{workspacePeople ? 'Аванс' : 'Аванс (начислено)'}</span><strong>{formatMoney(overview.totals.advanceTotal)}</strong></div>
         <div><span>{workspacePeople ? 'Зарплата' : 'Зарплата (начислено)'}</span><strong>{formatMoney(overview.totals.salaryTotal)}</strong></div>
-        <div><span>{workspacePeople ? 'Начислено' : 'Итого по выбранным фильтрам'}</span><strong>{formatMoney(overview.totals.monthTotal)}</strong></div>
+        {!workspacePeople && monthTotal}
       </div>
 
       {overview.rows.length === 0 ? (

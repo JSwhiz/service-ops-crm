@@ -134,10 +134,39 @@
   border: none;
   align-content: center;
 }
-[data-people=sheet] div[aria-label="Итоги табеля"] > div:last-child { background: var(--ui-accent-subtle); }
+[data-people=sheet] div[aria-label="Итоги табеля"] > div:first-child strong { color: var(--ui-accent); }
+[data-people=sheet] div[aria-label="Итоги табеля"] {
+  background: var(--ui-canvas);
+  border: 0;
+  padding: 6px 4px;
+  font-variant-numeric: tabular-nums;
+}
+[data-people=sheet] div[aria-label="Итоги табеля"] strong {
+  font-size: 22px;
+  line-height: 1.24;
+  letter-spacing: -.025em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-people=sheet] div[aria-label="Итоги табеля"] span {
+  font-size: 13px;
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+}
 [data-people=sheet] [aria-label="Прокрутка дней табеля"] { padding: 4px 8px; }
-[data-people=sheet] [data-people-grid] [data-timesheet-day][data-today] { background: var(--ui-accent-subtle); }
-[data-people=sheet] [data-people-grid] thead th[data-today] { color: var(--ui-accent); box-shadow: inset 0 -2px currentColor; }
+[data-people=sheet] [data-people-grid] tbody [data-timesheet-day][data-today] { background: var(--ui-accent-subtle); }
+[data-people=sheet] [data-people-grid] thead th[data-today] {
+  background: var(--ui-accent);
+  color: var(--ui-accent-contrast);
+}
+[data-people=sheet] thead th[data-today] :is(span,small) { color: inherit; }
+[data-people=sheet] [data-people-grid] :is(td,th) { font-variant-numeric: tabular-nums; }
+[data-people=sheet] [data-people-grid] tbody tr:hover :is(.is-object,.is-employee) { background: var(--ui-surface-hover); }
+[data-people=sheet] [data-people-grid] tbody th.is-employee { font-size: 14px; font-weight: 600; }
+[data-people=sheet] [data-people-grid] tbody [data-timesheet-cell]:focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: -2px;
+}
 [data-people=correction] dl { margin-block: 0 12px; }
 [data-people=correction] h3 { margin-top: 0; }
 [data-people=correction] dl > div:first-child dd { font-weight: 700; color: var(--ui-accent); }
@@ -260,4 +289,20 @@
   [data-people=shifts] .ui-section-header > div { flex: 1 1 180px; }
   [data-people=shifts] .ui-section-header > button { min-height: 44px; }
   [data-people=presence] summary { min-height: 44px; align-content: center; }
+}
+
+[data-people=directory] table th { font-weight: 550; font-size: 13px; }
+[data-people=directory] table td:first-child a { font-size: 14px; font-weight: 600; }
+[data-people=profile] [data-identity] .ui-entity-header__title { letter-spacing: -.03em; }
+[data-people=presence] [data-people-save] { border-radius: 0; gap: 8px; }
+@media (max-width: 760px) {
+  [data-people=sheet] div[aria-label="Итоги табеля"] { padding: 0; }
+  [data-people=sheet] div[aria-label="Итоги табеля"] > div { padding: 9px 5px; }
+  [data-people=sheet] #sheet-filters:not([data-expanded=true]) { margin-block: 0; }
+  [data-people=sheet] .sheet-week { margin-block: 4px; background: var(--ui-canvas); padding: 2px 0; }
+  [data-people=sheet] .sheet-week button { min-height: 48px; }
+  [data-people=sheet] .sheet-week strong { font-size: 14px; }
+  [data-people=sheet] [data-day-grid] .is-employee { overflow-wrap: anywhere; }
+  [data-people=directory] [data-person] { gap: 4px; padding-block: 12px; }
+  [data-people=directory] [data-person] [data-contacts] { font-size: 13px; line-height: 1.35; }
 }

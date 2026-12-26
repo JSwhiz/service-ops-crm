@@ -963,3 +963,13 @@ a.listTitle:hover {
   :global([data-people=directory]) .colPhone { width: 20%; }
   :global([data-people=directory]) .colObjects { width: 18%; }
 }
+
+@media (min-width: 360px) and (max-width: 760px) {
+  :global([data-people=profile]) .detailRow {
+    grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+  }
+  :global([data-people=profile]) .detailRow dt { overflow-wrap: anywhere; }
+  :global([data-people=profile]) .details { gap: 10px; }
+}
