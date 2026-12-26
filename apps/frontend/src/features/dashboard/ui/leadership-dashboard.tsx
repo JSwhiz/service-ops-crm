@@ -31,7 +31,7 @@ import { Alert, Button } from '@/shared/ui/foundation';
 const PREVIEW_LIMIT = 5;
 const MOBILE_ATTENTION_PREVIEW_LIMIT = 3;
 const MOBILE_ATTENTION_QUERY = '(max-width: 760px)';
-const DESKTOP_OVERVIEW_QUERY = '(min-width: 1200px)';
+const DESKTOP_OVERVIEW_QUERY = workspaceOperations ? '(min-width: 1001px)' : '(min-width: 1200px)';
 const moscowClock = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Moscow',
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -360,6 +360,7 @@ export function LeadershipDashboard(): React.JSX.Element {
                 })}
               </div>
             </section>
+            {workspaceOperations && !showDesktopOverview && accountabilityPanel}
             <section className={styles.today} aria-labelledby="leadership-today">
               <h2 className={styles.todayLabel} id="leadership-today">Сегодня</h2>
               {todayMetrics.map(metric => (
@@ -380,8 +381,8 @@ export function LeadershipDashboard(): React.JSX.Element {
           </div> : null}
         </div>
 
-        <div className={`${styles.grid} ${showDesktopOverview ? styles.desktopGrid : source.money.available ? styles.gridWithAccountability : ''}`}>
-          {!showDesktopOverview && accountabilityPanel}
+        <div className={`${styles.grid} ${showDesktopOverview ? styles.desktopGrid : !workspaceOperations && source.money.available ? styles.gridWithAccountability : ''}`}>
+          {!workspaceOperations && !showDesktopOverview && accountabilityPanel}
           <div className={styles.column}>
             <section className={styles.panel}>
               <header className={styles.head}>

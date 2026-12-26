@@ -219,11 +219,13 @@ function TasksRegistry(): React.JSX.Element {
             </div>
             <h2>{preview.title}</h2>
             {preview.description && <p>{preview.description}</p>}
-            <dl>
+            <dl className="ops-task-facts">
               <div><dt>Срок</dt><dd className={preview.isOverdue ? 'ops-overdue' : undefined}>
                 {formatTaskDeadline(preview.dueAt, preview.dueTimeSpecified)}
               </dd></div>
               <div><dt>Отчёт</dt><dd>{getCompletionRequirementLabel(preview.completionRequirement)}</dd></div>
+            </dl>
+            <dl>
               <div><dt>Выполнено</dt><dd>{preview.completionProgress.completed} из {preview.completionProgress.total}</dd></div>
               <div><dt>Автор</dt><dd>{getUserDisplayName(preview.createdBy)}</dd></div>
               {preview.assignees.some(a => a.isActive) && <div><dt>Исполнители</dt><dd>{preview.assignees.filter(a => a.isActive).map(a => getUserDisplayName(a)).join(', ')}</dd></div>}

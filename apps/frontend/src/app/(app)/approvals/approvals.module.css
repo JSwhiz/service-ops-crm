@@ -344,7 +344,10 @@
   .page[data-ops] .queueRow { gap: 6px; padding-inline: 0; }
 }
 
-.page[data-ops] .queueRow { font-weight: 400; }
+.page[data-ops] .queueRow { font-weight: 400; border-radius: 0; }
+.page[data-ops] .queueRow[data-selected] { background: var(--ui-accent-subtle); box-shadow: inset 3px 0 var(--ui-accent); }
+.page[data-ops] .queueRow:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+.page[data-ops] :global(.ui-empty-state) { background: transparent; padding-inline: 0; border: 0; border-top: 1px solid var(--ui-border); border-radius: 0; }
 .detailContent[data-ops] .detailMeta { background: transparent; padding: 0; gap: 0; grid-template-columns: minmax(0,1fr); }
 .detailContent[data-ops] .detailMeta > div {
   display: grid;
@@ -355,4 +358,7 @@
 .detailContent[data-ops] .detailActions { gap: 12px; }
 @media (max-width: 620px) {
   .detailContent[data-ops] .detailActions button { flex: 1; min-height: 44px; }
+}
+@media (min-width: 761px) {
+  .detailContent[data-ops] .detailMeta { padding: 12px 16px; background: var(--ui-canvas); border-radius: var(--ui-radius-lg); }
 }
