@@ -1,5 +1,8 @@
 'use client';
 
+import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
+import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
+import { PlusIcon, SearchIcon, ArrowRightIcon, ChevronRightIcon } from '@/shared/ui/icons/icons';
 import { workspaceFinance } from '@/shared/config/workspace';
 import React, { useContext, useMemo, useRef, useState } from 'react';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
@@ -29,9 +32,9 @@ import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import { Alert, Button, EmptyState, Stack, StatusBadge, Surface } from '@/shared/ui/foundation';
 import accountabilityStyles from '@/features/accountability/ui/accountability-ui.module.css';
 
-function formatMoney(value: number): string {
+function formatMoney(value: number, compact = workspaceFinance): string {
   return `${value.toLocaleString('ru-RU', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: compact && Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2,
   })} ₽`;
 }
@@ -43,6 +46,7 @@ export function AccountabilityAccountPanel({
   section,
   onSectionChange,
   movementContent,
+  onOpenFunding,
   idPrefix,
   onSaveExpense,
   onSubmitExpense,
@@ -56,6 +60,7 @@ export function AccountabilityAccountPanel({
   isOwnView: boolean;
   section: 'overview' | 'movements' | 'expenses' | 'reconciliation';
   onSectionChange: (section: 'overview' | 'movements' | 'expenses' | 'reconciliation') => void;
+  onOpenFunding?: () => void;
   movementContent?: React.ReactNode;
   idPrefix: string;
   onSaveExpense: (payload: {
@@ -72,6 +77,7 @@ export function AccountabilityAccountPanel({
   onRequestClosure: () => Promise<void>;
   onReverseExternalReceipt: (fundingId: string, reason: string) => Promise<void>;
 }): React.JSX.Element {
+  const [showTotals, setShowTotals] = useState(false);
   const [createRequest, setCreateRequest] = useState(0);
   const [editingExpense, setEditingExpense] =
     useState<AccountabilityExpenseItem | null>(null);
@@ -178,8 +184,8 @@ export function AccountabilityAccountPanel({
     () => getExpenseMoneyBreakdown(view.expenses), [view.expenses],
   );
   const overviewCards = workspaceFinance ? [
-    { label: 'Остаток', value: formatMoney(view.summary.currentBalance) },
-    { label: 'На проверке', value: formatMoney(submittedAmount) },
+    { label: 'Остаток на счёте', value: formatMoney(view.summary.currentBalance) },
+    { label: 'Расходы на проверке', value: formatMoney(submittedAmount) },
     { label: 'После одобрения', value: formatMoney(view.summary.forecastBalance) },
   ] : [
     { label: 'Поступило', value: formatMoney(view.summary.totalCredits) },
@@ -232,27 +238,46 @@ export function AccountabilityAccountPanel({
     ? section
     : 'overview';
 
+  const compact = workspaceFinance && activeSection === 'overview';
+  const displayName = getUserDisplayName(view.account.user);
   const expenseAction = isOwnView && view.capabilities.canCreateExpense ? (
     <Button
       variant="primary"
+      icon={workspaceFinance ? <PlusIcon size={17} /> : undefined}
+      aria-label={workspaceFinance && !editingExpense ? 'Добавить расход' : undefined}
       onClick={() => {
         onSectionChange('expenses');
         setCreateRequest((current) => current + 1);
       }}
     >
-      {editingExpense ? 'Продолжить редактирование' : 'Добавить расход'}
+      {editingExpense ? 'Продолжить редактирование' : workspaceFinance ? 'Расход' : 'Добавить расход'}
     </Button>
   ) : null;
   const reconcileAction = isOwnView && view.capabilities.canRequestClosure ? (
     <div className="ui-inline">
-      <Button onClick={() => void onRequestClosure()}>Отправить на сверку</Button>
+      <Button aria-label="Отправить на сверку" onClick={() => void onRequestClosure()}>{workspaceFinance ? 'Сверить' : 'Отправить на сверку'}</Button>
     </div>
   ) : null;
 
   return (
     <div data-ledger={workspaceFinance || undefined} className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityAccountPanel}`}>
       <Surface padding="md" className="hero-card accountability-account-overview" style={{ display: 'grid', gap: 16 }}>
-        <div className="ui-section-header">
+        {compact ? <div className="ledger-person">
+          <UserAvatar fullName={displayName} variant="soft" decorative />
+          <strong title={displayName}>{isOwnView ? 'Мой счёт' : displayName}</strong>
+          <button type="button" aria-label="Как рассчитывается остаток" className="ledger-info"
+            aria-expanded={showTotals} aria-controls={idPrefix + '-totals'} onClick={() => setShowTotals(value => !value)}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" /><path d="M10 9v5M10 5.5v1.8" />
+            </svg>
+          </button>
+          {view.account.status !== 'active' && <StatusBadge status={view.account.status ?? 'archived'}>
+            {getAccountabilityAccountStatusLabel(view.account.status)}
+          </StatusBadge>}
+          <OverflowMenu triggerLabel="Разделы подотчёта" items={accountSections.slice(1).map(item => ({
+            key: item.value, label: item.label, onSelect: () => onSectionChange(item.value as typeof section),
+          }))} />
+        </div> : <div className="ui-section-header">
           <div>
             {!workspaceFinance && <div className="hero-title">{title}</div>}
             <div className="hero-meta">
@@ -268,7 +293,7 @@ export function AccountabilityAccountPanel({
           >
             {getAccountabilityAccountStatusLabel(view.account.status)}
           </StatusBadge>
-        </div>
+        </div>}
 
         {view.account.status === 'closing_requested' ? (
           <Surface padding="sm" style={{ background: 'var(--ui-warning-subtle)' }}>
@@ -282,36 +307,46 @@ export function AccountabilityAccountPanel({
         )}
       </Surface>
 
-      <WorkspaceTabs
+      {!compact && <WorkspaceTabs
         items={accountSections}
         value={activeSection}
         onChange={(value) => onSectionChange(value as typeof section)}
         label="Разделы подотчёта"
         idPrefix={idPrefix}
-      />
+      />}
 
       <section
         className={accountabilityStyles.accountabilitySectionPanel}
-        role="tabpanel"
+        role={compact ? 'region' : 'tabpanel'}
         id={`${idPrefix}-panel-overview`}
-        aria-labelledby={`${idPrefix}-tab-overview`}
+        aria-label={compact ? 'Обзор счёта' : undefined}
+        aria-labelledby={compact ? undefined : `${idPrefix}-tab-overview`}
         hidden={activeSection !== 'overview'}
       >
         <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
           {!workspaceFinance && expenseAction}
           {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Для начала работы используйте выдачу средств над карточкой.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div data-money={workspaceFinance || undefined} className={accountabilityStyles.moneySummary}>
             <dl className={accountabilityStyles.moneyPrimary}>
-              {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
+              {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток на счёте' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
             </dl>
             {!workspaceFinance && secondary}
           </div>}
           {!workspaceFinance && <div className="ui-text-muted">Остаток — подтверждённые операции. Прогноз — с расходами на проверке.</div>}
           {!workspaceFinance && links}
-          {workspaceFinance && (expenseAction || reconcileAction) && (
-            <div className="ledger-actions">{expenseAction}{reconcileAction}</div>
+          {workspaceFinance && (expenseAction || movementContent || onOpenFunding || reconcileAction) && (
+            <div className="ledger-actions">
+              {expenseAction}
+              {movementContent && <Button variant="ghost" onClick={() => onSectionChange('movements')}
+                icon={<ArrowRightIcon size={16} style={{ transform: 'rotate(135deg)' }} />}>Поступление</Button>}
+              {onOpenFunding && <Button variant="ghost" onClick={onOpenFunding}
+                icon={<ArrowRightIcon size={16} style={{ transform: 'rotate(-45deg)' }} />}>Выдать</Button>}
+              {reconcileAction}
+            </div>
           )}
-          <details className={accountabilityStyles.accountabilitySecondaryTotals}>
-            <summary>Как считаются суммы и другие итоги</summary>
+          <details id={idPrefix + '-totals'} className={accountabilityStyles.accountabilitySecondaryTotals}
+            hidden={workspaceFinance && !showTotals} open={workspaceFinance ? showTotals : undefined}>
+            <summary hidden={workspaceFinance}>Как считаются суммы и другие итоги</summary>
+            {workspaceFinance && <div>{displayName} · {getUserSecondaryLabel(view.account.user)} · {getAccountabilityAccountStatusLabel(view.account.status)}</div>}
             {workspaceFinance && view.account.id && secondary}
             {workspaceFinance && links}
             {workspaceFinance && <p>Остаток учитывает подтверждённые операции. Прогноз включает расходы на проверке.</p>}
@@ -327,7 +362,7 @@ export function AccountabilityAccountPanel({
           {!workspaceFinance && reconcileAction}
         </Surface>
         {workspaceFinance && view.account.id && activeSection === 'overview' && (
-          <AccountHistory key={view.account.id} fundings={view.fundings} expenses={view.expenses} />
+          <AccountHistory onSectionChange={onSectionChange} key={view.account.id} fundings={view.fundings} expenses={view.expenses} />
         )}
       </section>
 
@@ -433,6 +468,7 @@ export function AccountabilityAccountPanel({
       {isOwnView && !view.capabilities.canCreateExpense && !editingExpense ? <Alert tone="info">Создать расход сейчас нельзя. Нужны право на создание и открытый активный собственный подотчёт. Если счёт ещё не открыт, обратитесь к пользователю с правом выдачи средств.</Alert> : null}
       {isOwnView ? (
         <AccountabilityExpenseForm
+          active={!workspaceFinance || activeSection === 'expenses'}
           openRequest={createRequest}
           initialExpense={editingExpense}
           canSave={editingExpense ? Boolean(liveEditingExpense?.capabilities.canEdit) : view.capabilities.canCreateExpense}
@@ -692,28 +728,34 @@ function ClosureCard({
 }
 
 
-function AccountHistory({ fundings, expenses }: Pick<AccountabilityAccountView, 'fundings' | 'expenses'>) {
+function AccountHistory({ fundings, expenses, onSectionChange }: Pick<AccountabilityAccountView, 'fundings' | 'expenses'> & {
+  onSectionChange: (section: 'expenses' | 'movements') => void;
+}) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Все');
   const rows = useMemo(() => [
     ...fundings.map(item => ({
       id: 'funding-' + item.id,
+      docs: item.attachments.length > 0,
       date: new Date(item.issuedAt),
       category: getAccountabilityFundingTypeLabel(item.fundingType),
       detail: item.comment,
       status: item.reversedByFundingId ? 'Сторнировано' : '',
       amount: formatMoney(item.amount),
+      amountWithKopecks: formatMoney(item.amount, false),
       sign: item.entryDirection === 'debit' ? '−' : '+',
       expense: false,
       pending: false,
     })),
     ...expenses.map(item => ({
       id: 'expense-' + item.id,
+      docs: item.attachments.length > 0,
       date: new Date(item.expenseDate ? item.expenseDate + 'T00:00:00' : item.createdAt),
       category: getAccountabilityExpenseCategoryLabel(item.expenseCategory),
       detail: item.description,
       status: getAccountabilityExpenseStatusLabel(item.status),
       amount: formatMoney(item.amount),
+      amountWithKopecks: formatMoney(item.amount, false),
       sign: item.status === 'approved' || item.status === 'reconciled' ? '−' : '',
       expense: true,
       pending: item.status === 'submitted',
@@ -722,20 +764,22 @@ function AccountHistory({ fundings, expenses }: Pick<AccountabilityAccountView, 
 
   const needle = query.trim().toLowerCase().replace(/\s/g, '');
   const visible = rows.filter(row => {
+    if (filter === 'Документы' && !row.docs) return false;
     if (filter === 'Расходы' && !row.expense) return false;
     if (filter === 'Поступления' && row.sign !== '+') return false;
     if (filter === 'На проверке' && !row.pending) return false;
-    return [row.amount, row.detail, row.category, row.status].some(value =>
+    return [row.amount, row.amountWithKopecks, row.detail, row.category, row.status].some(value =>
       value?.toLowerCase().replace(/\s/g, '').includes(needle));
   });
   return (
     <section className="ledger-history" aria-label="История операций">
-      <input type="search" aria-label="Поиск по истории" placeholder="Сумма, описание или тип" value={query}
-        onChange={event => setQuery(event.target.value)} />
+      <label className="ledger-search"><SearchIcon size={18} /><input type="search" aria-label="Поиск по истории" placeholder="Сумма, описание или тип" value={query}
+        onChange={event => setQuery(event.target.value)} /></label>
       <div role="group" aria-label="Фильтр истории">
-        {['Все', 'Поступления', 'Расходы', 'На проверке'].map(item => (
+        {['Все', 'Поступления', 'Расходы', 'Документы', 'На проверке'].map(item => (
           <button type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>
-            {item === 'Все' ? 'История' : item}
+            <span className="ledger-full">{item === 'Все' ? 'История' : item}</span>
+            <span className="ledger-short">{{ Поступления: 'Приход', Документы: 'Чеки', 'На проверке': 'Проверка' }[item] ?? item}</span>
           </button>
         ))}
       </div>
@@ -744,11 +788,14 @@ function AccountHistory({ fundings, expenses }: Pick<AccountabilityAccountView, 
         <React.Fragment key={row.id}>
           {visible[i - 1]?.date.toDateString() !== row.date.toDateString() &&
             <h3>{row.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}</h3>}
-          <div className="ledger-entry">
-            <div><strong>{row.category}</strong>{row.detail && <small>{row.detail}</small>}</div>
-            <span>{row.status}</span>
+          <button type="button" className="ledger-entry" onClick={() => onSectionChange(row.expense ? 'expenses' : 'movements')}
+            title={row.expense ? 'К разделу расходов' : 'К движениям средств'}>
+            <ArrowRightIcon size={18} style={{ transform: row.sign === '+' ? 'rotate(135deg)' : 'rotate(-45deg)' }} />
+            <span><strong>{row.detail || row.category}</strong>{row.detail && <small>{row.category}</small>}</span>
+            <small data-draft={row.status === 'Черновик' || undefined}>{row.status}</small>
             <strong data-credit={row.sign === '+' || undefined}>{row.sign}{row.amount}</strong>
-          </div>
+            <ChevronRightIcon size={16} />
+          </button>
         </React.Fragment>
       ))}
     </section>

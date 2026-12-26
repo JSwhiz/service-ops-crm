@@ -16,6 +16,7 @@ import styles from './accountability-ui.module.css';
 export function AccountabilityExpenseForm({
   initialExpense,
   openRequest = 0,
+  active = true,
   canSave,
   canSubmit,
   onSave,
@@ -23,6 +24,7 @@ export function AccountabilityExpenseForm({
 }: {
   initialExpense?: AccountabilityExpenseItem | null;
   openRequest?: number;
+  active?: boolean;
   canSave: boolean;
   canSubmit: boolean;
   onSave: (payload: {
@@ -44,6 +46,12 @@ export function AccountabilityExpenseForm({
   const [description, setDescription] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Back can hide the expense panel while the native dialog still occupies the top layer.
+  // Leave the draft mounted, including pending files and its request ID.
+  useEffect(() => {
+    if (!active) setOpen(false);
+  }, [active]);
 
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
@@ -135,7 +143,7 @@ export function AccountabilityExpenseForm({
               : 'Добавить расход'}
         </Button>
         <Dialog
-          open={open}
+          open={active && open}
           onOpenChange={setOpen}
           title={initialExpense ? 'Редактирование расхода' : 'Новый расход'}
           size="regular"

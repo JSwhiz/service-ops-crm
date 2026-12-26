@@ -2,6 +2,8 @@
 
 import { workspaceFinance } from '@/shared/config/workspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
@@ -49,7 +51,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 function formatMoney(value: number): string {
   return `${value.toLocaleString('ru-RU', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: workspaceFinance && Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2,
   })} ₽`;
 }
@@ -166,6 +168,7 @@ export default function AccountabilityPage(): React.JSX.Element {
 
   const visibleUserOptions = directoryRevision === accessRevision ? userOptions : [];
   const visibleAccountItems = directoryRevision === accessRevision ? accountItems : [];
+  const [showDirectory, setShowDirectory] = useState(false);
   const [ownerQuery, setOwnerQuery] = useState('');
   const matchingOwners = visibleAccountItems.filter(item =>
     getUserDisplayName(item.user).toLowerCase().includes(ownerQuery.trim().toLowerCase()));
@@ -486,7 +489,17 @@ export default function AccountabilityPage(): React.JSX.Element {
       {workspaceFinance ? (
         <header className="ledger-heading">
           <PageTitle title="Подотчёт" />
-          {workspaceTabs}
+          {canDiscoverAccountabilityReview && <div className="ledger-navigation">
+            <Link href="/accountability/queue">Проверка</Link>
+            {workspaceSections.length > 1 && <button type="button" disabled={isIssuingFunding}
+              aria-label={activeWorkspaceSection === 'mine' ? 'Счета сотрудников' : 'Мой подотчёт'}
+              onClick={() => {
+                setShowDirectory(false);
+                changeAccountSection('overview', activeWorkspaceSection === 'mine' ? 'accounts' : 'mine');
+              }}>
+              {activeWorkspaceSection === 'mine' ? 'Счета' : 'Мой счёт'}
+            </button>}
+          </div>}
         </header>
       ) : <PageTitle title="Подотчёт" />}
 
@@ -504,19 +517,22 @@ export default function AccountabilityPage(): React.JSX.Element {
           {workspaceFinance && canDiscoverAccountabilityReview && visibleAccountItems.length > 0 && (
             <aside className="ledger-owners" aria-label="Открытые и ранее использованные счета">
               <h2 className="ui-section-title">Счета пользователей</h2>
-              <input aria-label="Найти счёт по имени" type="search" placeholder="Найти пользователя" value={ownerQuery}
-                onChange={event => setOwnerQuery(event.target.value)} />
+              <label className="ledger-search"><SearchIcon size={18} />
+                <input aria-label="Найти счёт по имени" type="search" placeholder="Найти пользователя" value={ownerQuery}
+                  onChange={event => setOwnerQuery(event.target.value)} />
+              </label>
               {!matchingOwners.length && <p role="status">Счетов не найдено</p>}
               {matchingOwners.map(item => (
                 <button key={item.accountId} type="button" disabled={isIssuingFunding}
                   aria-pressed={item.user.id === (activeWorkspaceSection === 'mine' ? user?.id : selectedUserId)}
                   onClick={() => {
                     if (isIssuingFunding) return;
+                    setShowDirectory(false);
                     selectReviewedUser(item.user.id);
                     if (activeWorkspaceSection !== 'accounts') changeAccountSection('overview', 'accounts');
                   }}>
                   <span>{getUserDisplayName(item.user)}<small>{getAccountabilityAccountStatusLabel(item.status)}</small></span>
-                  <strong>{formatMoney(item.summary.currentBalance)}</strong>
+                  <strong>{formatMoney(item.summary.currentBalance)}</strong><ChevronRightIcon size={15} />
                 </button>
               ))}
             </aside>
@@ -527,10 +543,10 @@ export default function AccountabilityPage(): React.JSX.Element {
         {canOpenOwnLedger || (ownView && ownView.account.user.id === user?.id) ? (
         <section
           className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityWorkspacePanel}`}
-          role={workspaceSections.length > 1 ? 'tabpanel' : 'region'}
+          role={!workspaceFinance && workspaceSections.length > 1 ? 'tabpanel' : 'region'}
           id="workspace-panel-mine"
-          aria-labelledby={workspaceSections.length > 1 ? 'workspace-tab-mine' : undefined}
-          aria-label={workspaceSections.length > 1 ? undefined : 'Мой подотчёт'}
+          aria-labelledby={!workspaceFinance && workspaceSections.length > 1 ? 'workspace-tab-mine' : undefined}
+          aria-label={!workspaceFinance && workspaceSections.length > 1 ? undefined : 'Мой подотчёт'}
           hidden={!canOpenOwnLedger || activeWorkspaceSection !== 'mine'}
         >
         {ownLoading ? (
@@ -585,6 +601,10 @@ export default function AccountabilityPage(): React.JSX.Element {
             section={activeAccountSection}
             onSectionChange={section => changeAccountSection(section, 'mine')}
             idPrefix="own-account"
+            onOpenFunding={canDiscoverAccountabilityReview && canIssueAccountabilityFunds ? () => {
+              setShowDirectory(true);
+              changeAccountSection('overview', 'accounts');
+            } : undefined}
             movementContent={externalReceiptForm}
             onSaveExpense={async (payload) => {
               setActionError(null);
@@ -748,12 +768,19 @@ export default function AccountabilityPage(): React.JSX.Element {
         {canDiscoverAccountabilityReview ? (
         <section
           className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityWorkspacePanel}`}
-          role={workspaceSections.length > 1 ? 'tabpanel' : 'region'}
+          role={!workspaceFinance && workspaceSections.length > 1 ? 'tabpanel' : 'region'}
           id="workspace-panel-accounts"
-          aria-labelledby={workspaceSections.length > 1 ? 'workspace-tab-accounts' : undefined}
-          aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
+          aria-labelledby={!workspaceFinance && workspaceSections.length > 1 ? 'workspace-tab-accounts' : undefined}
+          aria-label={!workspaceFinance && workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
+          {workspaceFinance && <button type="button" className="ledger-directory-toggle"
+            aria-expanded={showDirectory || !selectedUser || Boolean(reviewError)}
+            disabled={!selectedUser || Boolean(reviewError) || isIssuingFunding}
+            onClick={() => setShowDirectory(open => !open)}>
+            {showDirectory ? 'Свернуть выбор счёта' : 'Выбрать пользователя'}
+          </button>}
+          <div hidden={workspaceFinance && !showDirectory && Boolean(selectedUser) && !reviewError}>
           <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: workspaceFinance ? 10 : 18 }}>
             {!workspaceFinance && <div className="ui-section-header">
               <div>
@@ -922,6 +949,7 @@ export default function AccountabilityPage(): React.JSX.Element {
                           item.user.id === selectedUserId ? 'var(--ui-accent-subtle)' : undefined,
                       }}
                       onClick={() => {
+                        setShowDirectory(false);
                         selectReviewedUser(item.user.id);
                       }}
                     >
@@ -962,6 +990,7 @@ export default function AccountabilityPage(): React.JSX.Element {
               )}
             </details>
           </Surface>
+          </div>
         {canDiscoverAccountabilityReview ? <>
           {reviewLoading ? (
             <Surface padding="md">Загрузка подотчёта пользователя…</Surface>
@@ -982,6 +1011,7 @@ export default function AccountabilityPage(): React.JSX.Element {
               section={activeAccountSection}
               onSectionChange={section => changeAccountSection(section, 'accounts')}
               idPrefix="review-account"
+              onOpenFunding={canIssueAccountabilityFunds && !showDirectory ? () => setShowDirectory(true) : undefined}
               onSaveExpense={async () => {
                 throw new Error('Saving expense is not available in review mode');
               }}

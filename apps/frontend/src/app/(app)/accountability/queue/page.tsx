@@ -1,6 +1,7 @@
 'use client';
 
 import { workspaceFinance } from '@/shared/config/workspace';
+import { SearchIcon } from '@/shared/ui/icons/icons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -53,6 +54,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
   const searchParams = useSearchParams();
   const view = parseView(searchParams.get('view'));
   const canDiscover = user?.capabilities?.canDiscoverAccountabilityReview ?? false;
+  const [query, setQuery] = useState('');
   const [accounts, setAccounts] = useState<AccountabilityAccountView[]>([]);
   const [accountsRevision, setAccountsRevision] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,31 +143,64 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
       ? submitted.reduce((sum, item) => sum + Number(item.expense.amount), 0)
       : null;
 
+  const needle = query.trim().toLocaleLowerCase('ru').replace(/\s/g, '');
+  const matches = (...fields: Array<string | null | undefined>): boolean =>
+    !needle || fields.some(field => field?.toLocaleLowerCase('ru').replace(/\s/g, '').includes(needle));
+  const visibleExpenses = submitted.filter(({ account, expense }) =>
+    matches(getUserDisplayName(account.account.user), expense.description, formatMoney(expense.amount)));
+  const visibleClosing = closing.filter(({ account }) =>
+    matches(getUserDisplayName(account.account.user), formatMoney(account.summary.currentBalance)));
+  const visibleReceipts = receipts.filter(({ account, funding }) =>
+    matches(getUserDisplayName(account.account.user), funding.comment, formatMoney(Number(funding.amount))));
+  const found = view === 'closing' ? visibleClosing.length
+    : view === 'one_time_receipts' ? visibleReceipts.length : visibleExpenses.length;
+  const summaryUnavailable = loading || Boolean(error) || accountsRevision !== accessRevision;
+
   if (!canDiscover) {
     return <div className={styles.notice}>{error ?? 'У вас нет права просмотра финансовой очереди.'}</div>;
   }
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-ledger-queue={workspaceFinance || undefined}>
       <header className={styles.header}>
-        <h1>{title}</h1>
+        <h1>{workspaceFinance ? 'На проверке' : title}</h1>
         <div className={styles.actions}>
           {!workspaceFinance && <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>}
-          <Link className={styles.secondaryAction} href="/accountability">Весь подотчёт</Link>
+          <Link className={styles.secondaryAction} href="/accountability">{workspaceFinance ? 'Счета' : 'Весь подотчёт'}</Link>
         </div>
       </header>
 
+      {workspaceFinance && <>
+        <label className="ledger-search"><SearchIcon size={18} />
+          <input type="search" aria-label="Поиск по очереди" placeholder="Сумма, описание или пользователь"
+            value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <nav aria-label="Вид финансовой очереди">
+          {([['submitted', 'Расходы'], ['closing', 'Сверки'], ['one_time_receipts', 'Поступления по заказам']] as const).map(([id, label]) => (
+            <Link key={id} href={'/accountability/queue?view=' + id} aria-current={view === id ? 'page' : undefined}
+              onClick={() => setQuery('')}>{label}</Link>
+          ))}
+        </nav>
+      </>}
       <section data-queue-summary={workspaceFinance || undefined} className={styles.summary}>
-        <div><span>Записей</span><strong>{loading ? '—' : total}</strong></div>
-        {amount !== null ? <div><span>Сумма</span><strong>{loading ? '—' : formatMoney(amount)}</strong></div> : null}
+        <div role="status">
+          <span>{needle ? 'Найдено' : 'Записей'}</span>
+          <strong>{summaryUnavailable ? '—' : needle ? `${found} из ${total}` : total}</strong>
+        </div>
+        {amount !== null && (
+          <div>
+            <span>{needle ? 'Вся очередь' : 'Сумма'}</span>
+            <strong>{summaryUnavailable ? '—' : formatMoney(amount)}</strong>
+          </div>
+        )}
       </section>
 
       {error ? <div className={styles.notice}>{error}</div> : null}
       {loading ? <div className={styles.empty}>Загружаем выборку…</div> : null}
 
-      {!loading && view === 'submitted' ? (
+      {!loading && !error && view === 'submitted' ? (
         <div className={styles.list}>
-          {submitted.length === 0 ? <div className={styles.empty}>Расходов на проверке нет.</div> : submitted.map(({ account, expense }) => (
+          {visibleExpenses.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleExpenses.length === 0 ? <div className={styles.empty}>Расходов на проверке нет.</div> : visibleExpenses.map(({ account, expense }) => (
             <article className={styles.row} key={expense.id}>
               <div className={styles.rowMain}>
                 <strong>{formatMoney(expense.amount)}</strong>
@@ -181,9 +216,9 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
         </div>
       ) : null}
 
-      {!loading && view === 'closing' ? (
+      {!loading && !error && view === 'closing' ? (
         <div className={styles.list}>
-          {closing.length === 0 ? <div className={styles.empty}>Запросов на закрытие нет.</div> : closing.map(({ account, closure }) => (
+          {visibleClosing.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleClosing.length === 0 ? <div className={styles.empty}>Запросов на закрытие нет.</div> : visibleClosing.map(({ account, closure }) => (
             <article className={styles.row} key={account.account.id ?? account.account.user.id}>
               <div className={styles.rowMain}>
                 <strong>{getUserDisplayName(account.account.user)}</strong>
@@ -205,9 +240,9 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
         </div>
       ) : null}
 
-      {!loading && view === 'one_time_receipts' ? (
+      {!loading && !error && view === 'one_time_receipts' ? (
         <div className={styles.list}>
-          {receipts.length === 0 ? <div className={styles.empty}>Поступлений по разовым заказам нет.</div> : receipts.map(({ account, funding }) => (
+          {visibleReceipts.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleReceipts.length === 0 ? <div className={styles.empty}>Поступлений по разовым заказам нет.</div> : visibleReceipts.map(({ account, funding }) => (
             <article className={styles.row} key={funding.id}>
               <div className={styles.rowMain}>
                 <strong>+{formatMoney(Number(funding.amount))}</strong>
