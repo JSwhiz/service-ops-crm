@@ -7,7 +7,7 @@
   --ws-label: color-mix(in srgb, var(--ws-ink) 85%, var(--ws-rail));
   --ws-highlight: color-mix(in srgb, var(--ws-ink) 17%, var(--ws-rail));
   --ws-touch: 44px;
-  --ws-dock-height: calc(60px + env(safe-area-inset-bottom));
+  --ws-dock-height: calc(52px + env(safe-area-inset-bottom));
 }
 
 .workspace-logo {
@@ -278,7 +278,7 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     background: var(--ui-surface);
     border-top: 1px solid var(--ui-border);
     display: flex;
-    padding: 3px max(5px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(5px, env(safe-area-inset-left));
+    padding: 3px max(9px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(9px, env(safe-area-inset-left));
   }
   .workspace-dock :is(a, button) {
     display: flex;
@@ -289,8 +289,8 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     text-decoration: none;
     color: var(--ui-text-secondary);
     gap: 3px;
-    font: 550 11px/1.25 var(--ui-font-sans);
-    min-height: 56px;
+    font: 400 11px/1.25 var(--ui-font-sans);
+    min-height: 48px;
     background: transparent;
     border: 0;
     padding: 2px;
@@ -298,7 +298,7 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   }
   .workspace-dock :is(a[aria-current], button[data-current="true"], button[aria-expanded="true"]) {
     color: var(--ui-accent);
-    font-weight: 700;
+    font-weight: 600;
   }
   .workspace-dock :is(a, button) > span { display: grid; position: relative; }
   .workspace-dock svg { width: 21px; height: 21px; }
@@ -379,7 +379,7 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     inset: auto 0 0;
     width: 100%;
     max-width: none;
-    height: min(80dvh, 720px);
+    height: min(88dvh, 780px);
     max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
     padding-block: 0 env(safe-area-inset-bottom);
     border: 0;
@@ -402,8 +402,8 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     content: "";
     position: absolute;
     top: 0;
-    width: 32px;
-    border-top: 3px solid currentColor;
+    width: 26px;
+    border-top: 2px solid currentColor;
   }
   .workspace-dock :is(a,button) { position: relative; }
 }
@@ -567,5 +567,23 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     padding: 4px 0;
     box-shadow: none;
     border: 0;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-shell[data-workspace] .workspace-dock :is(a,button):hover,
+  #mobile-navigation[data-workspace] .workspace-destination:hover {
+    background: var(--ui-surface-muted);
+  }
+}
+.workspace-dock :is(a,button):focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: -3px;
+  border-radius: var(--ui-radius-md);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-dock :is(a,button),
+  #mobile-navigation[data-workspace] .workspace-destination {
+    transition: color 120ms ease, background-color 120ms ease;
   }
 }

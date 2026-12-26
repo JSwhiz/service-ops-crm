@@ -293,8 +293,6 @@
 
 .dialog[data-workspace-create] .footer > div { flex-direction: row; }
 .dialog[data-workspace-create] .footer > div > button { width: auto; max-width: 100%; }
-.dialog[data-workspace-create] .body input:not(:focus):not(:disabled):hover,
-.dialog[data-workspace-create] .body textarea:not(:focus):not(:disabled):hover { border-bottom-color: var(--ui-accent); }
 
 @media (max-width: 1080px) {
   .dialog[data-workspace-create] .title { font-size: 25px; }
@@ -321,3 +319,10 @@
   align-items: baseline;
 }
 .dialog[data-workspace-create] .description { font-size: 12px; margin: 0; }
+
+@media (hover: hover) {
+  .dialog[data-workspace-create] .body :is(input:not([type=checkbox],[type=radio]),select,textarea,button[role=combobox]):enabled:hover:not(:focus):not([aria-invalid=true]) {
+    background-color: var(--ui-surface);
+    border-bottom-color: var(--ui-accent);
+  }
+}

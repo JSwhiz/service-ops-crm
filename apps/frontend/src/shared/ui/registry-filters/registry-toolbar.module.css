@@ -318,6 +318,7 @@
   border-color: var(--ui-focus-border);
 }
 
+.toolbar .quickSearch input:placeholder-shown { text-overflow: ellipsis; }
 .toolbar .quickSearch input::placeholder { color: var(--ui-text-secondary); }
 
 .toolbar[data-layout='workspace'] .addFilterButton {
@@ -412,4 +413,47 @@
 
   :global(.ws-partner) .dateRange::before { content: 'С'; grid-row: 2; }
   :global(.ws-partner) .dateRange::after { content: 'По'; grid-row: 3; }
+}
+
+.toolbar[data-layout='workspace'] .addFilterButton:is(:hover,[aria-expanded=true]) {
+  color: var(--ui-accent);
+  background: var(--ui-accent-subtle);
+}
+.toolbar[data-layout='workspace'] .addFilterButton:focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .toolbar[data-layout='workspace'][data-search='true']:has(.addFilterRoot) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .toolbar[data-layout='workspace'][data-search='true'] .filters:has(.addFilterRoot) {
+    display: contents;
+  }
+  .toolbar[data-layout='workspace'][data-search='true'] .addFilterRoot {
+    grid-area: 1 / 2;
+  }
+  .toolbar[data-layout='workspace'][data-search='true'] .addFilterMenu {
+    left: auto;
+    right: 0;
+  }
+  .toolbar[data-layout='workspace'] .filters:has(.addFilterRoot) > :is(.filterControl, .actions) {
+    grid-column: 1 / -1;
+    max-width: 100%;
+  }
+  .toolbar[data-layout='workspace'][data-search='true'] .addFilterButton {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+  .toolbar[data-layout='workspace'][data-search='true'] .addFilterButton > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

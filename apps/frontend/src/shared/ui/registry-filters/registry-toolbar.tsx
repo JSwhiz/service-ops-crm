@@ -186,6 +186,7 @@ export function RegistryToolbar({
           <button
             type="button"
             className={styles.addFilterButton}
+            title={layout === 'workspace' ? 'Фильтр' : undefined}
             disabled={availableFilters.length === 0}
             aria-haspopup="menu"
             aria-expanded={addMenuOpen}
