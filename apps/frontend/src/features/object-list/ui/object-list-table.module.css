@@ -440,6 +440,7 @@
   font-weight: 450;
 }
 
+.workspace[data-pilot] .table td { font-size: 13px; padding-block: 6px; }
 .workspace[data-pilot] .table th {
   background: var(--ui-canvas);
   font-size: 12px;
@@ -516,7 +517,7 @@
 }
 
 .workspace[data-pilot] .mobileList { border-top: 1px solid var(--ui-border); }
-.workspace[data-pilot] .mobileItem { padding-block: 12px; gap: var(--ui-space-2); }
+.workspace[data-pilot] .mobileItem { padding-block: 9px; gap: 4px; }
 .workspace[data-pilot] .mobileTopline { flex-direction: row; align-items: flex-start; }
 .workspace[data-pilot] .mobileIdentity { overflow-wrap: anywhere; }
 .workspace[data-pilot] .mobileIdentity > span {
@@ -525,7 +526,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.workspace[data-pilot] .mobileIdentity .objectLink { font-size: 16px; }
+.workspace[data-pilot] .mobileIdentity .objectLink { font-size: 15px; font-weight: 600; }
 .workspace[data-pilot] .mobileFacts {
   display: flex;
   flex-wrap: wrap;

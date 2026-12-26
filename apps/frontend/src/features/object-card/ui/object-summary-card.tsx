@@ -12,6 +12,7 @@ import {
   getUserSecondaryLabel,
 } from '@/shared/lib/display-name';
 import { ButtonLink, StatusBadge, Surface } from '@/shared/ui/foundation';
+import { PencilIcon } from '@/shared/ui/icons/icons';
 import styles from './object-summary-card.module.css';
 
 interface ObjectSummaryCardProps {
@@ -37,6 +38,7 @@ function getSeasonLabel(seasonMode: string | null): string {
 }
 
 export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.Element {
+  const editLabel = item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты';
   const allowEdit = item.capabilities.canEdit || item.capabilities.canManageCompensationRates === true;
 
   return (
@@ -63,7 +65,11 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
 
         <div className="ui-inline object-summary__actions">
           {allowEdit ? (
-            <ButtonLink href={`/objects/${item.id}/edit`}>{item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты'}</ButtonLink>
+            <ButtonLink href={`/objects/${item.id}/edit`} title={editLabel} aria-label={editLabel}>
+              {workspaceObjectDetail && item.capabilities.canEdit ? (
+                <><PencilIcon aria-hidden="true" /><span>{editLabel}</span></>
+              ) : editLabel}
+            </ButtonLink>
           ) : null}
           {!workspaceObjectDetail && item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
           <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>{workspaceObjectDetail ? 'Журнал' : 'Журнал изменений'}</ButtonLink>

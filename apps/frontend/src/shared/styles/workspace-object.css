@@ -238,3 +238,27 @@
     background-color: var(--ui-canvas);
   }
 }
+
+[data-object-view] .object-summary__actions a > svg { display: none; }
+[data-object-view] #overview :is(h2,h3).ui-section-title { font-size: 19px; font-weight: 600; }
+@media (max-width: 760px) {
+  [data-object-view] .object-summary__actions a:has(> svg) {
+    width: 44px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  [data-object-view] .object-summary__actions a > svg { display: block; width: 18px; height: 18px; }
+  [data-object-view] .object-summary__actions a > svg + span { display: none; }
+  [data-object-view] .object-summary__top:has(.object-summary__actions svg) {
+    align-items: start;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  [data-object-view] .object-summary__top:has(.object-summary__actions svg) .object-summary__actions {
+    flex: none;
+    gap: 0;
+  }
+  [data-object-view] .object-summary__identity .hero-title { overflow-wrap: anywhere; }
+  [data-object-view] #overview :is(h2,h3).ui-section-title { font-size: 18px; }
+}

@@ -62,4 +62,15 @@
 @media (min-width: 761px) and (max-width: 860px) {
   .guide[data-step=name] .columns { padding: 12px 3px; }
 }
-.guide[data-step=name] fieldset input { min-height: 50px; }
+:global(#main-content[data-workspace-content]) .guide[data-step=name] fieldset > input {
+  min-height: 50px;
+  font-size: 17px;
+}
+.guide .help h2 { font-size: 18px; line-height: 1.28; }
+.guide :is(.row,.actions) { min-width: 0; overflow-wrap: anywhere; }
+.guide :is(.row,.actions) button { max-width: 100%; white-space: normal; }
+@media (max-width: 760px) {
+  .guide[data-step=name] fieldset { margin-top: 21px; }
+  .guide[data-step=name] .columns { gap: 23px; }
+  .guide[data-step=name] .help { padding-top: 20px; }
+}
