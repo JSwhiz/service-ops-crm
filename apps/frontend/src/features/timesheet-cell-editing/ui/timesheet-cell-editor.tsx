@@ -4,7 +4,7 @@ import { workspacePeople } from '@/shared/config/workspace';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { TimesheetEntry, TimesheetOverviewEntry } from '@/entities/timesheet/model/timesheet.types';
 import { Alert, Button, Field } from '@/shared/ui/foundation';
-import { Drawer, useConfirm } from '@/shared/ui/overlays';
+import { Dialog, Drawer, useConfirm } from '@/shared/ui/overlays';
 import { formatUiDate } from '@/shared/lib/format-date';
 import { ApiError } from '@/shared/api/fetcher';
 import { describeTimesheetValue, humanizeCellCorrectionError, isCellCorrectionRetryBlocked, validateCellCorrection } from '../model/cell-presentation';
@@ -65,6 +65,7 @@ export function TimesheetCellEditor({
   const [success, setSuccess] = useState<string | null>(null);
   const [blockedAtRevision, setBlockedAtRevision] = useState<number | null>(null);
   const [pendingRequest, setPendingRequest] = useState(false);
+  const DetailOverlay = workspacePeople ? Dialog : Drawer;
   const [confirmDiscard, discardDialog] = useConfirm();
   const editorInitial = useRef({ value: String(finalValue), reason: comment ?? '' });
   const date = `${year}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
@@ -152,7 +153,7 @@ export function TimesheetCellEditor({
       <strong>{finalValue === 0 ? '—' : finalValue}</strong>
       {isChangedManually ? <span className={styles.manualMarker} aria-hidden="true" /> : null}
     </button>
-    {open ? <Drawer id={detailId} open={open} onOpenChange={(next) => { if (!next) void discardEditing().then((discarded) => { if (discarded) setOpen(false); }); }}
+    {open ? <DetailOverlay className={workspacePeople ? 'people-cell-dialog' : undefined} id={detailId} open={open} onOpenChange={(next) => { if (!next) void discardEditing().then((discarded) => { if (discarded) setOpen(false); }); }}
       title={editing ? 'Корректировка начисления' : 'Начисление за день'}
       description={`${objectName} · ${formatUiDate(date, { full: true })}`} busy={saving} returnFocusRef={triggerRef}
       footer={<div className={styles.actions}>
@@ -162,7 +163,7 @@ export function TimesheetCellEditor({
           <Button variant="primary" pending={saving} disabled={!canMutate} onClick={() => void mutate()}>{canDirectEdit ? 'Сохранить корректировку' : 'Отправить запрос'}</Button>
         </> : <>
           {onOpenDetails ? <Button variant="ghost" onClick={() => { setOpen(false); onOpenDetails(); }}>История / детализация</Button> : null}
-          {canOfferCorrection ? <Button disabled={!canMutate} onClick={startEditing}>{canDirectEdit ? 'Скорректировать начисление' : 'Запросить корректировку'}</Button> : null}
+          {canOfferCorrection ? <Button variant={workspacePeople ? 'primary' : undefined} disabled={!canMutate} onClick={startEditing}>{canDirectEdit ? 'Скорректировать начисление' : 'Запросить корректировку'}</Button> : null}
         </>}
       </div>}
     >
@@ -176,7 +177,8 @@ export function TimesheetCellEditor({
           {entry.workedHours !== null ? <div><dt>Часы</dt><dd>{entry.workedHours}</dd></div> : null}
           {entry.difference !== 0 ? <div><dt>Отклонение от авторасчёта</dt><dd>{moneyFormatter.format(entry.difference)}</dd></div> : null}
         </dl>
-        <p>{describeTimesheetValue(entry)}</p>
+        {workspacePeople ? <details><summary>Как рассчитано начисление</summary><p>{describeTimesheetValue(entry)}</p></details>
+          : <p>{describeTimesheetValue(entry)}</p>}
         {entry.calculationExplanation ? <section aria-label="Пояснение расчёта"><h3>Пояснение расчёта</h3><p>{entry.calculationExplanation}</p></section> : null}
         {comment ? <section aria-label="Причина корректировки"><h3>Причина корректировки</h3><p>{comment}</p></section> : null}
         {'updatedAt' in entry && entry.updatedAt ? <p>Последнее изменение: {formatUiDate(entry.updatedAt, { time: true, timeZone: 'Europe/Moscow' })}{entry.updatedByUserName ? ` · ${entry.updatedByUserName}` : ''}</p> : null}
@@ -195,6 +197,6 @@ export function TimesheetCellEditor({
           </Field>
         </form> : null}
       </div>
-    </Drawer> : null}
+    </DetailOverlay> : null}
   </>;
 }

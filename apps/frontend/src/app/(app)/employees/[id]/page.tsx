@@ -42,7 +42,7 @@ import { OverflowMenu, type OverflowMenuItem } from '@/shared/ui/overflow-menu/o
 import { WorkspaceTabs } from '@/shared/ui/workspace-tabs/workspace-tabs';
 import { formatPhone, getPhoneHref } from '@/shared/lib/phone';
 import { RelatedValues } from '@/shared/ui/person-presentation/person-presentation';
-import { PencilIcon } from '@/shared/ui/icons/icons';
+import { CalendarIcon, PencilIcon } from '@/shared/ui/icons/icons';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 
 type Section = 'overview' | 'assignments' | 'schedule';
@@ -272,8 +272,16 @@ export default function EmployeeDetailPage({
   const canAssign = caps.canManageAssignments && !item.isArchived;
   const canEdit = caps.canEdit && !item.isArchived;
   const activeSection = requested.section;
+  const editingProfile = workspacePeople && isEditing && Boolean(editForm) && activeSection === 'overview' && canEdit;
 
   const overflowItems: OverflowMenuItem[] = [
+    ...(editingProfile ? [
+      { key: 'assignments', label: 'Объекты', onSelect: () => changeSection('assignments') },
+      { key: 'schedule', label: 'График и подмены', onSelect: () => changeSection('schedule') },
+    ] : []),
+    ...(workspacePeople && activeSection === 'schedule' && canAssign ? [{
+      key: 'assign', label: 'Назначить на объект', onSelect: () => { setAssignOpen(true); changeSection('assignments'); },
+    }] : []),
     ...(caps.canRestore ? [{ key: 'restore', label: 'Восстановить из архива', onSelect: () => { setLifecycleError(null); setLifecycleDialog('restore'); } }] : []),
     ...(caps.canArchive ? [{
       key: 'archive',
@@ -304,39 +312,52 @@ export default function EmployeeDetailPage({
     <div data-people={workspacePeople ? 'profile' : undefined} className={styles.page}>
       {!fresh ? <Alert tone={loadError || !canAccessEmployeesHr ? 'warning' : 'info'} action={loadError && canAccessEmployeesHr ? <Button size="sm" onClick={() => setReloadKey((value) => value + 1)}>Повторить</Button> : undefined}>{!canAccessEmployeesHr ? 'У вас нет доступа к разделу сотрудников.' : loadError ?? 'Обновляем доступ к карточке сотрудника…'}</Alert> : null}
       <AccessSnapshotBoundary blocked={!fresh}>
-      <BackLink href="/employees">Сотрудники</BackLink>
+      {editingProfile ? (
+        <div className="person-edit-head">
+          <BackLink href="/employees">Сотрудники</BackLink>
+          <h1 id="person-edit-title">Изменить профиль</h1>
+          <OverflowMenu items={overflowItems} />
+        </div>
+      ) : workspacePeople ? (
+        <div className="person-back">
+          <BackLink href="/employees">Сотрудники</BackLink>
+          <span>{lifecycle.label}</span>
+        </div>
+      ) : <BackLink href="/employees">Сотрудники</BackLink>}
 
-      <div className={styles.headerBlock} data-identity={workspacePeople || undefined}>
-        <EntityHeader
+      <div className={styles.headerBlock} data-identity={workspacePeople || undefined} data-editing={editingProfile || undefined}>
+        {!editingProfile && <EntityHeader
           title={
             <span className={styles.identity}>
               <UserAvatar fullName={item.fullName} size="large" variant="soft" decorative />
-              <span>{item.fullName}</span>
+              <span>{item.fullName}
+                {workspacePeople && <small>{[item.position, getEmployeeTypeLabel(item.employeeType)].filter(Boolean).join(' · ')}</small>}
+              </span>
             </span>
           }
-          status={<Badge className={styles.badge} tone={lifecycle.tone}>{lifecycle.label}</Badge>}
-          metadata={
+          status={workspacePeople ? undefined : <Badge className={styles.badge} tone={lifecycle.tone}>{lifecycle.label}</Badge>}
+          metadata={!workspacePeople && (
             <span className={styles.metaLine}>
               <span>{item.position ?? 'Должность не указана'}</span>
               <span>{getEmployeeTypeLabel(item.employeeType)}</span>
             </span>
-          }
+          )}
           actions={
             <>
-              {canAssign ? (
+              {canAssign && !workspacePeople ? (
                 <Button variant="primary" onClick={() => { setAssignOpen(true); changeSection('assignments'); }}>
                   Назначить на объект
                 </Button>
               ) : null}
               {canEdit && !isEditing ? (
-                <IconButton aria-label="Редактировать профиль" title="Редактировать профиль" bordered onClick={startEditing}>
+                <IconButton aria-label="Редактировать профиль" title="Редактировать профиль" bordered={!workspacePeople} onClick={startEditing}>
                   <PencilIcon size={18} />
                 </IconButton>
               ) : null}
               <OverflowMenu items={overflowItems} />
             </>
           }
-        />
+        />}
 
         {item.isArchived ? (
           <Alert tone="warning">Карточка в архиве: доступна для просмотра, новые назначения недоступны.</Alert>
@@ -345,10 +366,10 @@ export default function EmployeeDetailPage({
         {revokedLifecycle?.key === JSON.stringify([user?.id, item.id]) && revokedLifecycle.restore ? <Alert tone="warning" role="status">Восстановление из архива недоступно: нет прав на действие.</Alert> : null}
         {notice ? <Alert tone="success" role="status">{notice}</Alert> : null}
 
-        {workspacePeople && !isEditing && user?.capabilities?.canAccessTimesheet ? (
+        {workspacePeople && !isEditing && activeSection !== 'overview' && user?.capabilities?.canAccessTimesheet ? (
           <Link className="person-sheet" href={`/timesheet?employeeId=${item.id}`}>Табель сотрудника →</Link>
         ) : null}
-        <ProfileFacts compact={workspacePeople}>
+        {(!workspacePeople || activeSection !== 'overview') && <ProfileFacts compact={workspacePeople}>
         <FactStrip
           items={[
             {
@@ -387,18 +408,18 @@ export default function EmployeeDetailPage({
             },
           ]}
         />
-        </ProfileFacts>
+        </ProfileFacts>}
       </div>
 
-      <WorkspaceTabs items={tabs} value={activeSection} onChange={changeSection} label="Разделы карточки сотрудника" />
+      {!editingProfile && <WorkspaceTabs items={tabs} value={activeSection} onChange={changeSection} label="Разделы карточки сотрудника" />}
 
-      <section role="tabpanel" id="workspace-panel-overview" aria-labelledby="workspace-tab-overview" hidden={activeSection !== 'overview'}>
+      <section role={editingProfile ? 'region' : 'tabpanel'} id="workspace-panel-overview" aria-labelledby={editingProfile ? 'person-edit-title' : 'workspace-tab-overview'} hidden={activeSection !== 'overview'}>
         {isEditing && editForm ? (
           <>
           {!canEdit ? <><Alert tone="warning">Редактирование недоступно. Введённые изменения сохранены в форме до восстановления доступа.</Alert><EmployeeProfileSection item={item} /></> : null}
           <AccessSnapshotBoundary blocked={!canEdit}>
           <Surface className={styles.formSurface}>
-            <form
+            <form data-people={workspacePeople ? 'edit' : undefined}
               onSubmit={async (event) => {
                 event.preventDefault();
                 if (!fresh || !canEdit || editBaseVersion === null || savePending || !phoneDraftsValid(editForm.phones)) return;
@@ -427,9 +448,9 @@ export default function EmployeeDetailPage({
                 }
               }}
             >
-              <div className={styles.sectionHeader}>
-                <h2 className={styles.sectionTitle}>Редактирование профиля</h2>
-              </div>
+              {!editingProfile && <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>{workspacePeople ? 'Изменить профиль' : 'Редактирование профиля'}</h2>
+              </div>}
               {saveError ? (
                 <Alert
                   tone="danger"
@@ -463,7 +484,16 @@ export default function EmployeeDetailPage({
           </AccessSnapshotBoundary>
           </>
         ) : (
-          <EmployeeProfileSection item={item} />
+          <EmployeeProfileSection item={item} shortcuts={workspacePeople ? (
+            <nav className="person-links" aria-label="Действия сотрудника">
+              <button type="button" onClick={() => changeSection('assignments')}>
+                Текущие объекты <span>{item.currentObjectAssignments.length} ›</span>
+              </button>
+              <button type="button" onClick={() => changeSection('schedule')}><CalendarIcon size={17} />График и подмены <span>›</span></button>
+              {user?.capabilities?.canAccessTimesheet && <Link href={`/timesheet?employeeId=${item.id}`}>Табель сотрудника <span>›</span></Link>}
+              {canAssign && <button type="button" onClick={() => { setAssignOpen(true); changeSection('assignments'); }}>Назначить на объект <span>＋</span></button>}
+            </nav>
+          ) : undefined} />
         )}
       </section>
 

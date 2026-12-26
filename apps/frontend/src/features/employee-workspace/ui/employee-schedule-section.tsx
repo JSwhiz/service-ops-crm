@@ -91,6 +91,15 @@ export function EmployeeScheduleSection({
 }): React.JSX.Element {
   const accessRevision = useAccessRevision();
   const [chosenDay, chooseDay] = useState('');
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (!workspacePeople) return;
+    const media = window.matchMedia('(min-width: 1001px)');
+    const sync = () => setWide(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   const [cursor, setCursor] = useState<MonthCursor>(currentMonth);
   const attendanceScope = `${item.id}:${cursor.year}:${cursor.month}:${accessRevision}`;
   const [loadedAttendanceScope, setLoadedAttendanceScope] = useState<string | null>(null);
@@ -273,12 +282,12 @@ export function EmployeeScheduleSection({
   return (
     <Surface className={`${styles.section} ${styles.schedule}`} aria-labelledby="employee-schedule-title">
       {loadedAttendanceScope !== attendanceScope || attendanceError ? <Alert tone={attendanceError ? 'danger' : 'info'} action={attendanceError ? <Button size="sm" onClick={() => setReloadKey((value) => value + 1)}>Повторить</Button> : undefined}>{attendanceError ?? 'Обновляем доступ к графику…'}</Alert> : null}
-      <div className={styles.scheduleHeader}>
+      <div className={styles.scheduleHeader} data-compact={workspacePeople && !wide || undefined}>
         <div className={styles.monthNav}>
           <h2 id="employee-schedule-title" className={styles.visuallyHidden}>График</h2>
-          <IconButton bordered aria-label="Предыдущий месяц" onClick={() => setCursor((value) => shiftMonth(value, -1))}><ChevronLeftIcon /></IconButton>
+          <IconButton bordered={!workspacePeople} aria-label="Предыдущий месяц" onClick={() => setCursor((value) => shiftMonth(value, -1))}><ChevronLeftIcon /></IconButton>
           <span className={styles.monthTitle} aria-live="polite">{formatMonth(cursor)}</span>
-          <IconButton bordered aria-label="Следующий месяц" onClick={() => setCursor((value) => shiftMonth(value, 1))}><ChevronRightIcon /></IconButton>
+          <IconButton bordered={!workspacePeople} aria-label="Следующий месяц" onClick={() => setCursor((value) => shiftMonth(value, 1))}><ChevronRightIcon /></IconButton>
           <Button size="sm" variant="ghost" onClick={() => setCursor(currentMonth())}>Сегодня</Button>
         </div>
         <ul className={styles.legend} aria-label="Итоги месяца">
@@ -286,10 +295,10 @@ export function EmployeeScheduleSection({
           <li><span className={`${styles.swatch} ${styles.swatchUnavailable}`} aria-hidden="true" />{workspacePeople ? 'Недоступность' : 'Недоступна'}: <strong>{countDays('unavailable')}</strong></li>
           <li><span className={`${styles.swatch} ${styles.swatchSubstitution}`} aria-hidden="true" />Подмены: <strong>{countDays('substitution')}</strong></li>
         </ul>
-        {canManage ? (
+        {canManage && !wide ? (
           <div className={styles.sectionActions}>
             {item.capabilities.canManageAvailability ? (
-              <Button onClick={() => setAvailabilityOpen(true)}>Отметить недоступность</Button>
+              <Button onClick={() => setAvailabilityOpen(true)}>{workspacePeople ? 'Недоступность' : 'Отметить недоступность'}</Button>
             ) : null}
             {item.capabilities.canManageSubstitutions ? (
               <Button variant="primary" onClick={() => setSubstitutionOpen(true)}>Назначить подмену</Button>
@@ -371,7 +380,7 @@ export function EmployeeScheduleSection({
         </AccessSnapshotBoundary>
 
         <aside className={styles.sidePanel} aria-label="Подмены и недоступность">
-          <div className={styles.sideTabs}>
+          {!wide && <div className={styles.sideTabs}>
             <WorkspaceTabs
               idPrefix={sideTabsId}
               label="Подмены и недоступность"
@@ -382,13 +391,20 @@ export function EmployeeScheduleSection({
                 { value: 'availability', label: `Недоступность (${windows.length})` },
               ]}
             />
-          </div>
-          {sideTab === 'substitutions' && needsClosing ? (
+          </div>}
+          {(wide || sideTab === 'substitutions') && needsClosing ? (
             <p className={styles.sideNotice}>Нужно закрыть: {needsClosing}. Срок прошёл, а подмена ещё открыта.</p>
           ) : null}
 
           <div className={styles.sideList}>
-            <div role="tabpanel" id={`${sideTabsId}-panel-substitutions`} aria-labelledby={`${sideTabsId}-tab-substitutions`} hidden={sideTab !== 'substitutions'} tabIndex={0}>
+            <div role={wide ? 'region' : 'tabpanel'} id={`${sideTabsId}-panel-substitutions`}
+              aria-labelledby={`${sideTabsId}-${wide ? 'heading' : 'tab'}-substitutions`} hidden={!wide && sideTab !== 'substitutions'} tabIndex={wide ? undefined : 0}>
+              {wide && <div className="person-subhead">
+                <h3 id={`${sideTabsId}-heading-substitutions`}>Подмены</h3>
+                {canManage && item.capabilities.canManageSubstitutions && (
+                  <Button variant="ghost" onClick={() => setSubstitutionOpen(true)}>Назначить подмену</Button>
+                )}
+              </div>}
               {substitutions.length === 0 ? <p className={styles.listEmpty}>Подмен не было.</p> : (
                 <ul className={styles.list}>
                   {substitutions.map((substitution) => {
@@ -415,7 +431,14 @@ export function EmployeeScheduleSection({
                 </ul>
               )}
             </div>
-            <div role="tabpanel" id={`${sideTabsId}-panel-availability`} aria-labelledby={`${sideTabsId}-tab-availability`} hidden={sideTab !== 'availability'} tabIndex={0}>
+            <div role={wide ? 'region' : 'tabpanel'} id={`${sideTabsId}-panel-availability`}
+              aria-labelledby={`${sideTabsId}-${wide ? 'heading' : 'tab'}-availability`} hidden={!wide && sideTab !== 'availability'} tabIndex={wide ? undefined : 0}>
+              {wide && <div className="person-subhead">
+                <h3 id={`${sideTabsId}-heading-availability`}>Доступность</h3>
+                {canManage && item.capabilities.canManageAvailability && (
+                  <Button variant="ghost" onClick={() => setAvailabilityOpen(true)}>{workspacePeople ? 'Недоступность' : 'Отметить недоступность'}</Button>
+                )}
+              </div>}
               {windows.length === 0 ? <p className={styles.listEmpty}>Периодов недоступности нет.</p> : (
                 <ul className={styles.list}>
                   {windows.map((windowItem) => (
@@ -520,6 +543,7 @@ function AvailabilityDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={onOpenChange}
       title="Отметить недоступность"
@@ -652,6 +676,7 @@ function SubstitutionDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={onOpenChange}
       title="Назначить подмену"

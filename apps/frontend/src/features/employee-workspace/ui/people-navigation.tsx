@@ -24,3 +24,15 @@ export function PeopleNavigation({ current }: { current: 'employees' | 'timeshee
     </nav>
   );
 }
+
+export function AbsenceNavigation({ current }: { current: 'calendar' | 'delegation' }): React.JSX.Element | null {
+  const { user } = useAuth();
+  const access = user?.capabilities;
+  if (!access?.canAccessUserAbsences || !access.canAccessUserSubstitutions) return null;
+  return (
+    <nav className="access-navigation" aria-label="Доступ на период отсутствия">
+      <Link href="/user-absences" aria-current={current === 'calendar' ? 'page' : undefined}>Отсутствия</Link>
+      <Link href="/user-substitutions" aria-current={current === 'delegation' ? 'page' : undefined}>Замещения доступа</Link>
+    </nav>
+  );
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useEffect, useId, useState } from 'react';
 
 import { listEmployeePositionReferences } from '@/entities/employee/api/employee-client';
@@ -73,6 +74,7 @@ function FormSection({
       <div className={styles.section} role="group" aria-labelledby={titleId}>
         <div className={styles.sectionHeading}>
           <h3 id={titleId} className={styles.sectionTitle}>{title}</h3>
+          {workspacePeople && sectionId === 'contacts' && <p className={styles.requiredNote}>* — обязательные поля</p>}
           {description ? <p className={styles.sectionDescription}>{description}</p> : null}
         </div>
         <div className={styles.grid}>{children}</div>
@@ -105,11 +107,11 @@ export function EmployeeFormFields({
   }, []);
 
   return (
-    <div className={styles.form}>
-      <p className={styles.requiredNote}>* — обязательные поля</p>
+    <div className={styles.form} data-workspace-person={workspacePeople || undefined}>
+      {!workspacePeople && <p className={styles.requiredNote}>* — обязательные поля</p>}
 
       <div className={styles.createColumn}>
-        <FormSection title="Контакты" sectionId="contacts" disabled={disabled} active={!activeSection || activeSection === 'contacts'}>
+        <FormSection title={workspacePeople ? 'Личные данные' : 'Контакты'} sectionId="contacts" disabled={disabled} active={!activeSection || activeSection === 'contacts'}>
           <Field className={styles.full} label="ФИО" required>
             <input value={value.fullName} maxLength={200} autoComplete="off"
               placeholder="Фамилия Имя Отчество"

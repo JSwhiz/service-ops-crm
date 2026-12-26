@@ -86,8 +86,9 @@ export function EmployeeAssignmentsSection({
       <Surface className={`${styles.section} ${styles.sectionFlush}`} aria-labelledby="employee-current-objects">
         <div className={styles.sectionHeader}>
           <div>
-            <h2 id="employee-current-objects" className={styles.sectionTitle}>Текущие объекты</h2>
+            <h2 id="employee-current-objects" className={styles.sectionTitle}>Текущие объекты{workspacePeople && ` · ${item.currentObjectAssignments.length}`}</h2>
           </div>
+          {workspacePeople && canManage && <Button variant="ghost" onClick={() => onAssignOpenChange(true)}>Назначить на объект</Button>}
         </div>
         {item.currentObjectAssignments.length === 0 ? (
           <p className={styles.listEmpty}>Сотрудник сейчас не закреплён ни за одним объектом{canManage ? ' — назначьте его кнопкой «Назначить на объект» вверху' : ''}.</p>
@@ -281,6 +282,7 @@ function AssignDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={(next) => { if (!next) close(); else onOpenChange(true); }}
       title="Назначить на объект"

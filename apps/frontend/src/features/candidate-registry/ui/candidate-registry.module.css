@@ -103,3 +103,9 @@
   :global([data-directory=true]) .candidateTable td { font-size: 13px; }
   :global([data-directory=true]) .candidateTable td:first-child a { font-size: 14px; font-weight: 600; }
 }
+
+@media (min-width: 1001px) {
+  :global([data-people=reserve]) .candidateTable th:first-child { width: 30%; }
+  :global([data-people=reserve]) .candidateTable th:nth-child(4) { width: 23%; }
+  :global([data-people=reserve]) .candidateTable th:last-child { width: 44px; }
+}

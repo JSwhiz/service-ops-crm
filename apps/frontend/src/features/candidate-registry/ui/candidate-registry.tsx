@@ -352,6 +352,7 @@ export function CandidateRegistry({
     return () => window.clearInterval(timer);
   }, [result.items]);
 
+  const reserve = workspaceHR && fixedType === 'reserve';
   if (!canAccess)
     return <Surface padding="md">У вас нет доступа к кандидатам.</Surface>;
   return (
@@ -403,44 +404,31 @@ export function CandidateRegistry({
           >
             <thead>
               <tr>
-                <th>Кандидат</th>
+                <th>Кандидат{reserve && ` · ${result.total}`}</th>
+                {reserve ? <>
+                  <th>Назначение</th>
+                  <th>Этап</th>
+                  <th>Первый ответ</th>
+                </> : <>
                 <th>Тип / стадия</th>
                 <th>Объект</th>
                 <th>Ответственные менеджеры</th>
                 <th>Последняя обратная связь</th>
                 <th>SLA</th>
                 <th>Изменён</th>
+                </>}
                 <th aria-label="Открыть" />
               </tr>
             </thead>
             <tbody>
-              {result.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <Link href={`/candidates/${item.id}`}>{item.fullName}</Link>
-                    {item.deletedAt ? (
-                      <Badge className={styles.archivedBadge}>В архиве</Badge>
-                    ) : null}
-                    {candidatePhones(item).length ? (
-                      <div className={`ui-text-muted ${styles.phonePreview}`}>
-                        <span>{candidatePhones(item)[0]}</span>
-                        {candidatePhones(item).length > 1 ? (
-                          <span className={styles.phoneCount}>
-                            ещё {candidatePhones(item).length - 1}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="ui-text-muted">Телефон не указан</div>
-                    )}
-                  </td>
-                  <td>
+              {result.items.map((item) => {
+                const stage = <>
                     <div>{candidateTypeLabel(item.candidateType)}</div>
                     <div className="ui-text-muted">
                       {candidateStatusLabel(item.status)}
                     </div>
-                  </td>
-                  <td>
+                </>;
+                const site = <>
                     {item.object ? (
                       <>
                         <div>{item.object.name}</div>
@@ -453,15 +441,15 @@ export function CandidateRegistry({
                     ) : (
                       <span className={`ui-text-muted ${registryStyles.noWrap}`}>Не назначен</span>
                     )}
-                  </td>
-                  <td>
+                </>;
+                const managers = <>
                     {candidateActiveAssignments(item).length ? (
                       <PeopleList label="Ответственные менеджеры" people={candidateActiveAssignments(item).map((assignment) => ({ ...assignment.manager, id: assignment.id, description: assignment.object?.name ?? 'Без объекта рассмотрения' }))} />
                     ) : (
                       <span className="ui-text-muted">Не назначены</span>
                     )}
-                  </td>
-                  <td>
+                </>;
+                const feedback = <>
                     {item.latestFeedback ? (
                       <>
                         {item.latestFeedback.text.length > 120 ? <details className={registryStyles.feedback}><summary>{item.latestFeedback.text.slice(0, 120)}…</summary><p>{item.latestFeedback.text}</p></details> : <div>{item.latestFeedback.text}</div>}
@@ -473,8 +461,8 @@ export function CandidateRegistry({
                     ) : (
                       <span className="ui-text-muted">Пока нет</span>
                     )}
-                  </td>
-                  <td>
+                </>;
+                const sla = <>
                     {candidateActiveAssignments(item).length
                       ? candidateActiveAssignments(item).map((assignment) => (
                           <div
@@ -497,10 +485,42 @@ export function CandidateRegistry({
                           </div>
                         ))
                       : candidateSlaLabel('unassigned')}
-                  </td>
-                  <td title={new Date(item.updatedAt).toLocaleString('ru-RU')}>
+                </>;
+                const updated = <>
                     {formatRegistryDate(item.updatedAt)}
+                </>;
+                return (
+                <tr key={item.id}>
+                  <td>
+                    <Link href={`/candidates/${item.id}`}>{item.fullName}</Link>
+                    {item.deletedAt ? (
+                      <Badge className={styles.archivedBadge}>В архиве</Badge>
+                    ) : null}
+                    {candidatePhones(item).length ? (
+                      <div className={`ui-text-muted ${styles.phonePreview}`}>
+                        <span>{candidatePhones(item)[0]}</span>
+                        {candidatePhones(item).length > 1 ? (
+                          <span className={styles.phoneCount}>
+                            ещё {candidatePhones(item).length - 1}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="ui-text-muted">Телефон не указан</div>
+                    )}
                   </td>
+                  {reserve ? <>
+                    <td>{item.object && site}{candidateActiveAssignments(item).length ? managers : !item.object && <span className="ui-text-muted">Не назначен</span>}</td>
+                    <td>{stage}{item.latestFeedback && feedback}</td>
+                    <td>{sla}<div className="ui-text-muted" title={new Date(item.updatedAt).toLocaleString('ru-RU')}>Изменён {updated}</div></td>
+                  </> : <>
+                    <td>{stage}</td>
+                    <td>{site}</td>
+                    <td>{managers}</td>
+                    <td>{feedback}</td>
+                    <td>{sla}</td>
+                    <td title={new Date(item.updatedAt).toLocaleString('ru-RU')}>{updated}</td>
+                  </>}
                   <td className="registry-open-cell">
                     <RegistryOpenLink
                       href={`/candidates/${item.id}`}
@@ -508,7 +528,8 @@ export function CandidateRegistry({
                     />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </DataTable>
           <div data-prospects={workspaceHR || undefined} className={registryStyles.candidateMobileList}>

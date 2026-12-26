@@ -1,5 +1,8 @@
 'use client';
 
+import { AbsenceNavigation } from '@/features/employee-workspace/ui/people-navigation';
+import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
+import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { workspaceSystem } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -104,7 +107,7 @@ function UserAbsencesContent(): React.JSX.Element {
   const [fullMonth, setFullMonth] = useState(false);
   useEffect(() => {
     if (!workspaceSystem) return;
-    const media = window.matchMedia('(max-width: 1000px)');
+    const media = window.matchMedia('(max-width: 760px)');
     const sync = () => setCompact(media.matches);
     sync();
     media.addEventListener('change', sync);
@@ -113,8 +116,12 @@ function UserAbsencesContent(): React.JSX.Element {
   const firstOffset = (new Date(monthDays[0] + 'T00:00:00Z').getUTCDay() + 6) % 7;
   const monday = Math.floor((Math.max(0, monthDays.indexOf(today)) + firstOffset) / 7) * 7 - firstOffset;
   const start = period?.month === monthKey ? period.start : monday;
-  const weekly = compact && !fullMonth;
-  const displayedDays = weekly ? monthDays.slice(Math.max(start, 0), start + 7) : monthDays;
+  const [picked, setPicked] = useState('');
+  const weekly = workspaceSystem && !fullMonth;
+  const weekDays = monthDays.slice(Math.max(start, 0), start + 7);
+  const selected = weekDays.includes(picked) ? picked : weekDays.includes(today) ? today : weekDays[0];
+  const single = weekly && compact;
+  const displayedDays = single && selected ? [selected] : weekly ? weekDays : monthDays;
 
   const [items, setItems] = useState<UserAbsenceItem[]>([]);
   const [users, setUsers] = useState<UserAbsenceUserOption[]>([]);
@@ -130,7 +137,6 @@ function UserAbsencesContent(): React.JSX.Element {
   const mutationLock = useRef(false);
   const requestSequence = useRef(0);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedType, setSelectedType] = useState<UserAbsenceType | ''>('');
@@ -221,6 +227,8 @@ function UserAbsencesContent(): React.JSX.Element {
   const upcomingCount = visibleItems.filter((item) => item.startDate > today).length;
 
   const changeMonth = (year: number, month: number): void => {
+    setPeriod(null);
+    setPicked('');
     const query = new URLSearchParams(searchParams.toString());
     query.set('month', `${year}-${String(month).padStart(2, '0')}`);
     query.delete('from');
@@ -291,13 +299,36 @@ function UserAbsencesContent(): React.JSX.Element {
 
   const monthTitle = formatMonth(bounds.year, bounds.month);
 
+  const calendarInfo = <>
+      <div className={styles.legend} role="list" aria-label="Типы отсутствий">
+        {Object.entries(TYPE_LABELS).map(([type, label]) => (
+          <span className={styles.legendItem} role="listitem" key={type}>
+            <span className={`${styles.legendSwatch} ${styles[type]}`} aria-hidden="true" />
+            {label}
+          </span>
+        ))}
+      </div>
+
+      {accessCurrent ? <div className={styles.summary}>
+        <div className={styles.summaryItem}><strong>{todayCount}</strong><span>отсутствуют сегодня</span></div>
+        <div className={styles.summaryItem}><strong>{upcomingCount}</strong><span>запланировано в месяце</span></div>
+      </div> : null}
+
+  </>;
+
   return (
     <div className={styles.root}>
-      <h1 className={workspaceSystem ? 'ws-module-title' : styles.visuallyHidden}>{workspaceSystem ? 'Календарь отсутствий' : 'Календарь пользователей'}</h1>
-      {workspaceSystem && <nav className="ws-jumps" aria-label="Вид календаря">
-        <a href="#absence-grid">По дням</a>
-        <a href="#absence-agenda-title">Записи за месяц</a>
-      </nav>}
+      {workspaceSystem ? (
+        <>
+          <div className="ws-registry-heading">
+            <h1 className="ws-module-title">Календарь отсутствий</h1>
+            {canCreate && <Button variant="primary" icon={<PlusIcon />} aria-label="Добавить отсутствие"
+              title="Добавить отсутствие" disabled={savePending || deletePending}
+              onClick={() => openCreate(weekly ? selected : monthDays.includes(today) ? today : monthDays[0])} />}
+          </div>
+          <AbsenceNavigation current="calendar" />
+        </>
+      ) : <h1 className={styles.visuallyHidden}>Календарь пользователей</h1>}
 
       <section className={styles.toolbar} aria-label="Управление календарём">
         <div className={styles.periodControls}>
@@ -309,11 +340,7 @@ function UserAbsencesContent(): React.JSX.Element {
           />
           <span className={styles.periodAnnouncement} aria-live="polite">{monthTitle}</span>
         </div>
-        {workspaceSystem && <Button className="ws-filter-toggle" aria-expanded={showFilters} aria-controls="absence-filters"
-          onClick={() => setShowFilters(open => !open)}>
-          Фильтры{[selectedType, selectedUserId, search.trim()].some(Boolean) ? ' · ' + [selectedType, selectedUserId, search.trim()].filter(Boolean).length : ''}
-        </Button>}
-        <div className={styles.filters} id={workspaceSystem ? 'absence-filters' : undefined} data-expanded={showFilters}>
+        <div className={styles.filters} id={workspaceSystem ? 'absence-filters' : undefined}>
           {canChooseUser ? (
             <Field label="Пользователь">
               <Select value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)}>
@@ -333,24 +360,11 @@ function UserAbsencesContent(): React.JSX.Element {
               {Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           </Field>
-          <Button size="lg" variant="primary" icon={<PlusIcon />} disabled={!canCreate || savePending || deletePending} onClick={() => openCreate()}>Добавить отсутствие</Button>
+          {!workspaceSystem && <Button size="lg" variant="primary" icon={<PlusIcon />} disabled={!canCreate || savePending || deletePending} onClick={() => openCreate()}>Добавить отсутствие</Button>}
         </div>
       </section>
 
-      <div className={styles.legend} role="list" aria-label="Типы отсутствий">
-        {Object.entries(TYPE_LABELS).map(([type, label]) => (
-          <span className={styles.legendItem} role="listitem" key={type}>
-            <span className={`${styles.legendSwatch} ${styles[type]}`} aria-hidden="true" />
-            {label}
-          </span>
-        ))}
-      </div>
-
-      {accessCurrent ? <div className={styles.summary}>
-        <div className={styles.summaryItem}><strong>{todayCount}</strong><span>отсутствуют сегодня</span></div>
-        <div className={styles.summaryItem}><strong>{upcomingCount}</strong><span>запланировано в месяце</span></div>
-      </div> : null}
-
+      {!workspaceSystem && calendarInfo}
       {error ? <Alert tone="warning" role="alert">{error}</Alert> : null}
       {checkingAccess ? <p role="status">Обновляем календарь и права доступа…</p> : accessCurrent && !canCreate ? <Alert tone="info">{selectedUserId ? 'Создание отсутствий для выбранного пользователя недоступно. Права изменения и удаления проверяются отдельно для каждой записи.' : 'Нет пользователей, для которых разрешено создание отсутствий. Доступные действия показаны у каждой записи.'}</Alert> : null}
 
@@ -372,17 +386,33 @@ function UserAbsencesContent(): React.JSX.Element {
       <section id={workspaceSystem ? 'absence-grid' : undefined} className={styles.calendarSurface} aria-label={`Календарь отсутствий: ${monthTitle}`} aria-busy={checkingAccess}>
         {checkingAccess ? <div className={styles.empty}>Загрузка календаря…</div> : loadFailed ? <div className={styles.empty}><Button onClick={() => void load()}>Повторить загрузку календаря</Button></div> : visibleUsers.length === 0 ? <div className={styles.empty}>Пользователи не найдены.</div> : (
           <>
-          {compact && <div className={styles.weekBar}>
-            {weekly && displayedDays[0] && <>
+          {workspaceSystem && <div className={styles.weekBar}>
+            {weekly && weekDays[0] && <>
               <Button aria-label="Предыдущая неделя" disabled={start <= 0}
                 onClick={() => setPeriod({ month: monthKey, start: start - 7 })}>‹</Button>
-              <strong aria-live="polite">{formatDay(displayedDays[0])} – {formatDay(displayedDays[displayedDays.length - 1] ?? displayedDays[0])}</strong>
+              <strong aria-live="polite">{formatDay(weekDays[0])} – {formatDay(weekDays[weekDays.length - 1] ?? weekDays[0])}</strong>
               <Button aria-label="Следующая неделя" disabled={start + 7 >= monthDays.length}
                 onClick={() => setPeriod({ month: monthKey, start: start + 7 })}>›</Button>
             </>}
-            <Button onClick={() => setFullMonth(!fullMonth)}>{weekly ? 'Весь месяц' : 'По неделям'}</Button>
+            <Button variant="ghost" onClick={() => {
+              changeMonth(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
+              setFullMonth(false);
+            }}>Сегодня</Button>
+            <OverflowMenu triggerLabel="Вид календаря" items={[
+              { key: 'mode', label: weekly ? 'Весь месяц' : 'По неделям', onSelect: () => setFullMonth(!fullMonth) },
+              { key: 'agenda', label: 'Записи за месяц', onSelect: () => document.getElementById('absence-agenda-title')?.focus() },
+            ]} />
           </div>}
-          <div className={styles.gridScroll} data-week={weekly || undefined} role="region"
+          {single && <div className={styles.dayPicker} role="group" aria-label="День недели">
+            {weekDays.map(date => (
+              <button type="button" key={date} aria-label={formatDay(date)} aria-pressed={selected === date}
+                aria-current={date === today ? 'date' : undefined} onClick={() => setPicked(date)}>
+                {new Intl.DateTimeFormat('ru-RU', { weekday: 'short', timeZone: 'UTC' }).format(new Date(date))}
+                <strong>{Number(date.slice(-2))}</strong>
+              </button>
+            ))}
+          </div>}
+          <div className={styles.gridScroll} data-single={single || undefined} data-week={weekly || undefined} role="region"
             aria-label={weekly ? 'Дни выбранной недели в этом месяце' : 'Календарь по дням; прокручивайте по горизонтали'}>
             <table className={styles.calendarGrid}>
               <thead><tr><th scope="col" className={styles.personHeader}>Пользователь</th>{displayedDays.map((date) => {
@@ -391,7 +421,10 @@ function UserAbsencesContent(): React.JSX.Element {
                 return <th scope="col" key={date} aria-label={formatDay(date)} className={`${styles.dayHeader} ${date === today ? styles.today : ''}`}><span>{weekDay}</span><strong>{day}</strong></th>;
               })}</tr></thead>
               <tbody>{visibleUsers.map((entry) => <tr key={entry.id}>
-                <th scope="row" className={styles.personCell}><strong>{entry.fullName || entry.login}</strong><small>{entry.login}</small></th>
+                <th scope="row" className={styles.personCell}><div className={styles.person}>
+                  {weekly && <UserAvatar fullName={entry.fullName || entry.login} size="small" variant="soft" decorative />}
+                  <div><strong>{entry.fullName || entry.login}</strong><small>{entry.login}</small></div>
+                </div></th>
                 {displayedDays.map((date) => {
                   const item = eventForDay(visibleItems, entry.id, date);
                   const canEdit = accessCurrent && item?.capabilities?.canUpdate === true;
@@ -399,8 +432,8 @@ function UserAbsencesContent(): React.JSX.Element {
                   const comment = item?.capabilities?.canViewPrivateReasons ? item.comment : null;
                   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
                   return <td key={date} className={`${styles.dayCell} ${weekday === 0 || weekday === 6 ? styles.weekend : ''} ${date === today ? styles.today : ''}`}>
-                    {item ? <button type="button" className={`${styles.event} ${styles[item.absenceType]}`} title={`${eventLabel(item)}${comment ? `\n${comment}` : ''}`} aria-label={`${entry.fullName}, ${date}, ${eventLabel(item)}${comment ? `, ${comment}` : ''}${canEdit ? ', изменить' : ''}`} onClick={() => canEdit ? openEdit(item) : undefined} disabled={!canEdit || savePending || deletePending}><span>{weekly ? TYPE_LABELS[item.absenceType].slice(0, 2) : item.startDate === date ? TYPE_LABELS[item.absenceType] : ' '}</span></button>
-                      : canCreateForUser ? <button type="button" className={styles.addDay} disabled={savePending || deletePending} aria-label={`Добавить отсутствие: ${entry.fullName}, ${formatDay(date)}`} onClick={() => openCreate(date, entry.id)}>+</button> : null}
+                    {item ? <button type="button" className={`${styles.event} ${styles[item.absenceType]}`} title={`${eventLabel(item)}${comment ? `\n${comment}` : ''}`} aria-label={`${entry.fullName}, ${date}, ${eventLabel(item)}${comment ? `, ${comment}` : ''}${canEdit ? ', изменить' : ''}`} onClick={() => canEdit ? openEdit(item) : undefined} disabled={!canEdit || savePending || deletePending}><span>{single ? TYPE_LABELS[item.absenceType] : weekly ? TYPE_LABELS[item.absenceType].slice(0, 2) : item.startDate === date ? TYPE_LABELS[item.absenceType] : ' '}</span></button>
+                      : canCreateForUser ? <button type="button" className={styles.addDay} disabled={savePending || deletePending} aria-label={`Добавить отсутствие: ${entry.fullName}, ${formatDay(date)}`} onClick={() => openCreate(date, entry.id)}>+</button> : weekly ? <span aria-hidden="true">—</span> : null}
                   </td>;
                 })}
               </tr>)}</tbody>
@@ -410,8 +443,9 @@ function UserAbsencesContent(): React.JSX.Element {
         )}
       </section>
 
+      {workspaceSystem && calendarInfo}
       <section className={styles.agenda} aria-labelledby="absence-agenda-title">
-        <h2 id="absence-agenda-title">Записи за месяц</h2>
+        <h2 id="absence-agenda-title" tabIndex={-1}>Записи за месяц</h2>
         {checkingAccess ? <p className={styles.agendaEmpty}>Загрузка записей…</p> : loadFailed ? <p className={styles.agendaEmpty}>Записи не загружены.</p> : visibleItems.length === 0 ? <p className={styles.agendaEmpty}>По текущим условиям отсутствий не найдено.</p> : visibleItems.map((item) => {
           const canEdit = accessCurrent && item.capabilities?.canUpdate === true;
           const canDeleteItem = accessCurrent && item.capabilities?.canDelete === true;

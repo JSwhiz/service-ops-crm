@@ -126,11 +126,45 @@
 }
 
 .createColumn { display: contents; }
-:global([data-people=create]) .createColumn { display: block; min-width: 0; }
-:global([data-people=create]) .form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-:global([data-people=create]) .requiredNote { grid-column: 1 / -1; margin: 0; }
-:global([data-people=create]) .section { grid-template-columns: minmax(0, 1fr); }
+.form[data-workspace-person] .createColumn { display: block; min-width: 0; }
+.form[data-workspace-person] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.form[data-workspace-person] .section { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 16px 24px; }
+.form[data-workspace-person] .fieldset:first-of-type .section { padding-top: 0; }
+.form[data-workspace-person] .sectionTitle { font-size: 19px; line-height: 24px; letter-spacing: -.025em; }
+.form[data-workspace-person] .fieldset:not([data-section=work]) .grid { grid-template-columns: minmax(0, 1fr); }
+.form[data-workspace-person] .choices { display: grid; gap: 0; }
+.form[data-workspace-person] .sectionDescription { font-size: 13px; }
+.form[data-workspace-person] .fieldset[data-section=contacts] .sectionHeading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.form[data-workspace-person] .requiredNote { margin: 0; font-size: 12px; }
+.form[data-workspace-person] .fieldset[data-section=documents] + .fieldset .sectionHeading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.form[data-workspace-person] :is(input:not([type=checkbox]), textarea, select):not(:focus):not([aria-invalid=true]):not(:disabled) {
+  background: var(--ui-canvas);
+  border-color: transparent transparent var(--ui-border);
+}
 @media (min-width: 1050px) {
-  :global([data-people=create]) .form { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: 64px; }
-  :global([data-people=create]) .createColumn:last-child .grid { grid-template-columns: minmax(0, 1fr); }
+  .form[data-workspace-person] { grid-template-columns: minmax(0, 1.59fr) minmax(0, 1fr); column-gap: 62px; }
+  .form[data-workspace-person] .createColumn:last-child { position: relative; }
+  .form[data-workspace-person] .createColumn:last-child::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 -24px;
+    border-left: 1px solid var(--ui-border);
+  }
+  .form[data-workspace-person] .sectionDescription { line-height: 1.3; }
+  .form[data-workspace-person] .grid { gap: 16px 12px; }
+  .form[data-workspace-person] .fieldset[data-section=mode] .grid { row-gap: 12px; }
+}
+@media (max-width: 760px) {
+  .form[data-workspace-person] :is(input:not([type=checkbox]),textarea,select) { min-height: 44px; font-size: 16px; }
 }

@@ -201,12 +201,14 @@ export function UserAbsenceCreateDialog(): React.JSX.Element {
               <DatePicker min={draft.value.startDate} value={draft.value.endDate} displayFormat="short" required disabled={busy} onChange={(value) => update('endDate', value)} />
             </Field>
             {showComment ? <Field label="Комментарий" className={styles.fullWidth}>
-              <input value={draft.value.comment} onChange={(event) => update('comment', event.target.value)} placeholder="Необязательно" disabled={busy} />
+              {workspaceSystem ? (
+                <textarea value={draft.value.comment} onChange={(event) => update('comment', event.target.value)} disabled={busy} />
+              ) : <input value={draft.value.comment} onChange={(event) => update('comment', event.target.value)} placeholder="Необязательно" disabled={busy} />}
             </Field> : null}
           </div>
           {blockedReason ? <Alert tone="warning" role="status">{blockedReason}</Alert> : null}
           {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
-          {!loading && !created ? <Button disabled={busy} onClick={() => { setError(null); setLoadedAccessRevision(null); setRetry((value) => value + 1); }}>Обновить доступ</Button> : null}
+          {!loading && !created ? <Button variant={workspaceSystem ? 'ghost' : undefined} disabled={busy} onClick={() => { setError(null); setLoadedAccessRevision(null); setRetry((value) => value + 1); }}>Обновить доступ</Button> : null}
           {created ? <Alert tone="success" role="status">Отсутствие создано.</Alert> : null}
         </form>
     </FormDialog>

@@ -995,3 +995,57 @@ a.listTitle:hover {
   :global([data-people=directory]) .colStatus { width: 15%; }
   :global([data-people=directory]) .colPhone { width: 16%; }
 }
+
+:global([data-people=profile]) .identity small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+:global([data-people=profile]) .sectionTitle { font-size: 20px; letter-spacing: -.025em; }
+:global([data-people=profile]) .identity > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1001px) {
+  :global([data-people=profile]) .scheduleBody {
+    grid-template-columns: minmax(0, 1.65fr) minmax(292px, 1fr);
+    gap: 30px;
+    align-items: start;
+  }
+  :global([data-people=profile]) .sidePanel { border: 0; min-height: 0; }
+  :global([data-people=profile]) .sideList { border: 0; overflow: visible; flex: auto; }
+  :global([data-people=profile]) .day { min-height: 60px; }
+}
+.scheduleHeader[data-compact] .sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 8px;
+}
+.scheduleHeader[data-compact] .sectionActions > :global(.ui-button) {
+  width: auto;
+  padding-inline: 10px;
+  flex: 1 1 auto;
+  font-size: 13px;
+  min-height: 44px;
+}
+:global([data-people=profile]) .calendar { border-radius: var(--ui-radius-md); }
+:global([data-people=profile]) .day:has(.dayToday) { box-shadow: inset 0 0 0 1px var(--ui-accent); background: var(--ui-canvas); }
+:global([data-people=profile]) .dayToday { color: var(--ui-accent); background: transparent; font-weight: 650; }
+
+:global([data-people=profile]) .headerBlock[data-editing]:empty { display: none; }
+:global([data-people=profile]) .formSurface:has([data-people=edit]) { padding: 0; border: 0; box-shadow: none; overflow: visible; }
+:global([data-people=edit]) .formActions {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 0;
+  background: var(--ui-surface);
+}
+:global([data-people=edit]) .formActions :global(.ui-button) { min-height: 44px; border-radius: 24px; }
+@media (max-width: 760px) {
+  :global([data-dock] [data-people=edit]) .formActions { bottom: var(--ws-dock-height); }
+}
