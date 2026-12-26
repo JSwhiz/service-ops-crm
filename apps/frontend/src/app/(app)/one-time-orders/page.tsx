@@ -213,6 +213,14 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
       <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span><span className="workspace-create-label">Создать заказ</span>
     </CreateNavigationLink>
   ) : null;
+  const quickFilters = !reviewOnly ? <div className={orderStyles.quickFilters} aria-label="Быстрые фильтры заказов">
+      {activeOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ activeOn: null, page: null })}>Заказы на {formatDate(activeOn)}</Button> : null}
+      {withoutAttendanceOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ withoutAttendanceOn: null, page: null })}>Без отметки за {formatDate(withoutAttendanceOn)}</Button> : null}
+      <Button variant={withoutDate ? 'primary' : 'ghost'} aria-pressed={withoutDate} onClick={() => replaceQuery({ withoutDate: withoutDate ? null : 'true', page: null })}>Без даты</Button>
+      <Button variant={withoutActiveManager ? 'primary' : 'ghost'} aria-pressed={withoutActiveManager} onClick={() => replaceQuery({ withoutActiveManager: withoutActiveManager ? null : 'true', page: null })}>Без менеджера</Button>
+      <Button variant={status === 'in_progress' ? 'primary' : 'ghost'} aria-pressed={status === 'in_progress'} onClick={() => replaceQuery({ status: status === 'in_progress' ? null : 'in_progress', page: null })}>В работе</Button>
+      {(activeOn || withoutAttendanceOn || withoutDate || withoutActiveManager || status) ? <Button variant="ghost" onClick={() => replaceQuery({ activeOn: null, withoutAttendanceOn: null, withoutDate: null, withoutActiveManager: null, status: null, page: null })}>Сбросить</Button> : null}
+    </div> : null;
   const catalog = canManageSpecificationCatalog
     ? <ButtonLink href="/one-time-orders/specification-catalog">Каталог ТЗ</ButtonLink>
     : null;
@@ -222,14 +230,7 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
       {!reviewOnly ? <div className="ui-inline">{catalog}{create}</div> : null}
     </div> : null}
     {workspaceOrders && !reviewOnly ? <OrderNavigation current="orders" /> : null}
-    {!reviewOnly ? <div className={orderStyles.quickFilters} aria-label="Быстрые фильтры заказов">
-      {activeOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ activeOn: null, page: null })}>Заказы на {formatDate(activeOn)}</Button> : null}
-      {withoutAttendanceOn ? <Button variant="primary" aria-pressed onClick={() => replaceQuery({ withoutAttendanceOn: null, page: null })}>Без отметки за {formatDate(withoutAttendanceOn)}</Button> : null}
-      <Button variant={withoutDate ? 'primary' : 'ghost'} aria-pressed={withoutDate} onClick={() => replaceQuery({ withoutDate: withoutDate ? null : 'true', page: null })}>Без даты</Button>
-      <Button variant={withoutActiveManager ? 'primary' : 'ghost'} aria-pressed={withoutActiveManager} onClick={() => replaceQuery({ withoutActiveManager: withoutActiveManager ? null : 'true', page: null })}>Без менеджера</Button>
-      <Button variant={status === 'in_progress' ? 'primary' : 'ghost'} aria-pressed={status === 'in_progress'} onClick={() => replaceQuery({ status: status === 'in_progress' ? null : 'in_progress', page: null })}>В работе</Button>
-      {(activeOn || withoutAttendanceOn || withoutDate || withoutActiveManager || status) ? <Button variant="ghost" onClick={() => replaceQuery({ activeOn: null, withoutAttendanceOn: null, withoutDate: null, withoutActiveManager: null, status: null, page: null })}>Сбросить</Button> : null}
-    </div> : null}
+    {!workspaceOrders && quickFilters}
     <RegistryToolbar
       layout={workspaceOrders ? 'workspace' : 'default'}
       searchValue={searchInput}
@@ -246,6 +247,7 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
         {create}
       </> : null}
     />
+    {workspaceOrders && quickFilters}
     {isLoading ? <div className="ui-empty-state">Загрузка...</div> : error ? <Alert tone="warning">{error}</Alert> : reviewOnly ? <ReviewTable reviews={reviews} /> : <OneTimeOrderListTable items={result.items} sortBy={sortBy} sortDirection={sortDirection} onSort={(field) => replaceQuery({ sortBy: field, sortDirection: field === sortBy ? (sortDirection === 'asc' ? 'desc' : 'asc') : field === 'title' ? 'asc' : 'desc', page: null })} />}
     {!isLoading && !error ? <TablePagination page={currentPage} totalPages={totalPages} label={reviewOnly ? 'Страницы отзывов' : 'Страницы разовых заказов'}
       summary={total > 0 ? `Показано ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, total)} из ${total}` : 'Записей не найдено'}

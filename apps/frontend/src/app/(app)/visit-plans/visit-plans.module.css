@@ -109,3 +109,18 @@
     width: 100%;
   }
 }
+
+.page[data-orders] .dateToolbar { gap: 12px 20px; align-items: end; }
+.page[data-orders] .dateField :global(.ui-field__label),
+.page[data-orders] .managerField :global(.ui-field__label) { font-size: 13px; font-weight: 500; }
+.page[data-orders] :global(.ui-empty-state) {
+  border: 0;
+  background: transparent;
+  padding: 32px 0;
+  text-align: center;
+  justify-items: center;
+}
+@media (max-width: 760px) {
+  .page[data-orders] .managerField { max-width: none; }
+  .page[data-orders] .dateToolbar { gap: 8px; }
+}
