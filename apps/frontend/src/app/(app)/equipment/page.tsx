@@ -99,7 +99,7 @@ export default function EquipmentPage(): React.JSX.Element {
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             searchValue={search}
             searchLabel="Поиск по оборудованию"
-            searchPlaceholder="Название, инвентарный или серийный номер"
+            searchPlaceholder={workspaceResources ? "Название или номер" : "Название, инвентарный или серийный номер"}
             onSearchChange={setSearch}
             activeFilters={status ? [{
               id: 'status', label: 'Статус', value: status, options: statusOptions,

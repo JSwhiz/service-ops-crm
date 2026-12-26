@@ -472,9 +472,23 @@ export default function AccountabilityPage(): React.JSX.Element {
     );
   }
 
+  const workspaceTabs = workspaceSections.length > 1 ? (
+    <WorkspaceTabs
+      items={workspaceSections}
+      value={activeWorkspaceSection}
+      onChange={changeWorkspaceSection}
+      label="Рабочие разделы подотчёта"
+    />
+  ) : null;
+
   return (
     <>
-      <PageTitle title="Подотчёт" />
+      {workspaceFinance ? (
+        <header className="ledger-heading">
+          <PageTitle title="Подотчёт" />
+          {workspaceTabs}
+        </header>
+      ) : <PageTitle title="Подотчёт" />}
 
       <div className={`ui-page ${accountabilityStyles.accountabilityWorkspace}`}>
         {!canAccessAccountability && !canDiscoverAccountabilityReview ? (
@@ -508,14 +522,7 @@ export default function AccountabilityPage(): React.JSX.Element {
             </aside>
           )}
         <div className={workspaceFinance ? 'ledger-account' : 'ui-stack ui-stack--lg'}>
-        {workspaceSections.length > 1 ? (
-          <WorkspaceTabs
-            items={workspaceSections}
-            value={activeWorkspaceSection}
-            onChange={changeWorkspaceSection}
-            label="Рабочие разделы подотчёта"
-          />
-        ) : null}
+        {!workspaceFinance && workspaceTabs}
 
         {canOpenOwnLedger || (ownView && ownView.account.user.id === user?.id) ? (
         <section

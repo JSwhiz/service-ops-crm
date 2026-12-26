@@ -198,13 +198,36 @@
     font-size: 15px;
   }
   [data-module] table[data-list] tbody tr td[colspan] { grid-column: 1/-1; }
-  [data-module] table[data-list=stock] tbody tr,
   [data-module] table[data-list=partners] tbody tr { grid-template-columns: 1fr 1fr 34px; }
   [data-module] table:is([data-list=stock],[data-list=partners]) tbody tr td:first-child { grid-column: 1/3; }
   [data-module] table:is([data-list=stock],[data-list=partners]) tbody tr td:last-child:not([colspan]) { grid-column: 3; grid-row: 1/4; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(4) { grid-row: 2; grid-column: 2; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(6) { grid-row: 3; grid-column: 2; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(7) { grid-row: 5; grid-column: 1; }
+  [data-module] table[data-list=stock] tbody tr {
+    grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 44px;
+    grid-template-areas:
+      "name stock open"
+      "category unit open"
+      "price value open"
+      "status count open";
+    padding: 10px 0;
+    gap: 3px 6px;
+  }
+  [data-module] table[data-list=stock] tbody tr td:first-child:not([colspan]) { grid-area: name; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(2) { grid-area: category; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(3) { grid-area: unit; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(4) {
+    grid-area: stock;
+    font-weight: 600;
+    color: var(--ui-text);
+    font-size: 15px;
+  }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(4)::before { content: none; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(5) { grid-area: price; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(6) { grid-area: value; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(7) { grid-area: status; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(8) { grid-area: count; }
+  [data-module] table[data-list=stock] tbody tr td[data-column]:not(:nth-child(5)) { text-align: right; }
+  [data-module] table[data-list=stock] tbody tr td.registry-open-cell:last-child { grid-area: open; }
+  [data-module] table[data-list=stock] .registry-open-cell a { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
   [data-module] table[data-list=sizes] tbody tr td:last-child { grid-column: 1/-1; }
   [data-module] table[data-list=users] tbody tr { grid-template-columns: minmax(0,1fr) auto; padding: 12px; }
   [data-module] table[data-list=users] tbody tr td:first-child { grid-column: 1; }
@@ -292,8 +315,8 @@
     gap: 16px 24px;
     align-items: start;
   }
-  .ledger-layout:has(.ledger-owners) .ledger-account { border-left: 1px solid var(--ui-border); padding-left: 28px; }
-  .ledger-owners { display: grid; align-content: start; position: sticky; top: 108px; max-height: calc(100dvh - 132px); overflow: auto; }
+  .ledger-layout:has(.ledger-owners) .ledger-account { padding-left: 8px; }
+  .ledger-owners { display: grid; align-content: start; position: sticky; top: 16px; max-height: calc(100dvh - 94px); overflow: auto; border-right: 1px solid var(--ui-border); padding-right: 16px; }
   .ledger-owners button {
     display: flex;
     text-align: left;
@@ -325,7 +348,13 @@
   border: 1px solid transparent; padding: 8px 14px; min-height: 40px; margin-block: 10px 6px;
 }
 .ledger-layout input[type=search]:focus { outline: 2px solid var(--ui-focus-border); }
-.ledger-owners button strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-owners button strong {
+  flex: none;
+  max-width: 60%;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 [data-module] [data-ledger] [data-money] { order: -1; }
 [data-module] [data-ledger] [data-money] dl:only-child {
   grid-template-columns: minmax(0,1.4fr) repeat(2,minmax(0,1fr));
@@ -510,4 +539,83 @@
 @media (max-width: 760px) {
   [data-stock-card].ui-stack, [data-stock-card] .hero-card.ui-stack { gap: 8px; }
   [data-stock-card] .ws-movement > summary { min-height: 44px; }
+}
+
+.ledger-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 12px;
+}
+.ledger-heading > * { min-width: 0; }
+.ledger-heading h1 { margin: 0; }
+.ledger-owners button span { overflow-wrap: anywhere; min-width: 0; }
+.ledger-owners button[aria-pressed=true] strong { color: var(--ui-accent); }
+.ledger-account [data-ledger] { gap: 8px; }
+.ledger-account [data-ledger] .accountability-account-overview .hero-meta { margin-block: 0; font-size: 14px; font-weight: 550; }
+.ledger-account [data-ledger] > section > .ui-surface:has([data-money]) {
+  padding: 0;
+  gap: 10px !important;
+}
+.ledger-account [data-ledger] > section > .ui-surface:has([data-money]) > .ui-button { justify-self: start; }
+.ledger-account [data-ledger] .ledger-history { padding-top: 0; }
+.ledger-account [data-ledger] .ledger-history h3 { margin-top: 6px; font-weight: 550; }
+[data-module=accountability] .ledger-account [data-ledger] [data-money] dl:only-child > div {
+  padding: 0;
+  gap: 4px;
+}
+[data-module=accountability] .ledger-account [data-ledger] [data-money] dd { margin: 0; font-size: 17px; }
+[data-module=accountability] .ledger-account [data-ledger] [data-money] [data-balance] dd {
+  font-size: 36px;
+  color: var(--ui-accent-pressed);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -.035em;
+}
+@media (max-width: 760px) {
+  .ledger-heading { align-items: flex-start; margin-bottom: 6px; }
+  [data-module=accountability] .ledger-account [data-ledger] [data-money] dl:only-child {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 10px 12px;
+    padding: 0;
+  }
+  .ledger-account [data-ledger] .ledger-history button { min-height: 44px; }
+}
+
+[data-module=inventory] [data-list=stock] td:first-child a,
+[data-module=rubber-mats] [data-list=mats] td:first-child a {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+[data-module=inventory] [data-list=stock] td:first-child a:hover,
+[data-module=rubber-mats] [data-list=mats] td:first-child a:hover { color: var(--ui-accent); text-decoration: underline; }
+@media (min-width: 761px) {
+  [data-module] [data-list=stock] tr > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8)) { text-align: right; }
+  [data-module] [data-list=stock] td:nth-child(4) { font-weight: 600; color: var(--ui-text); }
+  [data-module] [data-list=stock] td:not(:first-child,:nth-child(4)) { font-size: 13px; color: var(--ui-text-secondary); }
+}
+
+.ws-rights { overflow: auto; scrollbar-gutter: stable; }
+.ws-rights dl > div { gap: 12px; }
+.ws-rights dt { min-width: 0; }
+.ws-users button { min-height: 52px; }
+@media (max-width: 760px) {
+  [data-module=settings] table[data-list=users] tbody tr {
+    padding: 12px 4px;
+    grid-template-columns: minmax(0,1fr) minmax(0,38%);
+    gap: 6px;
+  }
+  [data-module=settings] table[data-list=users] tbody tr td:last-child button {
+    white-space: normal;
+    font-size: 13px;
+    min-height: 44px;
+    padding: 6px 9px;
+  }
+  [data-module=settings] table[data-list=users] tbody tr td:first-child span {
+    display: block;
+    font-size: 13px;
+    color: var(--ui-text-secondary);
+  }
 }
