@@ -54,3 +54,14 @@
     min-height: 70px;
   }
 }
+
+.root[data-ledger-queue] .header { justify-content: flex-start; gap: 5px; }
+.returnLink {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: var(--ui-text);
+}
+.returnLink:is(:hover, :focus-visible) { color: var(--ui-accent); background: var(--ui-canvas); }

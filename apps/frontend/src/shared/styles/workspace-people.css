@@ -502,6 +502,7 @@
   .people-mobile-info { padding-left: 42px; color: var(--ui-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
   [data-person] details { grid-column: 1/-1; }
   [data-person] details:not([open]) { position: absolute; top: 0; right: 0; }
+  [data-person] details:not([open]) > :not(summary) { display: none; }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
   .people-mobile-count, [data-people=directory] [data-person] {
@@ -721,4 +722,26 @@ dialog.person-dialog :is(input:not([type=checkbox],[type=radio]),textarea,.searc
     overflow-y: visible;
   }
   .app-shell[data-dock] [data-people=edit] :is(input,textarea,button) { scroll-margin-block-end: calc(var(--ws-dock-height) + 82px); }
+}
+
+@media (max-width: 760px) {
+  [data-people=sheet] .sheet-mobile-totals div[aria-label="Итоги табеля"] {
+    grid-template-columns: minmax(0,1fr);
+    max-width: 100%;
+    overflow: visible;
+  }
+  [data-people=sheet] .sheet-mobile-totals div[aria-label="Итоги табеля"] > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+    border: 0;
+    min-width: 0;
+  }
+  [data-people=sheet] .sheet-mobile-totals div[aria-label="Итоги табеля"] :is(strong,span) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-people=sheet] [data-people-grid] .sheet-employee button { min-height: 32px; }
 }

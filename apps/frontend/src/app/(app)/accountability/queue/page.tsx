@@ -2,7 +2,7 @@
 
 import { workspaceFinance } from '@/shared/config/workspace';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
-import { ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
+import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -181,11 +181,14 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
   return (
     <div className={styles.root} data-ledger-queue={workspaceFinance || undefined}>
       <header className={styles.header}>
+        {workspaceFinance && <Link className={styles.returnLink} href="/accountability" aria-label="Счета" title="К счетам">
+          <ChevronLeftIcon size={20} />
+        </Link>}
         <h1>{workspaceFinance ? 'На проверке' : title}</h1>
-        <div className={styles.actions}>
-          {!workspaceFinance && <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>}
-          <Link className={styles.secondaryAction} href="/accountability">{workspaceFinance ? 'Счета' : 'Весь подотчёт'}</Link>
-        </div>
+        {!workspaceFinance && <div className={styles.actions}>
+          <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>
+          <Link className={styles.secondaryAction} href="/accountability">Весь подотчёт</Link>
+        </div>}
       </header>
 
       {workspaceFinance && <>

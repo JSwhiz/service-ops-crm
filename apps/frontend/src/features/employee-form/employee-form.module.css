@@ -168,3 +168,17 @@
 @media (max-width: 760px) {
   .form[data-workspace-person] :is(input:not([type=checkbox]),textarea,select) { min-height: 44px; font-size: 16px; }
 }
+
+@media (max-width: 1000px) {
+  .form[data-workspace-person] .fieldset[data-section=contacts] fieldset {
+    width: min(100%, 260px);
+    min-width: 0;
+    margin-block: 6px;
+  }
+  .form[data-workspace-person] .grid { row-gap: 18px; }
+  .form[data-workspace-person] .fieldset[data-section=contacts] input:not(:focus):not([aria-invalid=true]):not(:disabled) {
+    background: var(--ui-surface);
+    border-radius: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+}
