@@ -347,7 +347,7 @@ export function InventoryMovementForm({
         })();
       }}
     >
-      <div style={{ fontWeight: 600 }}>Новое движение</div>
+      <div className="movement-form-heading" style={{ fontWeight: 600 }}>Новое движение</div>
 
       <div
         style={{

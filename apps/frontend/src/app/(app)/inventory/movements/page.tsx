@@ -1,5 +1,7 @@
 'use client';
 
+import { Dialog } from '@/shared/ui/overlays';
+import { useWorkspaceLayer } from '@/shared/ui/app-shell/use-workspace-layer';
 import { InventoryHeading } from '../inventory-heading';
 import { workspaceResources } from '@/shared/config/workspace';
 import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
@@ -75,7 +77,9 @@ export default function InventoryMovementsPage(): React.JSX.Element {
   const [selectedSnapshot, setSelectedSnapshot] = useState<ReadSnapshot<InventoryItem[]> | null>(null);
   const [objectSnapshot, setObjectSnapshot] = useState<ReadSnapshot<InventoryObjectReference[]> | null>(null);
   const [orderSnapshot, setOrderSnapshot] = useState<ReadSnapshot<InventoryOneTimeOrderReference[]> | null>(null);
+  const layer = useWorkspaceLayer(accessRevision, !canAccessInventory || !workspaceResources);
   const [createOpen, setCreateOpen] = useState(false);
+  const [draftOpened, setDraftOpened] = useState(false);
   const [movementQuery, setMovementQuery] = useState('');
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [movementType, setMovementType] = useState('');
@@ -259,6 +263,58 @@ export default function InventoryMovementsPage(): React.JSX.Element {
     </div>
   );
 
+  // The form stays mounted during a dismissal. Keep in-flight uploads and
+  // completed row ids while the current actor can access this page.
+  const movementForm = (
+    <div className="ui-stack">
+      <Surface padding="md">
+        <Field label={workspaceResources ? 'Поиск по каталогу' : 'Поиск номенклатуры на сервере'}>
+          <input value={itemSearch} onChange={(event) => { setItemSearch(event.target.value); setItemPage(1); }} placeholder="Название, категория или единица" />
+        </Field>
+        {!catalog ? <LoadingState label="Загружаем страницу номенклатуры…" /> : catalog.error ? <Alert tone="warning">{catalog.error}</Alert> : catalog.data ? <TablePagination
+          page={catalog.data.page} totalPages={catalog.data.totalPages} label="Страницы номенклатуры для движения"
+          summary={workspaceResources && catalog.data.totalPages < 2 ? `Найдено позиций: ${catalog.data.total}` : `На этой странице ${catalog.data.items.length} из ${catalog.data.total} позиций. Выбранные позиции сохраняются отдельно.`}
+          onPageChange={setItemPage}
+        /> : null}
+        {selection?.error ? <Alert tone="warning">{selection.error}</Alert> : null}
+        {!objects ? <LoadingState label="Проверяем объекты…" /> : objects.error ? <Alert tone="warning">{objects.error}</Alert> : null}
+        {!orders ? <LoadingState label="Проверяем заказы…" /> : orders.error ? <Alert tone="warning">{orders.error}</Alert> : null}
+        <Button onClick={() => setReload((value) => value + 1)}>Обновить списки и права</Button>
+      </Surface>
+      <InventoryMovementForm
+        strictScope
+        scopeReady={scopeReady}
+        onSelectedItemIdsChange={rememberSelection}
+        items={items}
+        objectOptions={objectOptions}
+        oneTimeOrderOptions={oneTimeOrderOptions}
+        canCreateMovement={capabilities?.canCreateInventoryMovement ?? false}
+        canCreateReceipt={capabilities?.canCreateInventoryReceipt ?? false}
+        canIssueToObject={capabilities?.canIssueInventoryToObject ?? false}
+        canIssueToOneTimeOrder={
+          capabilities?.canIssueInventoryToOneTimeOrder ?? false
+        }
+        canReturn={capabilities?.canReturnInventory ?? false}
+        canWriteoff={capabilities?.canWriteoffInventory ?? false}
+        canAdjust={capabilities?.canAdjustInventory ?? false}
+        onSubmit={async ({ payload }) => {
+          const created = await createInventoryMovement(payload);
+          return created;
+        }}
+        onAttachEvidence={async (movementId, files) => {
+          await Promise.all(files.map((file) => uploadFileToEntity({
+            entityType: 'inventory_movement',
+            entityId: movementId,
+            file,
+          })));
+        }}
+        onRefresh={async () => {
+          setReload((value) => value + 1);
+        }}
+      />
+    </div>
+  );
+
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
       {!workspaceResources && <BackLink href="/inventory">Расходники</BackLink>}
@@ -269,7 +325,12 @@ export default function InventoryMovementsPage(): React.JSX.Element {
       ) : null}
       <AccessSnapshotBoundary blocked={!canAccessInventory}>
         <div className="ui-stack ui-stack--lg">
-          {workspaceResources && <InventoryHeading current="movements"></InventoryHeading>}
+          {workspaceResources && <InventoryHeading current="movements">
+            <Button variant="primary" icon={<PlusIcon />} aria-haspopup="dialog"
+              onClick={() => { setDraftOpened(true); layer.open('movement'); }}>
+              Движение
+            </Button>
+          </InventoryHeading>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
             showSearch={workspaceResources && canReadMovements}
             searchValue={movementQuery}
@@ -278,7 +339,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
             onSearchChange={setMovementQuery}
             activeFilters={activeFilters}
             availableFilters={availableFilters}
-            actions={(
+            actions={workspaceResources ? undefined : (
               <Button
                 variant={createOpen ? 'default' : 'primary'}
                 icon={createOpen ? undefined : <PlusIcon />}
@@ -289,51 +350,12 @@ export default function InventoryMovementsPage(): React.JSX.Element {
             )}
           />
 
-          {createOpen ? <Surface padding="md">
-            <Field label="Поиск номенклатуры на сервере">
-              <input value={itemSearch} onChange={(event) => { setItemSearch(event.target.value); setItemPage(1); }} placeholder="Название, категория или единица" />
-            </Field>
-            {!catalog ? <LoadingState label="Загружаем страницу номенклатуры…" /> : catalog.error ? <Alert tone="warning">{catalog.error}</Alert> : catalog.data ? <TablePagination
-              page={catalog.data.page} totalPages={catalog.data.totalPages} label="Страницы номенклатуры для движения"
-              summary={`На этой странице ${catalog.data.items.length} из ${catalog.data.total} позиций. Выбранные позиции сохраняются отдельно.`}
-              onPageChange={setItemPage}
-            /> : null}
-            {selection?.error ? <Alert tone="warning">{selection.error}</Alert> : null}
-            {!objects ? <LoadingState label="Проверяем объекты…" /> : objects.error ? <Alert tone="warning">{objects.error}</Alert> : null}
-            {!orders ? <LoadingState label="Проверяем заказы…" /> : orders.error ? <Alert tone="warning">{orders.error}</Alert> : null}
-            <Button onClick={() => setReload((value) => value + 1)}>Обновить списки и права</Button>
-          </Surface> : null}
-          {createOpen ? <InventoryMovementForm
-            strictScope
-            scopeReady={scopeReady}
-            onSelectedItemIdsChange={rememberSelection}
-            items={items}
-            objectOptions={objectOptions}
-            oneTimeOrderOptions={oneTimeOrderOptions}
-            canCreateMovement={capabilities?.canCreateInventoryMovement ?? false}
-            canCreateReceipt={capabilities?.canCreateInventoryReceipt ?? false}
-            canIssueToObject={capabilities?.canIssueInventoryToObject ?? false}
-            canIssueToOneTimeOrder={
-              capabilities?.canIssueInventoryToOneTimeOrder ?? false
-            }
-            canReturn={capabilities?.canReturnInventory ?? false}
-            canWriteoff={capabilities?.canWriteoffInventory ?? false}
-            canAdjust={capabilities?.canAdjustInventory ?? false}
-            onSubmit={async ({ payload }) => {
-              const created = await createInventoryMovement(payload);
-              return created;
-            }}
-            onAttachEvidence={async (movementId, files) => {
-              await Promise.all(files.map((file) => uploadFileToEntity({
-                entityType: 'inventory_movement',
-                entityId: movementId,
-                file,
-              })));
-            }}
-            onRefresh={async () => {
-              setReload((value) => value + 1);
-            }}
-          /> : null}
+          {workspaceResources ? (
+            <Dialog key={user?.id} open={layer.layer === 'movement'} onOpenChange={() => layer.close()}
+              title="Движение расходников" className={inventoryStyles.movementDialog}>
+              {draftOpened && movementForm}
+            </Dialog>
+          ) : createOpen ? movementForm : null}
 
           {!canReadMovements ? <Alert tone="info">Просмотр истории движений недоступен. Разрешённые операции можно выполнить в форме.</Alert> : isLoading || (loadedHistoryKey !== historyKey && !error) ? (
             <LoadingState label="Загружаем движения…" />
