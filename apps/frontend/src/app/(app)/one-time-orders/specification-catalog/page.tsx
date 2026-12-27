@@ -32,6 +32,7 @@ import {
 import { PencilIcon } from "@/shared/ui/icons/icons";
 import { MediaActionIcon } from "@/shared/ui/app-shell/media-action-icon";
 import { ConfirmDialog } from "@/shared/ui/overlays";
+import { OrderNavigation } from '@/features/one-time-order-operations/ui/order-navigation';
 import { workspaceOrders } from '@/shared/config/workspace';
 import { PageTitle } from "@/shared/ui/page-title/page-title";
 import styles from "./specification-catalog.module.css";
@@ -166,6 +167,7 @@ export default function SpecificationCatalogPage(): React.JSX.Element {
     <div className={`ui-page ${styles.page}`} data-orders={workspaceOrders ? 'catalog' : undefined}>
       {workspaceOrders ? <div className="order-heading"><h1>Каталог ТЗ</h1></div>
         : <PageTitle title="Каталог технических заданий" />}
+      {workspaceOrders && canRead && <OrderNavigation current="catalog" locked={Boolean(busy || title || templateName || templateItemIds.length)} />}
       {!canRead ? <Surface padding="md">У вас нет доступа к каталогу ТЗ.{title || templateName || templateItemIds.length ? ' Введённые данные сохранены в черновике.' : ''}</Surface> : null}
       {canRead && error ? (
         <Alert

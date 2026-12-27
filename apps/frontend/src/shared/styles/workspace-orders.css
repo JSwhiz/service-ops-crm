@@ -502,3 +502,26 @@
     font-weight: 500;
   }
 }
+
+.order-address { display: none; }
+@media (min-width: 761px) {
+  [data-orders=registry] .order-address {
+    display: block;
+    font-size: 13px;
+    color: var(--ui-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  [data-orders=registry] table:has(td[data-label="Заказ"]) :is(td,th):nth-child(3) { display: none; }
+  [data-orders=registry] table:has(td[data-label="Заказ"]) th:first-child { width: 28%; }
+  [data-orders=calendar] .filter-panel { padding: 0; border: 0; background: transparent; }
+}
+@media (max-width: 760px) {
+  .order-switch nav:has(:nth-child(5)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    gap: 12px;
+  }
+  .order-switch :is(a,span) { flex-shrink: 0; }
+  .order-switch nav:has(:nth-child(5)) :is(a,span) { font-size: 12px; }
+}

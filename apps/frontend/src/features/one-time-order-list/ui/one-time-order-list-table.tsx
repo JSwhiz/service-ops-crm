@@ -5,6 +5,7 @@ import React, { useCallback, useState } from 'react';
 
 import type { OneTimeOrderSortField } from '@/entities/one-time-order/api/one-time-order-client';
 import type { OneTimeOrderListItem } from '@/entities/one-time-order/model/one-time-order.types';
+import { workspaceOrders } from '@/shared/config/workspace';
 import { PeopleList } from '@/shared/ui/person-presentation/person-presentation';
 import { getOneTimeOrderStatusLabel } from '@/shared/lib/one-time-order-presentation';
 import { DataTable } from '@/shared/ui/data-table/data-table';
@@ -81,6 +82,9 @@ export function OneTimeOrderListTable({
               >
                 <td data-label="Заказ" className={orderStyles.oneTimeOrderRegistryIdentity}>
                   <Link href={href} title={item.title} onClick={(event) => event.stopPropagation()}><strong>{item.title}</strong></Link>
+                  {workspaceOrders && item.executionAddress && (
+                    <span className="order-address" title={item.executionAddress}>{item.executionAddress}</span>
+                  )}
                   <span className={orderStyles.oneTimeOrderTableMeta} title={[item.contact.name, item.contact.phone].filter(Boolean).join(' · ')}>
                     {item.contact.name}{item.contact.phone ? ` · ${item.contact.phone}` : ''}
                   </span>

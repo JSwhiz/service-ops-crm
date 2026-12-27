@@ -227,7 +227,7 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
   return <div data-ops={workspaceOrders ? "orders" : undefined} data-orders={workspaceOrders ? 'registry' : undefined} className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
     {workspaceOrders ? <div className="order-heading">
       <h1>{reviewOnly ? 'Отзывы о заказах' : 'Разовые заказы'}</h1>
-      {!reviewOnly ? <div className="ui-inline">{catalog}{create}</div> : null}
+      {!reviewOnly ? <div className="ui-inline">{create}</div> : null}
     </div> : null}
     {workspaceOrders && !reviewOnly ? <OrderNavigation current="orders" /> : null}
     {!workspaceOrders && quickFilters}
@@ -235,7 +235,7 @@ export default function OneTimeOrdersPage(): React.JSX.Element {
       layout={workspaceOrders ? 'workspace' : 'default'}
       searchValue={searchInput}
       searchLabel="Поиск по разовым заказам"
-      searchPlaceholder={reviewOnly ? 'Заказ, менеджер или текст отзыва' : workspaceOrders ? 'Найти заказ' : 'Заказ, адрес, контакт, объект, менеджер, отзыв'}
+      searchPlaceholder={reviewOnly ? 'Заказ, менеджер или текст отзыва' : workspaceOrders ? 'Заказ, адрес или контакт' : 'Заказ, адрес, контакт, объект, менеджер, отзыв'}
       onSearchChange={setSearchInput}
       activeFilters={registryFilters}
       availableFilters={reviewOnly

@@ -1,9 +1,10 @@
 'use client';
 
+import { isLeadershipCircle } from '@/shared/lib/access';
 import Link from 'next/link';
 import { useAuth } from '@/shared/auth/use-auth';
 
-type Destination = 'orders' | 'calendar' | 'attention' | 'visits';
+type Destination = 'orders' | 'calendar' | 'attention' | 'visits' | 'catalog';
 
 export function OrderNavigation({ current, locked = false }: {
   current: Destination;
@@ -14,9 +15,11 @@ export function OrderNavigation({ current, locked = false }: {
   const orders = caps?.canAccessOneTimeOrders === true;
   const links = [
     { id: 'orders', label: 'Заказы', href: '/one-time-orders', allowed: orders },
-    { id: 'calendar', label: 'Календарь', href: '/one-time-orders/calendar', allowed: caps?.canViewOneTimeOrderCalendar },
     { id: 'attention', label: 'Горящие', href: '/one-time-orders/attention', allowed: orders },
+    { id: 'calendar', label: 'Календарь', href: '/one-time-orders/calendar', allowed: caps?.canViewOneTimeOrderCalendar },
     { id: 'visits', label: 'План дня', href: '/visit-plans', allowed: caps?.canAccessVisitPlans },
+    { id: 'catalog', label: 'Каталог ТЗ', href: '/one-time-orders/specification-catalog',
+      allowed: orders && isLeadershipCircle(user?.roleCodes ?? []) },
   ].filter(link => link.allowed);
   return (
     <header className="order-switch">
