@@ -48,3 +48,38 @@ export async function checkMovementDisclosure(page) {
   await form.getByRole('button', { name: 'Создать движение' }).waitFor();
   await hide.click();
 }
+
+// Start on the unfiltered orders list. This only changes list state. The selected
+// value must survive the popstate that removes the mobile filter layer.
+export async function checkOrderFilterHistory(page) {
+  const button = name => page.getByRole('button', { name }).first();
+  const panel = page.locator('dialog[open]:visible').last();
+  const trigger = button(/^Фильтр/);
+  const original = page.url();
+  const mobile = page.viewportSize().width <= 760;
+  assert.equal(new URL(original).searchParams.has('status'), false);
+  await trigger.click();
+  if (mobile) {
+    await panel.waitFor();
+    await page.goBack();
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), original);
+    await trigger.click();
+    await panel.waitFor();
+  }
+  await page.getByRole('menuitem', { name: 'Новый', exact: true }).click();
+  await page.waitForURL(url => Boolean(url.searchParams.get('status')));
+  const status = button(/Статус.*Новый/);
+  await status.waitFor();
+  if (mobile) {
+    await status.click();
+    await panel.waitFor();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    await status.waitFor();
+  }
+  assert.ok(new URL(page.url()).searchParams.has('status'));
+  await button(/Удалить фильтр.*Статус/).click();
+  await page.waitForURL(url => !url.searchParams.has('status'));
+  await status.waitFor({ state: 'hidden' });
+}
