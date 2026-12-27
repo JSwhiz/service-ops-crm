@@ -8,7 +8,7 @@
 .intro { color: var(--ui-accent-pressed); font-size: 16px; }
 .mark { width: 82px; height: 64px; margin-left: -5px; }
 .guide small { display: block; font-size: 13px; color: var(--ui-text-secondary); line-height: 1.4; font-weight: 400; margin-top: 3px; }
-.guide .columns h1 { margin: 8px 0 0; font-size: clamp(25px,2.5vw,32px); letter-spacing: -.035em; line-height: 1.14; outline: none; }
+.guide .columns h1 { font-weight: 600; margin: 8px 0 0; font-size: clamp(25px,2.5vw,32px); letter-spacing: -.035em; line-height: 1.14; outline: none; }
 .guide h2 { font-size: 18px; margin: 20px 0 8px; }
 .guide p { color: var(--ui-text-secondary); font-size: 15px; line-height: 1.5; margin: 10px 0 0; overflow-wrap: anywhere; }
 .guide fieldset { margin: 20px 0 0; border: none; padding: 0; min-width: 0; }

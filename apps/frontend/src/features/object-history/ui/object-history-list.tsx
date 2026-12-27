@@ -5,6 +5,7 @@ import React from 'react';
 
 import type { ObjectAuditLogItem } from '@/entities/object/model/object.types';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
+import { SearchField } from '@/shared/ui/search-field/search-field';
 import { ActivityTimeline } from '@/shared/ui/activity-timeline/activity-timeline';
 import {
   getUserDisplayName,
@@ -197,8 +198,8 @@ export function ObjectHistoryList({
   return (
     <section className={`${styles.surface} ${styles.historySurface}`}>
       {workspaceObjectDetail && (
-        <input type="search" aria-label="Поиск по действию или автору" placeholder="Действие или автор"
-          value={query} onChange={event => setQuery(event.target.value)} />
+        <SearchField className={styles.historySearch} label="Поиск по действию или автору" placeholder="Действие или автор"
+          value={query} onChange={setQuery} />
       )}
       {!visible.length ? <p role="status">Изменений по запросу нет.</p> :
       <ActivityTimeline entries={visible.map((item) => {

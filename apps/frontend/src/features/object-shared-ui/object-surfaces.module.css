@@ -616,11 +616,10 @@
   background: var(--ui-canvas);
 }
 
-.page[data-object-editor=history] .historySurface > input[type=search] {
-  width: min(100%, 440px);
+.page[data-object-editor=history] .historySurface > .historySearch {
+  width: min(100%, 380px);
   margin-block-end: 14px;
   min-height: 44px;
-  padding-inline: 16px;
   background: var(--ui-canvas);
   border-radius: var(--ui-radius-pill);
 }

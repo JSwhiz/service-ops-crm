@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchField } from '@/shared/ui/search-field/search-field';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { workspaceObjectDetail } from '@/shared/config/workspace';
 
@@ -472,7 +473,10 @@ export function ObjectStaffingPanel({
         </div>
       ) : null}
 
-      {assigned.length ? <label className={`${styles.searchField} ${styles.rosterSearch}`}>
+      {assigned.length && workspaceObjectDetail ? (
+        <SearchField className={styles.rosterLookup} value={rosterSearch} label="Найти в составе"
+          placeholder="Поиск по составу" onChange={value => { setRosterSearch(value); setRosterLimit(rosterPageSize); }} />
+      ) : assigned.length ? <label className={`${styles.searchField} ${styles.rosterSearch}`}>
         <span className={sharedStyles.fieldLabel}>Найти в составе</span>
         <input type="search" value={rosterSearch} onChange={event => { setRosterSearch(event.target.value); setRosterLimit(rosterPageSize); }} placeholder="Имя или должность" />
       </label> : null}

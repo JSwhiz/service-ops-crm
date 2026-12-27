@@ -538,8 +538,12 @@
   }
 }
 
-:global([data-roster]) .rosterSearch { margin-block: 10px 0; gap: 4px; max-width: 500px; }
-:global([data-roster]) .rosterSearch > span { position: absolute; clip-path: inset(50%); }
+:global([data-roster]) .rosterLookup {
+  width: min(100%, 420px);
+  margin: 0 0 10px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-canvas);
+}
 :global([data-roster]) .rosterCount { margin: 12px 0; font-size: 13px; color: var(--ui-text-secondary); }
 :global([data-roster]) .rosterRow { padding: 10px 0; }
 :global([data-roster]) .rosterPay summary { color: var(--ui-accent); font-weight: 550; }
@@ -550,8 +554,22 @@
   :global([data-roster]) .rosterSchedule { font-size: 12px; }
 }
 
-.rosterName > :global(.user-avatar) { vertical-align: middle; margin-inline-end: 8px; }
-@media (max-width: 760px) {
-  .rosterName > :global(.user-avatar) { display: none; }
+:global([data-roster]) .rosterName {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  font-weight: 600;
+  gap: 4px 10px;
 }
-:global([data-roster]) .rosterSearch { margin-bottom: 12px; }
+:global([data-roster]) .rosterName .availabilityBadge { grid-column: 2; justify-self: start; }
+@media (min-width: 761px) {
+  :global([data-roster]) .rosterRow { align-items: center; }
+  :global([data-roster]) .rosterHeading { padding-inline: 0; font-weight: 500; }
+  :global([data-roster]) .rosterHeading span:first-child { padding-left: 38px; }
+  :global([data-roster]) .rosterPay[open] { align-self: start; }
+}
+@media (max-width: 760px) {
+  :global([data-roster]) .rosterRow { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) auto; }
+  :global([data-roster]) .rosterRole { padding-left: 38px; }
+  :global([data-roster]) .rosterSchedule { text-align: right; }
+}
