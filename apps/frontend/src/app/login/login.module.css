@@ -200,3 +200,10 @@
   }
   .page[data-signin] .formPane h1 { font-size: 25px; }
 }
+
+.page[data-signin] .formPane input { min-height: 46px; font-size: 16px; }
+.page[data-signin] .formPane button[type=submit] { min-height: 46px; }
+@media (max-height: 540px) {
+  .page[data-signin] { justify-content: flex-start; padding-block: 16px; }
+  .page[data-signin] .brandPane { padding-block-end: 14px; }
+}

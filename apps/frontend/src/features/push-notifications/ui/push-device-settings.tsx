@@ -139,7 +139,7 @@ export function PushDeviceSettings(): React.JSX.Element {
       {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
       <Surface as="section" padding="md" aria-labelledby="push-device-title">
         <Stack gap="lg">
-          <div className="ui-section-header"><h2 className="ui-section-title" id="push-device-title">Это устройство</h2><Badge tone={device.connected ? 'success' : 'neutral'}>{device.connected ? 'Подключено' : 'Не подключено'}</Badge></div>
+          <div className="ui-section-header"><h2 className="ui-section-title" id="push-device-title">{workspaceOperations ? 'На этом устройстве' : 'Это устройство'}</h2><Badge tone={device.connected ? 'success' : 'neutral'}>{device.connected ? 'Подключено' : 'Не подключено'}</Badge></div>
           {loading ? <LoadingState label="Проверяем настройки устройства…" /> : <>
             {config && !config.enabled ? <Alert title="Push-уведомления пока не настроены">Подключение появится после настройки сервиса администратором. Уведомления внутри CRM работают отдельно.</Alert> : null}
             {support === 'insecure' ? <Alert tone="warning" title="Нужно защищённое подключение">Откройте CRM по HTTPS. В обычной HTTP-сети телефон не разрешает push-уведомления.</Alert> : null}

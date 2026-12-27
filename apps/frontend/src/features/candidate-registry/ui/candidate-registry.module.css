@@ -105,7 +105,10 @@
 }
 
 @media (min-width: 1001px) {
-  :global([data-people=reserve]) .candidateTable th:first-child { width: 30%; }
-  :global([data-people=reserve]) .candidateTable th:nth-child(4) { width: 23%; }
-  :global([data-people=reserve]) .candidateTable th:last-child { width: 44px; }
+  :global([data-directory=true]) .candidateTable th:first-child { width: 30%; }
+  :global([data-directory=true]) .candidateTable th:nth-child(4) { width: 23%; }
+  :global([data-directory=true]) .candidateTable th:last-child { width: 44px; }
 }
+
+:global([data-directory=true]) .candidateTable td { overflow-wrap: anywhere; }
+:global([data-directory=true]) .candidateTable .feedback > summary { cursor: pointer; color: var(--ui-accent); padding-block: 6px; }

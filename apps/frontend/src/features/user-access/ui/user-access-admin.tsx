@@ -156,6 +156,7 @@ function AccessRegistry({ onSavedWithoutAccess }: { onSavedWithoutAccess: (conte
 
 function AccessSummary({ item, catalog, edit }: { item: AccessUser; catalog: AccessCatalog; edit: () => void }) {
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState('all');
   const [detail, setDetail] = useState<AccessDetail | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -169,15 +170,27 @@ function AccessSummary({ item, catalog, edit }: { item: AccessUser; catalog: Acc
   }, [item.id]);
   const effective = new Map(detail?.effective.map(row => [row.actionCode, row]));
   const match = query.trim().toLocaleLowerCase('ru');
-  const actions = catalog.actions.filter(a => [a.name, a.description, a.code].join(' ').toLocaleLowerCase('ru').includes(match));
+  const actions = catalog.actions.filter(action => {
+    const row = effective.get(action.code);
+    if (scope === 'allowed' && row?.allowed !== true) return false;
+    if (scope === 'denied' && row?.allowed !== false) return false;
+    if (scope === 'partial' && row?.allowed !== null) return false;
+    return [action.name, action.description, action.code].join(' ').toLocaleLowerCase('ru').includes(match);
+  });
   return <section className="ws-rights" aria-label="Действующие права">
     <div className="ui-section-header">
       <div><h2 className="ui-section-title">{item.fullName || item.login}</h2>
+        <small>{item.roleCodes.map(getUserRoleLabel).join(', ') || 'Роли не назначены'}</small>
         <small>{item.login} · {item.isActive ? 'Активен' : 'Неактивен'}</small>
       </div>
       <Button onClick={edit} aria-label={`Открыть права: ${item.fullName || item.login}`}>Права и история</Button>
     </div>
     {error ? <Alert tone="danger">{error}</Alert> : !detail ? <LoadingState label="Загрузка прав…" /> : <>
+      <div className="ops-scopes" role="group" aria-label="Действующие права">
+        {([['all', 'Все'], ['allowed', 'Разрешено'], ['partial', 'Частично'], ['denied', 'Запрещено']] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>{label}</button>
+        ))}
+      </div>
       <input type="search" aria-label="Поиск действия" placeholder="Найти действие" value={query} onChange={event => setQuery(event.target.value)} />
       {!actions.length && <EmptyState title="Права не найдены" />}
       <dl>

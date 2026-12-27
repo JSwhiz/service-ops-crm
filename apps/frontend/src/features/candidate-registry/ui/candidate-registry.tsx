@@ -352,7 +352,6 @@ export function CandidateRegistry({
     return () => window.clearInterval(timer);
   }, [result.items]);
 
-  const reserve = workspaceHR && fixedType === 'reserve';
   if (!canAccess)
     return <Surface padding="md">У вас нет доступа к кандидатам.</Surface>;
   return (
@@ -404,8 +403,8 @@ export function CandidateRegistry({
           >
             <thead>
               <tr>
-                <th>Кандидат{reserve && ` · ${result.total}`}</th>
-                {reserve ? <>
+                <th>Кандидат{workspaceHR && ` · ${result.total}`}</th>
+                {workspaceHR ? <>
                   <th>Назначение</th>
                   <th>Этап</th>
                   <th>Первый ответ</th>
@@ -509,9 +508,11 @@ export function CandidateRegistry({
                       <div className="ui-text-muted">Телефон не указан</div>
                     )}
                   </td>
-                  {reserve ? <>
+                  {workspaceHR ? <>
                     <td>{item.object && site}{candidateActiveAssignments(item).length ? managers : !item.object && <span className="ui-text-muted">Не назначен</span>}</td>
-                    <td>{stage}{item.latestFeedback && feedback}</td>
+                    <td>{stage}{item.latestFeedback && <details className={registryStyles.feedback}>
+                      <summary>Обратная связь</summary>{feedback}
+                    </details>}</td>
                     <td>{sla}<div className="ui-text-muted" title={new Date(item.updatedAt).toLocaleString('ru-RU')}>Изменён {updated}</div></td>
                   </> : <>
                     <td>{stage}</td>
