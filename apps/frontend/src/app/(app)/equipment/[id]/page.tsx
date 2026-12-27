@@ -236,7 +236,7 @@ export default function EquipmentDetailPage({
 
   return (
     <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
-      <BackLink href="/equipment">Оборудование</BackLink>
+      {(!workspaceResources || isLoading || error || loadedAccessRevision !== accessRevision || !unit) && <BackLink href="/equipment">Оборудование</BackLink>}
       {loadedAccessRevision !== accessRevision && !error ? <LoadingState label="Проверка доступа к оборудованию…" /> : null}
       {loadedAccessRevision !== accessRevision && error ? <Alert tone="danger" action={<Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert> : null}
       <AccessSnapshotBoundary blocked={loadedAccessRevision !== accessRevision}>
@@ -249,10 +249,14 @@ export default function EquipmentDetailPage({
         </Alert>
       ) : unit ? (
         <div data-equipment={workspaceResources || undefined} className="ui-stack ui-stack--lg">
+          {workspaceResources && <div className="resource-title">
+            <BackLink href="/equipment" aria-label="Оборудование" title="Оборудование">Оборудование</BackLink>
+            <h1 className="hero-title">{unit.catalogItem.name}</h1>
+          </div>}
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
             <div className="ui-section-header">
               <div>
-                <div className="hero-title">{unit.catalogItem.name}</div>
+                {!workspaceResources && <div className="hero-title">{unit.catalogItem.name}</div>}
                 <div className="hero-meta">
                   {unit.inventoryNumber}
                   {unit.serialNumber ? ` · ${unit.serialNumber}` : ''}

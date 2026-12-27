@@ -140,13 +140,13 @@ export default function InventoryPage(): React.JSX.Element {
               onSearchChange={(value) => { setSearch(value); setPage(1); }}
               activeFilters={[
                 categoryFilterActive ? { id: 'category', label: 'Категория', value: category, options: [{ value: '', label: 'Название категории' }], onChange: (value: string) => { setCategory(value); setPage(1); }, onRemove: () => { setCategory(''); setCategoryFilterActive(false); setPage(1); }, customControl: <input aria-label="Точное название категории" placeholder="Название категории" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }} /> } : null,
-                activeFilter !== 'all' ? { id: 'status', label: 'Статус', value: activeFilter, options: statusOptions, onChange: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); }, onRemove: () => { setActiveFilter('all'); setPage(1); } } : null,
+                !workspaceResources && activeFilter !== 'all' ? { id: 'status', label: 'Статус', value: activeFilter, options: statusOptions, onChange: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); }, onRemove: () => { setActiveFilter('all'); setPage(1); } } : null,
                 sortBy !== 'name' ? { id: 'sort', label: 'Сортировка', value: sortBy, options: sortOptions, onChange: (value: string) => { setSortBy(value as typeof sortBy); setPage(1); }, onRemove: () => { setSortBy('name'); setPage(1); } } : null,
                 sortDirection !== 'asc' ? { id: 'direction', label: 'Порядок', value: sortDirection, options: [{ value: 'asc', label: 'По возрастанию' }, { value: 'desc', label: 'По убыванию' }], onChange: (value: string) => { setSortDirection(value as 'asc' | 'desc'); setPage(1); }, onRemove: () => { setSortDirection('asc'); setPage(1); } } : null,
               ].filter((filter): filter is NonNullable<typeof filter> => filter !== null)}
               availableFilters={[
                 !categoryFilterActive ? { id: 'category', label: 'Категория', options: [{ value: '', label: 'Название категории' }], onAdd: () => { setCategoryFilterActive(true); setPage(1); } } : null,
-                activeFilter === 'all' ? { id: 'status', label: 'Статус', options: statusOptions.filter((option) => option.value !== 'all'), onAdd: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); } } : null,
+                !workspaceResources && activeFilter === 'all' ? { id: 'status', label: 'Статус', options: statusOptions.filter((option) => option.value !== 'all'), onAdd: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); } } : null,
                 sortBy === 'name' ? { id: 'sort', label: 'Сортировка', options: sortOptions.filter((option) => option.value !== 'name'), onAdd: (value: string) => { setSortBy(value as typeof sortBy); setPage(1); } } : null,
                 sortDirection === 'asc' ? { id: 'direction', label: 'Порядок', options: [{ value: 'desc', label: 'По убыванию' }], onAdd: (value: string) => { setSortDirection(value as 'asc' | 'desc'); setPage(1); } } : null,
               ].filter((filter): filter is NonNullable<typeof filter> => filter !== null)}
@@ -157,6 +157,16 @@ export default function InventoryPage(): React.JSX.Element {
             </>}
           />
 
+          {workspaceResources && (
+            <div className="ops-scopes" role="group" aria-label="Статус номенклатуры">
+              {statusOptions.map(({ value, label }) => (
+                <button key={value} type="button" aria-pressed={activeFilter === value}
+                  onClick={() => { setActiveFilter(value as typeof activeFilter); setPage(1); }}>
+                  {value === 'active' ? 'В каталоге' : label}
+                </button>
+              ))}
+            </div>
+          )}
           {isLoading ? (
             <Surface padding="md">Загрузка...</Surface>
           ) : error ? (

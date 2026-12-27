@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import React, { useState } from 'react';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
@@ -166,7 +168,7 @@ export function EquipmentListTable({
           <tr>
             {eligibleItems.length ? <th scope="col"><input aria-label="Выбрать все доступные к списанию единицы" type="checkbox" checked={eligibleItems.length > 0 && eligibleItems.every((item) => selectedIds.includes(item.id))} onChange={(event) => setSelectedIds(event.target.checked ? eligibleItems.map((item) => item.id) : [])} disabled={isWritingOff} /></th> : null}
             <th scope="col">Оборудование</th>
-            <th scope="col">Категория</th>
+            {!workspaceResources && <th scope="col">Категория</th>}
             <th scope="col">Статус</th>
             <th scope="col">Местоположение</th>
             <th scope="col">Обновлено</th>
@@ -182,10 +184,10 @@ export function EquipmentListTable({
                   {item.catalogItem.name}
                 </Link>
                 <span className={styles.secondary}>
-                  {item.inventoryNumber}{item.serialNumber ? ` · ${item.serialNumber}` : ''}
+                  {workspaceResources && `${item.catalogItem.category} · `}{item.inventoryNumber}{item.serialNumber ? ` · ${item.serialNumber}` : ''}
                 </span>
               </td>
-              <td>{item.catalogItem.category}</td>
+              {!workspaceResources && <td>{item.catalogItem.category}</td>}
               <td><StatusBadge status={item.status}>{getEquipmentStatusLabel(item.status)}</StatusBadge></td>
               <td>{getLocation(item)}</td>
               <td title={new Date(item.updatedAt).toLocaleString('ru-RU')}>

@@ -138,19 +138,26 @@ function StandaloneMovementPhoto({ item, onAttachStandalonePhoto, onPhotoAcknowl
 }
 
 export function InventoryMovementList({
+  search = '',
   items,
   onAttachStandalonePhoto,
   onPhotoAcknowledgedWithoutView,
   onRefresh,
 }: {
+  search?: string;
   items: InventoryMovement[];
 } & StandalonePhotoCallbacks): React.JSX.Element {
+  const term = search.trim().toLocaleLowerCase('ru');
+  const matches = term ? new Set(items.filter(item => [
+    item.inventoryItem.name, getInventoryMovementTypeLabel(item.movementType), item.relatedObject?.name,
+  ].some(value => value?.toLocaleLowerCase('ru').includes(term))).map(item => item.id)) : null;
   if (items.length === 0) {
     return <Surface padding="md">Движений по текущему фильтру пока нет.</Surface>;
   }
 
   return (
     <div data-movements={workspaceResources || undefined} className="record-list local-scroll local-scroll--lg">
+      {matches && <div role="status">Найдено на странице · {matches.size} из {items.length}</div>}
       {items.map((item) => {
         const status = item.status === 'pending_approval'
                   ? 'Ожидает согласования'
@@ -311,7 +318,7 @@ export function InventoryMovementList({
         );
         if (!workspaceResources) return content;
         return (
-          <details key={item.id} className="movement-entry">
+          <details key={item.id} hidden={matches !== null && !matches.has(item.id)} className="movement-entry">
             <summary>
               <span>
                 <strong>{item.inventoryItem.name}</strong>

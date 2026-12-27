@@ -118,7 +118,9 @@ export default function RubberMatsPage(): React.JSX.Element {
     {catalogError ? <Alert tone="warning" action={<Button onClick={() => setCatalogRetry((value) => value + 1)}>Обновить каталог размеров</Button>}>{catalogError} Каталог недоступен; учёт ковров на объектах проверяется независимо.</Alert> : catalogRevision !== accessRevision ? <p role="status">Проверяем доступ к каталогу размеров…</p> : null}
     <AccessSnapshotBoundary blocked={!catalogCurrent}>
     <div id="rubber-mat-catalog" className="ui-inline"><h2>Каталог размеров</h2>{!workspaceResources && catalog?.canManage ? <CreateNavigationLink className="ui-button ui-button--primary" href="/rubber-mats/new">Добавить размер</CreateNavigationLink> : null}</div>
-    <p>Новые размеры и цены вводятся явно. Пустая цена означает, что стоимость ещё не указана.</p>
+    {workspaceResources ? <details><summary>Как указать стоимость</summary>
+      <p>Пустая цена означает, что стоимость ещё не указана.</p></details>
+      : <p>Новые размеры и цены вводятся явно. Пустая цена означает, что стоимость ещё не указана.</p>}
     <DataTable data-list={workspaceResources ? 'sizes' : undefined} label="Каталог размеров ковров" frameClassName={styles.tableFrame}>
       <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Действия</th></tr></thead>
       <tbody>{!catalog ? <tr><td colSpan={3}>{error ? 'Каталог не загружен.' : 'Загружаем каталог…'}</td></tr> : catalog.items.length === 0 ? <tr><td colSpan={3}>Размеры пока не добавлены.</td></tr> : catalog.items.map((size) => <tr key={size.id}>

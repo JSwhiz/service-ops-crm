@@ -76,6 +76,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
   const [objectSnapshot, setObjectSnapshot] = useState<ReadSnapshot<InventoryObjectReference[]> | null>(null);
   const [orderSnapshot, setOrderSnapshot] = useState<ReadSnapshot<InventoryOneTimeOrderReference[]> | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [movementQuery, setMovementQuery] = useState('');
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [movementType, setMovementType] = useState('');
   const [movementStatus, setMovementStatus] = useState('');
@@ -270,11 +271,11 @@ export default function InventoryMovementsPage(): React.JSX.Element {
         <div className="ui-stack ui-stack--lg">
           {workspaceResources && <InventoryHeading current="movements"></InventoryHeading>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
-            showSearch={false}
-            searchValue=""
-            searchLabel=""
-            searchPlaceholder=""
-            onSearchChange={() => undefined}
+            showSearch={workspaceResources && canReadMovements}
+            searchValue={movementQuery}
+            searchLabel="Поиск по движениям на странице"
+            searchPlaceholder="Позиция, операция или объект на странице"
+            onSearchChange={setMovementQuery}
             activeFilters={activeFilters}
             availableFilters={availableFilters}
             actions={(
@@ -342,6 +343,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
             </Alert>
           ) : (
             <InventoryMovementList
+                  search={movementQuery}
                   items={loadedHistoryKey === historyKey ? movements : []}
                   onAttachStandalonePhoto={async (movementId, file) => {
                     if (!photoContextIsCurrent()) throw new ApiError('Сессия или страница изменились. Обновите данные.', 409, 'ACCESS_VERSION_CHANGED');

@@ -98,6 +98,7 @@ export default function InventoryItemDetailPage({
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [movementFor, setMovementFor] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const filterCount = [movementType, movementStatus, selectedObjectId, selectedOrderId, dateFrom, dateTo].filter(Boolean).length;
   const [movementPage, setMovementPage] = useState(1);
@@ -504,7 +505,7 @@ export default function InventoryItemDetailPage({
 
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-      <BackLink href="/inventory">Расходники</BackLink>
+      {(!workspaceResources || isLoading || error || loadedAccessRevision !== accessRevision || !item) && <BackLink href="/inventory">Расходники</BackLink>}
       {visiblePhotoAcknowledgement ? <Alert tone="success" role="status" title="Фото прикреплено">Повторная загрузка не требуется.</Alert> : null}
       {loadedAccessRevision !== accessRevision && !error ? <LoadingState label="Проверка доступа к расходнику…" /> : null}
       {error ? <Alert tone="danger" action={<Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert> : null}
@@ -517,7 +518,10 @@ export default function InventoryItemDetailPage({
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
             <div className="ui-section-header">
               <div>
-                {workspaceResources ? <h1 className="hero-title">{item.name}</h1> : <div className="hero-title">{item.name}</div>}
+                {workspaceResources ? <div className="resource-title">
+                  <BackLink href="/inventory" aria-label="Расходники" title="Расходники">Расходники</BackLink>
+                  <h1 className="hero-title">{item.name}</h1>
+                </div> : <div className="hero-title">{item.name}</div>}
                 <div className="hero-meta">
                   {item.category} · {item.unit} · версия {item.version}
                 </div>
@@ -535,6 +539,12 @@ export default function InventoryItemDetailPage({
                     {isEditing ? 'Закрыть редактор' : 'Редактировать'}
                   </Button>
                 ) : null}
+                {workspaceResources && item.isActive && item.capabilities.canCreateMovement && (
+                  <Button variant="primary" aria-expanded={movementFor === item.id} aria-controls="stock-movement"
+                    onClick={() => setMovementFor(current => current === item.id ? null : item.id)}>
+                    {movementFor === item.id ? 'Свернуть движение' : 'Движение'}
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -616,7 +626,7 @@ export default function InventoryItemDetailPage({
           {referencesError ? <Alert tone="warning" role="alert">Списки объектов и заказов не загрузились. Обновите страницу перед выбором назначения движения.</Alert> : null}
 
           {item.isActive ? <AccessSnapshotBoundary blocked={!item.capabilities.canCreateMovement}>
-            <MovementArea>
+            <MovementArea open={movementFor === item.id}>
             <InventoryMovementForm
               key={item.id}
               items={[item]}
@@ -801,10 +811,8 @@ function StockDetails({ children }: { children: React.ReactNode }) {
   );
 }
 
-function MovementArea({ children }: { children: React.ReactNode }) {
+function MovementArea({ open, children }: { open: boolean; children: React.ReactNode }) {
   if (!workspaceResources) return <>{children}</>;
-  return <details className="ws-movement">
-    <summary className="ui-button ui-button--primary">Движение</summary>
-    {children}
-  </details>;
+  // Keep the authorized form mounted so collapsing it preserves its draft and attachments.
+  return <div id="stock-movement" hidden={!open}>{children}</div>;
 }
