@@ -171,6 +171,11 @@
 [data-ops=bell] .notification-item small { font-size: 12px; overflow: visible; }
 
 [data-ops=dashboard] .ops-day { display: grid; gap: 4px; }
+[data-ops=dashboard] .ops-day time b { font-weight: inherit; color: var(--ui-accent); }
+.ops-queue-scopes button span { font-variant-numeric: tabular-nums; font-weight: 400; }
+@media (max-width: 760px) {
+  .ops-scopes.ops-queue-scopes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 8px; }
+}
 [data-ops=dashboard] .ops-day time { color: var(--ui-text); font: inherit; }
 [data-ops=dashboard] .ops-day span { margin: 0; text-transform: capitalize; }
 .ops-task-space { min-width: 0; }

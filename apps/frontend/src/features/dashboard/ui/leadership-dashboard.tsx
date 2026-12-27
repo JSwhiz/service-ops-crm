@@ -28,6 +28,16 @@ import {
 } from './leadership-preview-drawer';
 import { Alert, Button } from '@/shared/ui/foundation';
 
+const groups = {
+  all: 'Все', operations: 'Операции', task: 'Задачи', approval: 'Решения',
+} as const;
+type AttentionGroup = keyof typeof groups;
+function inGroup(item: LeadershipAttentionItem, group: AttentionGroup) {
+  return group === 'all' || (group === 'operations'
+    ? item.kind === 'object_issue' || item.kind === 'overdue_orders'
+    : group === item.kind);
+}
+
 const PREVIEW_LIMIT = 5;
 const MOBILE_ATTENTION_PREVIEW_LIMIT = 3;
 const MOBILE_ATTENTION_QUERY = '(max-width: 760px)';
@@ -152,6 +162,7 @@ export function LeadershipDashboard(): React.JSX.Element {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [expansionFailed, setExpansionFailed] = useState(false);
   const [expandedAttention, setExpandedAttention] = useState<{ revealFrom: number | null } | null>(null);
+  const [group, setGroup] = useState<AttentionGroup>('all');
   const [tasksExpanded, setTasksExpanded] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<LeadershipPreviewTarget | null>(null);
   const attentionExpanded = expandedAttention !== null;
@@ -162,6 +173,7 @@ export function LeadershipDashboard(): React.JSX.Element {
     setLoading(true);
     setExpansionFailed(false);
     setExpandedData(null);
+    setGroup('all');
     setExpandedAttention(null);
     setTasksExpanded(false);
     setPreviewTarget(null);
@@ -217,9 +229,17 @@ export function LeadershipDashboard(): React.JSX.Element {
   const source = expandedData ?? data;
   if (!source) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
-  const attentionItems = attentionExpanded ? source.attention.items : source.attention.items.slice(0, PREVIEW_LIMIT);
+  // Only count categories when the complete authorized queue is available.
+  const queue = source.attention.items;
+  const filters = workspaceOperations && queue.length === source.attention.total
+    ? (Object.keys(groups) as AttentionGroup[]).map(id => ({
+      id, count: queue.filter(item => inGroup(item, id)).length,
+    })).filter(entry => entry.count > 0) : [];
+  const selected = filters.length > 2 && filters.some(entry => entry.id === group) ? group : 'all';
+  const filtered = selected === 'all' ? queue : queue.filter(item => inGroup(item, selected));
+  const attentionItems = attentionExpanded ? filtered : filtered.slice(0, PREVIEW_LIMIT);
   const taskItems = tasksExpanded ? source.tasks.items : source.tasks.items.slice(0, PREVIEW_LIMIT);
-  const attentionTotal = source.attention.total;
+  const attentionTotal = selected === 'all' ? source.attention.total : filtered.length;
   const taskTotal = source.tasks.totalRelevant;
   const snapshot = moscowSnapshot(source.generatedAt);
   const attendanceDue = snapshot.minutes >= 8 * 60 + 30;
@@ -330,6 +350,17 @@ export function LeadershipDashboard(): React.JSX.Element {
                   </button>
                 ) : null}
               </header>
+              {filters.length > 2 && (
+                <div className="ops-scopes ops-queue-scopes" role="group" aria-label="Виды сигналов">
+                  {filters.map(({ id, count }) => (
+                    <button type="button" key={id} aria-pressed={selected === id}
+                      aria-controls="leadership-attention-rows"
+                      onClick={() => { setGroup(id); setExpandedAttention(null); }}>
+                      {groups[id]} <span>{count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className={styles.rows} id="leadership-attention-rows">
                 {!attentionItems.length ? (
                   <div className={`${styles.empty} ${styles.emptyAttention}`}>

@@ -487,6 +487,13 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   gap: 9px;
   border-radius: 11px;
 }
+.app-shell[data-workspace] .app-header__account-trigger .user-avatar {
+  background: var(--ui-accent-pressed);
+  color: var(--ui-text-inverse);
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
 .app-shell[data-workspace] .app-header__account-name { font-size: 13px; font-weight: 600; }
 .app-shell[data-workspace] .app-header__account-role { font-size: 12px; font-weight: 400; }
 .workspace-recent {
@@ -507,15 +514,15 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
   .app-shell[data-workspace] .global-create__trigger {
     padding-inline: 11px;
     min-height: 38px;
-    font-weight: 550;
-    background: var(--ui-accent-subtle);
-    border-radius: 8px;
+    font-weight: 600;
+    background: transparent;
+    border-radius: var(--ui-radius-pill);
   }
   .app-shell[data-workspace] .global-create__trigger:is(:hover, [aria-expanded=true]) { background: var(--ui-canvas); }
   .app-shell[data-workspace] .notification-bell__trigger { margin-inline: 4px; }
   .app-shell[data-workspace] .global-command-trigger { width: 100%; min-height: 36px; font-size: 13px; }
   .app-shell[data-workspace] .global-command-trigger svg { color: var(--ui-accent); }
-  .app-shell[data-workspace] .app-header__account-trigger { padding-inline: 7px; min-width: 178px; min-height: 43px; }
+  .app-shell[data-workspace] .app-header__account-trigger { padding-inline: 7px; min-width: 178px; min-height: 44px; }
 }
 @media (min-width: 761px) and (max-width: 1080px) {
   .app-shell[data-workspace] .app-header { gap: 4px; padding-inline: 1.9%; }
@@ -612,5 +619,30 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     max-height: calc(100dvh - 86px);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+}
+
+@media (min-width: 1280px) {
+  .app-shell[data-workspace] .app-header__account-copy { max-width: 204px; }
+}
+@media (max-width: 760px) {
+  .app-shell[data-workspace] .app-header__account-trigger .user-avatar { width: 34px; height: 34px; }
+}
+
+@media (max-width: 760px) {
+  #main-content[data-workspace-section] :is(.ui-back-link, .registry-open-cell > a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  #main-content[data-workspace-section] :is(.ops-scopes button, .ui-button, .ui-icon-button):focus-visible {
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-workspace] :is(.workspace-dock, .app-header, .app-sidebar),
+  #main-content[data-workspace-section] :is(.ops-scopes button, .ui-button, .ui-icon-button, .registry-open-cell > a) {
+    transition: none;
+    scroll-behavior: auto;
   }
 }

@@ -184,7 +184,7 @@ export function AppHeader({
           </IconButton>
           {workspaceShell ? <>
             {(!nested || showDock) && <span className="workspace-logo">Clean<span>40</span></span>}
-            {group && <span className="workspace-trail">{group}<span aria-hidden="true">/</span></span>}
+            {nested && group && <span className="workspace-trail">{group}<span aria-hidden="true">/</span></span>}
             <span className="app-header__title">{getRouteTitle(pathname)}</span>
             {root && <button type="button" className="workspace-pin" aria-pressed={pinned}
               aria-label={`${pinned ? 'Открепить' : 'Закрепить'} раздел «${root.label}»`}
@@ -252,9 +252,9 @@ export function AppHeader({
                 aria-controls={accountOpen ? accountMenu.menuId : undefined}
                 aria-label={`Профиль: ${displayName}`}
               >
-                <UserAvatar fullName={displayName} size="small" photoUrl={avatarPhotoUrl('/auth/me/avatar', user.avatarUpdatedAt)} />
+                <UserAvatar fullName={displayName} size="small" variant={workspaceShell ? 'soft' : 'colored'} photoUrl={avatarPhotoUrl('/auth/me/avatar', user.avatarUpdatedAt)} />
                 <span className="app-header__account-copy">
-                  <span className="app-header__account-name">{compactPersonName(displayName)}</span>
+                  <span className="app-header__account-name">{workspaceShell ? displayName : compactPersonName(displayName)}</span>
                   <span className="app-header__account-role">{roleLabel}</span>
                 </span>
                 <span className="app-header__account-chevron"><ChevronDownIcon /></span>

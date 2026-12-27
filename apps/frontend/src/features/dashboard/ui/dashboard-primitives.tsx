@@ -16,10 +16,11 @@ export function DashboardHeading({ title, scope, generatedAt, action }: {
   title: string; scope?: string; generatedAt: string; action?: React.ReactNode;
 }): React.JSX.Element {
   if (title === 'Сегодня') {
-    const [weekday, date] = snapshotLabel.format(new Date(generatedAt)).split(', ');
+    const parts = snapshotLabel.formatToParts(new Date(generatedAt));
+    const part = (type: 'day' | 'month' | 'weekday') => parts.find(entry => entry.type === type)?.value;
     return <header className="ops-heading ops-day">
-      <h1><time dateTime={generatedAt}>{date ?? weekday}</time></h1>
-      <span>{scope ?? weekday}</span>
+      <h1><time dateTime={generatedAt}><b>{part('day')}</b> {part('month')}</time></h1>
+      <span>{scope ?? part('weekday')}</span>
       {action}
     </header>;
   }
