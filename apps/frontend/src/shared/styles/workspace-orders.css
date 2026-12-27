@@ -517,11 +517,23 @@
 }
 @media (max-width: 760px) {
   .order-switch nav:has(:nth-child(5)) {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 0 8px;
   }
   .order-switch :is(a,span) { flex-shrink: 0; }
   .order-switch nav:has(:nth-child(5)) :is(a,span) { font-size: 12px; }
+}
+
+@media (max-width: 760px) {
+  [data-orders=registry].ui-page table tbody tr:has([data-label="Заказ"]) {
+    grid-template-columns: minmax(0,1fr) minmax(78px,30%) 44px;
+    gap: 2px 4px;
+    padding-block: 10px;
+  }
+  [data-orders=registry] td[data-label="Заказ"] strong { font-size: 14px; line-height: 1.3; }
+  [data-orders=registry] table td[data-label="Заказ"] .order-address { display: none; }
+  [data-orders=registry] td[data-label="Адрес"] { grid-area: 2 / 1; }
+  [data-orders=registry] td[data-label="Статус"] { grid-area: 2 / 2 / 4 / 3; align-self: start; }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge { white-space: normal; overflow-wrap: anywhere; }
+  [data-orders=registry] td[data-label="Менеджеры"] { grid-row: 3; }
 }

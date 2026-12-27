@@ -76,6 +76,7 @@ export default function OneTimeOrderWorkforcePage({
   const [attendance, setAttendance] = useState<OneTimeAttendance | null>(null);
   const [coverage, setCoverage] = useState<OneTimeAttendanceCoverage | null>(null);
   const [timesheet, setTimesheet] = useState<OneTimeTimesheet | null>(null);
+  const [addingEmployee, setAddingEmployee] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -227,13 +228,13 @@ export default function OneTimeOrderWorkforcePage({
 
   return (
     <div data-orders={workspaceOrders ? "team" : undefined} className={`ui-page ${styles.root}`}>
-      <PageTitle title="Команда заказа" />
+      {workspaceOrders && ready && order ? null : <PageTitle title="Команда заказа" />}
       {!ready ? <Surface padding="md" role="status">{capabilitiesRefreshError || accessError || 'Проверяем доступ к команде заказа…'}</Surface> : null}
       <AccessSnapshotBoundary blocked={!ready}>
       <div className={styles.toolbar}>
         <div className={styles.orderContext}>
           <BackLink href={orderId ? `/one-time-orders/${orderId}` : '/one-time-orders'}>К карточке заказа</BackLink>
-          {order ? <><strong>{order.title}</strong><StatusBadge status={order.status}>{getOneTimeOrderStatusLabel(order.status)}</StatusBadge></> : null}
+          {order ? <>{workspaceOrders ? <h1>{order.title}</h1> : <strong>{order.title}</strong>}<StatusBadge status={order.status}>{getOneTimeOrderStatusLabel(order.status)}</StatusBadge></> : null}
         </div>
         {order?.capabilities.canReadAttendance && attendance ? (
           <span className={styles.status} data-saved={attendance.submittedAt ? 'true' : 'false'}>
@@ -260,13 +261,18 @@ export default function OneTimeOrderWorkforcePage({
       <div className={styles.grid}>
         <AccessSnapshotBoundary blocked={!order?.capabilities.canReadEmployees}><section className={styles.card} id="roster">
           <header className={styles.head}>
-            <div><h2>Состав команды</h2><p>Цикл {order?.workCycle ?? '—'}</p></div>
-            <span className={styles.count}>{activeWorkforce.length}</span>
+            <div><h2>Состав команды{workspaceOrders && <span className={styles.count}> {activeWorkforce.length}</span>}</h2><p>Цикл {order?.workCycle ?? '—'}</p></div>
+            {workspaceOrders ? order?.capabilities.canManageEmployees && (
+              <Button variant="ghost" aria-expanded={addingEmployee} aria-controls="add-order-employee"
+                disabled={saving} onClick={() => setAddingEmployee(value => !value)}>
+                {addingEmployee ? 'Свернуть' : '+ В состав'}
+              </Button>
+            ) : <span className={styles.count}>{activeWorkforce.length}</span>}
           </header>
           <div className={styles.body}>
             {!order?.capabilities.canManageEmployees ? <Alert tone="info">Назначение и снятие сотрудников недоступны.</Alert> : null}
             {!order?.capabilities.canEditEmployeePayment ? <Alert tone="info">Изменение оплаты сотрудников недоступно.</Alert> : null}
-            <AccessSnapshotBoundary blocked={!order?.capabilities.canManageEmployees}><div className={styles.addRow}>
+            <AccessSnapshotBoundary blocked={!order?.capabilities.canManageEmployees}><div id="add-order-employee" className={styles.addRow} hidden={workspaceOrders && !addingEmployee}>
               <SearchableSelect
                 label="Добавить сотрудника"
                 value={employeeToAdd}
