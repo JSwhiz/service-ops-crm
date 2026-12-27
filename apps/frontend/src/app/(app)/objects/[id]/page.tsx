@@ -188,6 +188,15 @@ function moveToDayBlock(id: string): void {
   target?.focus({ preventScroll: true });
 }
 
+function DayIcon({ kind }: { kind: string }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+    <path d={kind === 'shifts' ? 'M4 21a8 8 0 0 1 16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+      : kind === 'arrival' ? 'M2 7h5l2-3h6l2 3h5v13H2ZM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+      : kind === 'comments' ? 'M3 4h18v13H10l-6 4v-4H3ZM7 9h10M7 13h7'
+      : 'M5 4h14v17H5ZM9 2h6v4H9ZM9 11h6M9 15h6'} />
+  </svg>;
+}
+
 function WorkspaceSection({
   id,
   title,
@@ -742,12 +751,7 @@ export default function ObjectDetailPage({
               <div className={styles.overviewLinks}>
                 <nav aria-label="Сегодня на объекте">
                   <h2 className="ui-section-title">Сегодня</h2>
-                  {dayLinks.map(link => <a key={link.id} href={'#' + link.href}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-                    <path d={link.id === 'shifts' ? 'M4 21a8 8 0 0 1 16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
-                      : link.id === 'arrival' ? 'M2 7h5l2-3h6l2 3h5v13H2ZM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
-                      : link.id === 'comments' ? 'M3 4h18v13H10l-6 4v-4H3ZM7 9h10M7 13h7'
-                      : 'M5 4h14v17H5ZM9 2h6v4H9ZM9 11h6M9 15h6'} />
-                  </svg>{link.label}<span aria-hidden="true">›</span></a>)}
+                  {dayLinks.map(link => <a key={link.id} href={'#' + link.href}><DayIcon kind={link.id} />{link.label}<span aria-hidden="true">›</span></a>)}
                 </nav>
                 <nav aria-label="Связанные разделы">
                   {renderSectionLinks((['contacts', 'files', 'team', 'tasks'] as ObjectSection[]).filter(section => visibleSections.includes(section)))}
@@ -842,11 +846,15 @@ export default function ObjectDetailPage({
               {workspaceObjectDetail && <aside className={styles.shiftIndex}>
                 <h2 className="ui-section-title">За смену</h2>
                 {dayLinks.map(link => <a key={link.id} href={'#' + link.href} aria-current={dayPanel === link.id ? 'location' : undefined}>
-                  {link.label}<span>{link.id === 'report' && !reportLoading && !reportError
+                  <DayIcon kind={link.id} />{link.label}<span>{link.id === 'report' && !reportLoading && !reportError
                     ? (report ? report.publicationState === 'submitted' ? 'Отправлен' : 'Черновик' : 'Нет отчёта')
                     : link.id === 'arrival' && !arrivalLoading && !arrivalError && arrival ? 'Загружено' : '›'}</span>
                 </a>)}
-                <a href="#team">Состав и график<span aria-hidden="true">›</span></a>
+                {visibleSections.includes('team') && (
+                  <a href="#team"><DayIcon kind="shifts" />Состав и график
+                    <span>{assignedEmployeesLoading || assignedEmployeesError ? '›' : assignedEmployees.length}</span>
+                  </a>
+                )}
               </aside>}
               <div className={styles.todayGrid}>
               <div className={styles.todayColumn}>

@@ -549,3 +549,9 @@
   :global([data-roster]) .rosterRole,
   :global([data-roster]) .rosterSchedule { font-size: 12px; }
 }
+
+.rosterName > :global(.user-avatar) { vertical-align: middle; margin-inline-end: 8px; }
+@media (max-width: 760px) {
+  .rosterName > :global(.user-avatar) { display: none; }
+}
+:global([data-roster]) .rosterSearch { margin-bottom: 12px; }

@@ -1,5 +1,6 @@
 'use client';
 
+import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { workspaceObjectDetail } from '@/shared/config/workspace';
 
 import React, { useContext, useEffect, useId, useState } from 'react';
@@ -437,7 +438,9 @@ export function ObjectStaffingPanel({
   return (
     <Surface padding="md" data-roster={workspaceObjectDetail || undefined}>
       <div className="ui-section-header">
-        <div><h3 className="ui-section-title">{workspaceObjectDetail ? 'Команда' : 'Сотрудники объекта'}</h3>
+        <div><h3 className="ui-section-title">{workspaceObjectDetail
+            ? <>Команда <span className="ui-text-muted">{assigned.length}</span></>
+            : 'Сотрудники объекта'}</h3>
           {!canManageAssignments ? <span className="ui-text-muted">Состав доступен для просмотра.</span> : null}
         </div>
         <div className="ui-inline">
@@ -474,7 +477,11 @@ export function ObjectStaffingPanel({
         <input type="search" value={rosterSearch} onChange={event => { setRosterSearch(event.target.value); setRosterLimit(rosterPageSize); }} placeholder="Имя или должность" />
       </label> : null}
 
-      <div className={`${styles.sectionHeading} ${styles.rosterCount}`} role="status">На объекте <span>{rosterQuery ? `${matchingEmployees.length} из ${assigned.length}` : assigned.length}</span></div>
+      {(!workspaceObjectDetail || rosterQuery) && (
+        <div className={`${styles.sectionHeading} ${styles.rosterCount}`} role="status">
+          {workspaceObjectDetail ? 'Найдено' : 'На объекте'} <span>{rosterQuery ? `${matchingEmployees.length} из ${assigned.length}` : assigned.length}</span>
+        </div>
+      )}
 
       {visibleEmployees.length === 0 ? (
         <p className="ui-text-muted">{assigned.length ? 'В составе нет сотрудников по этому запросу.' : 'Сотрудники пока не добавлены.'}</p>
@@ -491,6 +498,7 @@ export function ObjectStaffingPanel({
             const availability = getAvailabilityLabel(employee.availability);
             return <li key={employee.id} className={`${styles.rosterRow} ${styles.rosterLine}`}>
               <strong className={styles.rosterName}>
+                {workspaceObjectDetail && <UserAvatar fullName={employee.fullName} variant="soft" size="small" decorative />}
                 {employee.fullName}
                 {employee.availability.isUnavailable ? <span className={styles.availabilityBadge} title={availability ?? undefined}>Недоступен</span> : null}
               </strong>

@@ -470,3 +470,7 @@
 .overviewLinks nav:first-child a svg { flex: none; }
 .overviewLinks nav + nav a { min-height: 48px; }
 .overviewLinks a:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+
+.shiftIndex a { justify-content: flex-start; gap: 12px; }
+.shiftIndex a svg { flex: none; color: var(--ui-accent); }
+.shiftIndex a span { margin-inline-start: auto; text-align: end; }

@@ -149,9 +149,8 @@
 [data-object-view] [data-team-plan] .ui-section-header { align-items: center; flex-flow: row wrap; }
 [data-object-view] .object-log-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
 }
 .object-log-head > div:first-child { display: grid; gap: 12px; }
@@ -262,3 +261,5 @@
   [data-object-view] .object-summary__identity .hero-title { overflow-wrap: anywhere; }
   [data-object-view] #overview :is(h2,h3).ui-section-title { font-size: 18px; }
 }
+
+[data-object-view] [data-report-log] .object-log-head > :last-child { width: min(100%, 440px); }

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
 import React from 'react';
 
 import type { ObjectAuditLogItem } from '@/entities/object/model/object.types';
@@ -183,13 +184,24 @@ function getReadableChanges(
 export function ObjectHistoryList({
   items,
 }: ObjectHistoryListProps): React.JSX.Element {
+  const [query, setQuery] = React.useState('');
+  const term = query.trim().toLocaleLowerCase('ru');
   if (items.length === 0) {
     return <div className={styles.emptyState}>Изменений пока нет.</div>;
   }
 
+  const visible = term ? items.filter(item => [
+    getActionLabel(item.actionCode), getUserDisplayName(item.actor), getUserSecondaryLabel(item.actor),
+  ].some(value => value?.toLocaleLowerCase('ru').includes(term))) : items;
+
   return (
     <section className={`${styles.surface} ${styles.historySurface}`}>
-      <ActivityTimeline entries={items.map((item) => {
+      {workspaceObjectDetail && (
+        <input type="search" aria-label="Поиск по действию или автору" placeholder="Действие или автор"
+          value={query} onChange={event => setQuery(event.target.value)} />
+      )}
+      {!visible.length ? <p role="status">Изменений по запросу нет.</p> :
+      <ActivityTimeline entries={visible.map((item) => {
           const changes = item.payload
             ? getReadableChanges(item.payload as Record<string, unknown>)
             : [];
@@ -227,7 +239,7 @@ export function ObjectHistoryList({
               </details> : null}
             </>,
           };
-        })} />
+        })} />}
     </section>
   );
 }
