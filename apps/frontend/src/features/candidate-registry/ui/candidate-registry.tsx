@@ -366,7 +366,7 @@ export function CandidateRegistry({
         <button type="button" aria-pressed={scope === 'mine'} onClick={() => replaceQuery({ scope: 'mine', page: null })}>Мои</button>
         <button type="button" aria-pressed={slaState === 'overdue'} onClick={() => replaceQuery({ slaState: slaState === 'overdue' ? null : 'overdue', page: null })}>Срок ответа истёк</button>
       </div>}
-      <RegistryToolbar layout={workspaceHR ? 'workspace' : 'default'}
+      <RegistryToolbar inlineOnMobile layout={workspaceHR ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск по кандидатам"
         searchPlaceholder="ФИО или телефон"

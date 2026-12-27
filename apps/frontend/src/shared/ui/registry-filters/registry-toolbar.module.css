@@ -457,3 +457,59 @@
     white-space: nowrap;
   }
 }
+
+/* Anchor a single search / filter pair to the edges of the register. */
+@media (min-width: 761px) {
+  :global([data-module]) .toolbar[data-layout='workspace'][data-search='true']:not(:has(.filterControl, .actions)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  :global([data-module]) .toolbar[data-layout='workspace'] .filters:not(:has(.filterControl)) .addFilterMenu {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .toolbar[data-layout='workspace'] dialog.sheet {
+    margin: auto 0 0;
+    height: auto;
+    max-height: min(86dvh, 680px);
+    border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .toolbar[data-layout='workspace'] .sheet :is(.addFilterMenu, .filterDropdown) {
+    position: static;
+    width: 100%;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .sheet .filterDropdown .dropdownLabel { display: none; }
+  .sheet .addFilterSection + .addFilterSection { margin-top: 8px; padding-top: 8px; }
+  .sheet :is(.filterOption, .addFilterOption) {
+    min-height: 44px;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: left;
+  }
+}
+
+.inlineConditions {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr));
+  align-items: end;
+  gap: var(--ui-space-3);
+}
+.inlineConditions > div { min-width: 0; }
+.inlineConditions .filterLabel { display: block; margin-bottom: 4px; }
+.inlineConditions :is(.filterOption, button[role=combobox]) {
+  min-height: 44px;
+  background: var(--ui-canvas);
+  border-color: transparent;
+}
+.inlineConditions .filterOption { color: var(--ui-accent); }

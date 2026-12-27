@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
-type Layer = 'sections' | 'search';
+type Layer = 'sections' | 'search' | 'movement' | 'filters';
 
 // Match the registry preview convention. Only an explicit open adds an entry.
 // No URL parameters, edits to Next's router, entity data or search text in history.

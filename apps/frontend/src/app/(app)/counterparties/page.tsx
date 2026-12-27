@@ -144,7 +144,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
         {canCreate && <CreateNavigationLink href="/counterparties/new" className="ui-button ui-button--primary"
           title="Создать контрагента" aria-label="Создать контрагента"><PlusIcon /></CreateNavigationLink>}
       </div>}
-          <RegistryToolbar layout={workspaceSystem ? 'workspace' : 'default'}
+          <RegistryToolbar inlineOnMobile layout={workspaceSystem ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск контрагентов"
         searchPlaceholder="Название, юр. название или контакт"

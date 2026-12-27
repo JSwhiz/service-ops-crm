@@ -3,6 +3,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { usePopoverPlacement } from '@/shared/ui/searchable-select/use-popover-placement';
+import { useWorkspaceLayer } from '@/shared/ui/app-shell/use-workspace-layer';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
+import { Dialog } from '@/shared/ui/overlays';
+import { Select } from '@/shared/ui/searchable-select/select';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import { SearchField } from '@/shared/ui/search-field/search-field';
 
@@ -34,6 +38,7 @@ export interface AvailableRegistryFilter {
 
 interface RegistryToolbarProps {
   layout?: 'default' | 'workspace';
+  inlineOnMobile?: boolean;
   showSearch?: boolean;
   searchValue: string;
   searchLabel: string;
@@ -46,6 +51,7 @@ interface RegistryToolbarProps {
 
 export function RegistryToolbar({
   layout = 'default',
+  inlineOnMobile = false,
   showSearch = true,
   searchValue,
   searchLabel,
@@ -60,14 +66,57 @@ export function RegistryToolbar({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [openFilterId, setOpenFilterId] = useState<string | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const revision = useAccessRevision();
+  const sheet = useWorkspaceLayer(revision, layout !== 'workspace');
+  const [mobile, setMobile] = useState(false);
+  const inlineAdd = mobile && inlineOnMobile;
   const menuOpen = Boolean(openFilterId) || addMenuOpen;
-  const popoverPlacement = usePopoverPlacement(menuOpen, popoverAnchorRef, popoverRef, 420);
+
+  useEffect(() => {
+    if (layout !== 'workspace') return;
+    const narrow = window.matchMedia('(max-width: 760px)');
+    const update = () => setMobile(narrow.matches);
+    update();
+    narrow.addEventListener('change', update);
+    return () => narrow.removeEventListener('change', update);
+  }, [layout]);
+
+  const closeMenu = (apply?: () => void) => {
+    setAddMenuOpen(false);
+    setOpenFilterId(null);
+    // A filter can replace the route. Apply it on the registry history
+    // entry after closing the temporary sheet, or Back restores the old query.
+    if (sheet.layer === 'filters') sheet.close(apply);
+    else apply?.();
+  };
+
+  const menu = (content: React.ReactNode, title: string) => mobile ? (
+    <Dialog open={sheet.layer === 'filters'} title={title} onOpenChange={() => closeMenu()}
+      className={styles.sheet}>
+      {content}
+    </Dialog>
+  ) : content;
+  const popoverPlacement = usePopoverPlacement(menuOpen && !mobile, popoverAnchorRef, popoverRef, 420);
   const popoverStyle = {
     '--registry-menu-max-height': `${popoverPlacement.availableHeight}px`,
   } as React.CSSProperties;
 
   useEffect(() => {
     if (!openFilterId && !addMenuOpen) return;
+    if (mobile && !(inlineAdd && addMenuOpen)) {
+      // Browser Back dismisses the layer without changing the current query.
+      if (sheet.layer !== 'filters') {
+        setOpenFilterId(null);
+        setAddMenuOpen(false);
+      }
+      return;
+    }
+    if (sheet.layer === 'filters') {
+      sheet.close();
+      setOpenFilterId(null);
+      setAddMenuOpen(false);
+      return;
+    }
 
     const handlePointerDown = (event: PointerEvent): void => {
       if (!rootRef.current?.contains(event.target as Node)) {
@@ -89,7 +138,7 @@ export function RegistryToolbar({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [addMenuOpen, openFilterId, layout]);
+  }, [addMenuOpen, openFilterId, layout, mobile, inlineAdd, sheet.layer, sheet.close]);
 
   return (
     <div className={styles.toolbar} data-layout={layout} data-search={showSearch ? 'true' : 'false'} ref={rootRef}>
@@ -119,11 +168,12 @@ export function RegistryToolbar({
               ) : <button
                 type="button"
                 className={styles.filterTrigger}
-                aria-haspopup="listbox"
+                aria-haspopup={mobile ? 'dialog' : 'listbox'}
                 aria-expanded={isOpen}
                 onClick={() => {
                   setAddMenuOpen(false);
                   setOpenFilterId(isOpen ? null : filter.id);
+                  if (mobile && !isOpen) sheet.open('filters');
                 }}
               >
                 <span className={styles.filterCopy}>
@@ -146,7 +196,7 @@ export function RegistryToolbar({
               >
                 ×
               </button>
-              {isOpen ? (
+              {isOpen ? menu(
                 <div
                   className={styles.filterDropdown}
                   role="listbox"
@@ -167,8 +217,7 @@ export function RegistryToolbar({
                         data-selected={selected ? 'true' : 'false'}
                         key={option.value}
                         onClick={() => {
-                          filter.onChange(option.value);
-                          setOpenFilterId(null);
+                          closeMenu(() => filter.onChange(option.value));
                         }}
                       >
                         <span>{option.label}</span>
@@ -176,7 +225,7 @@ export function RegistryToolbar({
                       </button>
                     );
                   })}
-                </div>
+                </div>, filter.label,
               ) : null}
             </div>
           );
@@ -188,18 +237,19 @@ export function RegistryToolbar({
             className={styles.addFilterButton}
             title={layout === 'workspace' ? 'Фильтр' : undefined}
             disabled={availableFilters.length === 0}
-            aria-haspopup="menu"
+            aria-haspopup={inlineAdd ? undefined : mobile ? 'dialog' : 'menu'}
             aria-expanded={addMenuOpen}
             onClick={() => {
               setOpenFilterId(null);
               setAddMenuOpen((value) => !value);
+              if (mobile && !inlineAdd && !addMenuOpen) sheet.open('filters');
             }}
           >
             {layout === 'workspace' ? <FilterIcon /> : <PlusIcon />}
             <span>{layout === 'workspace' ? 'Фильтр' : availableFilters.length > 0 ? 'Добавить фильтр' : 'Все фильтры добавлены'}</span>
           </button>
 
-          {addMenuOpen && availableFilters.length > 0 ? (
+          {addMenuOpen && !inlineAdd && availableFilters.length > 0 ? menu(
             <div
               className={styles.addFilterMenu}
               role="menu"
@@ -217,8 +267,7 @@ export function RegistryToolbar({
                       className={styles.addFilterOption}
                       key={option.value}
                       onClick={() => {
-                        filter.onAdd(option.value);
-                        setAddMenuOpen(false);
+                        closeMenu(() => filter.onAdd(option.value));
                       }}
                     >
                       <span className={styles.addFilterOptionIcon}><PlusIcon /></span>
@@ -227,9 +276,36 @@ export function RegistryToolbar({
                   ))}
                 </div>
               ))}
-            </div>
+            </div>, 'Фильтры',
           ) : null}
         </div> : null}
+        {inlineAdd && addMenuOpen && availableFilters.length > 0 && (
+          <div className={styles.inlineConditions} role="group" aria-label="Добавить условие">
+            {availableFilters.map(filter => {
+              const single = filter.options.length === 1 ? filter.options[0] : null;
+              return (
+                <div key={filter.id}>
+                  {single ? (
+                    <button type="button" className={styles.filterOption}
+                      onClick={() => closeMenu(() => filter.onAdd(single.value))}>
+                      {single.label}
+                    </button>
+                  ) : (
+                    <>
+                      <span className={styles.filterLabel}>{filter.label}</span>
+                      <Select value="" placeholder="Все" aria-label={filter.label}
+                        onChange={event => closeMenu(() => filter.onAdd(event.target.value))}>
+                        {filter.options.map(option => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </Select>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
       </div>
     </div>
