@@ -61,7 +61,7 @@
 [data-module] [data-list] { font-variant-numeric: tabular-nums; }
 [data-module] [data-list] td { vertical-align: middle; overflow-wrap: anywhere; }
 [data-module] [data-list] td:first-child a { font-weight: 600; }
-[data-module] [data-list=stock] td:is(:nth-child(4),:nth-child(6)) { font-weight: 600; }
+[data-module] [data-list=stock] td:nth-child(4) { font-weight: 600; }
 [data-module] [data-list] tbody tr:hover { background: var(--ui-canvas); }
 
 /* Balance and estimate stay separate. */
@@ -205,9 +205,7 @@
     grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 44px;
     grid-template-areas:
       "name stock open"
-      "category unit open"
-      "price value open"
-      "status count open";
+      "category price open";
     padding: 10px 0;
     gap: 3px 6px;
   }
@@ -219,7 +217,7 @@
   }
   [data-module] table[data-list=stock] tbody tr td:first-child:not([colspan]) { grid-area: name; }
   [data-module] table[data-list=stock] tbody tr td:nth-child(2) { grid-area: category; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(3) { grid-area: unit; }
+  [data-module] table[data-list=stock] tbody tr td:nth-child(3) { grid-area: price; }
   [data-module] table[data-list=stock] tbody tr td:nth-child(4) {
     grid-area: stock;
     font-weight: 600;
@@ -227,11 +225,6 @@
     font-size: 15px;
   }
   [data-module] table[data-list=stock] tbody tr td:nth-child(4)::before { content: none; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(5) { grid-area: price; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(6) { grid-area: value; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(7) { grid-area: status; }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(8) { grid-area: count; }
-  [data-module] table[data-list=stock] tbody tr td[data-column]:not(:nth-child(5)) { text-align: right; }
   [data-module] table[data-list=stock] tbody tr td.registry-open-cell:last-child { grid-area: open; }
   [data-module] table[data-list=stock] .registry-open-cell a { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
   [data-module] table[data-list=sizes] tbody tr td:last-child { grid-column: 1/-1; }
@@ -252,7 +245,6 @@
 [data-module=accountability] [data-money] dl:first-child [data-balance] dt { font-weight: 650; }
 [data-module] [data-movement-main] > div:nth-child(2) { text-wrap: pretty; }
 [data-module] [data-prospects] > a { display: grid; min-width: 0; overflow-wrap: anywhere; }
-[data-module] [data-list=stock] tbody tr td:nth-child(7) { color: var(--ui-text-secondary); }
 [data-module=user-absences] [aria-label="Управление календарём"] { border: 0; padding: 0; }
 @media (max-width: 760px) {
   [data-module=user-absences] [aria-label="Управление календарём"] {
@@ -608,7 +600,7 @@
 [data-module=inventory] [data-list=stock] td:first-child a:hover,
 [data-module=rubber-mats] [data-list=mats] td:first-child a:hover { color: var(--ui-accent); text-decoration: underline; }
 @media (min-width: 761px) {
-  [data-module] [data-list=stock] tr > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8)) { text-align: right; }
+  [data-module] [data-list=stock] tr > :is(:nth-child(3),:nth-child(4)) { text-align: right; }
   [data-module] [data-list=stock] td:nth-child(4) { font-weight: 600; color: var(--ui-text); }
   [data-module] [data-list=stock] td:not(:first-child,:nth-child(4)) { font-size: 13px; color: var(--ui-text-secondary); }
 }
@@ -638,13 +630,12 @@
 
 @media (min-width: 650px) and (max-width: 1000px) {
   [data-module] table[data-list=stock] tbody tr {
-    grid-template-columns: minmax(0,1.3fr) repeat(3,minmax(0,1fr)) 44px;
+    grid-template-columns: minmax(0,1.3fr) repeat(2,minmax(0,1fr)) 44px;
     grid-template-areas:
-      "name stock price value open"
-      "category unit status count open";
+      "name price stock open"
+      "category price stock open";
     gap: 5px 12px;
   }
-  [data-module] table[data-list=stock] tbody tr td:nth-child(5) { text-align: right; }
 }
 @media (max-width: 1000px) {
   [data-module] .ui-fact-strip[aria-label="Сводка по расходникам"] {
@@ -874,3 +865,68 @@ dialog.ledger-sheet .ui-detail-grid .ui-detail-value { font-size: 14px; }
 .ledger-check p { white-space: pre-wrap; }
 dialog.ledger-sheet [data-issue] > .ui-detail-grid { background: transparent; border-top: 1px solid var(--ui-border); }
 dialog.ledger-sheet [data-issue] > .ui-detail-grid .ui-detail-field:first-child { display: none; }
+
+[data-module] [data-list=stock] td small {
+  display: block;
+  font-size: 12px;
+  color: var(--ui-text-secondary);
+  font-weight: 400;
+  margin-top: 2px;
+}
+[data-module] [data-list=stock] td:is(:nth-child(3),:nth-child(4)) { text-align: right; }
+[data-module] [data-list=stock] td:nth-child(3)::before { content: none; }
+[data-module=rubber-mats] details > summary { cursor: pointer; min-height: 36px; padding-block: 8px; }
+[data-module] .movement-entry[hidden] { display: none; }
+
+.ws-rights .ops-scopes { margin-block-start: 14px; }
+.ws-rights .ui-section-header small { display: block; color: var(--ui-text-secondary); }
+.ws-users button[aria-current=true] { box-shadow: inset 3px 0 var(--ui-accent); }
+.ws-users button > span:last-child { min-width: 0; text-align: start; }
+.ws-rights input[type=search] { min-height: 42px; }
+
+@media (max-width: 760px) {
+  [data-module=accountability] .ledger-navigation > *,
+  [data-module=accountability] .ledger-history [role=group] button { min-height: 44px; }
+}
+
+.resource-title { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.resource-title h1 { margin: 0; min-width: 0; }
+.resource-title .ui-back-link, [data-object-editor=history] > .ui-back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  gap: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+.resource-title .ui-back-link > span, [data-object-editor=history] > .ui-back-link > span { font-size: 20px; }
+.resource-title .ui-back-link:hover { background: var(--ui-canvas); }
+[data-module] [data-stock-card] > .hero-card,
+[data-module] [data-equipment] > .hero-card { padding-block-start: 0; }
+[data-stock-card] .hero-card > .ui-detail-grid .ui-detail-field:first-child .ui-detail-value {
+  color: var(--ui-text);
+  font-size: clamp(26px, 2.8vw, 36px);
+  letter-spacing: -.035em;
+}
+[data-stock-card] > .hero-card { gap: 10px; }
+@media (max-width: 760px) {
+  [data-object-editor=history] { position: relative; }
+  [data-object-editor=history] > .ui-back-link { position: absolute; inset: 0 auto auto 0; }
+  [data-object-editor=history] > header { margin-inline-start: 49px; }
+}
+
+[data-equipment] > .resource-title { grid-column: 1 / -1; }
+[data-module] [data-equipment].ui-stack { row-gap: 16px; }
+[data-module] [data-stock-card] #stock-movement[hidden] { display: none; }
+[data-module] [data-stock-card] .hero-card > .ui-section-header { flex-flow: row wrap; gap: 12px; }
+[data-module] [data-stock-card] .hero-card > .ui-section-header > div { min-width: 0; }
+@media (min-width: 1000px) {
+  [data-equipment] > .hero-card { border-inline-end: 1px solid var(--ui-border); padding-inline-end: 20px; }
+}
+@media (max-width: 760px) {
+  [data-module] [data-stock-card] .hero-card .ui-inline { gap: 8px; flex-wrap: wrap; }
+  [data-module] [data-stock-card] .hero-card .ui-inline .ui-button { padding-inline: 10px; min-height: 44px; }
+}
