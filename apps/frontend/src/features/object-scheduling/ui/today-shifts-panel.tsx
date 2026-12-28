@@ -8,7 +8,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBlockedContext, AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { cancelScheduledShift, confirmScheduledShift, getShiftAttendance, getStaffingPositions, previewSchedule } from '@/entities/object/api/object-scheduling-client';
-import { emptyShiftReason, dayLabel, addDays } from '../model/schedule-context';
+import { emptyShiftReason, dayLabel, addDays, scheduleDay } from '../model/schedule-context';
 import type { StaffingPosition, ExpectedShift, SchedulePreview, ShiftAttendance } from '@/entities/object/model/object-scheduling.types';
 import { Alert, Button, EmptyState, Field, LoadingState, Surface } from '@/shared/ui/foundation';
 import { getErrorMessage } from '@/shared/lib/error-message';
@@ -49,7 +49,8 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   const ancestorBlocked = useContext(AccessSnapshotBlockedContext);
   const [loadedAccessRevision, setLoadedAccessRevision] = useState<string | null>(null);
   const [plans,setPlans] = useState<StaffingPosition[]>([]);
-  const [preview, setPreview] = useState<SchedulePreview | null>(null);
+  const [schedule, setSchedule] = useState<{ today: string; range: SchedulePreview } | null>(null);
+  const preview = React.useMemo(() => schedule && scheduleDay(schedule.range, schedule.today), [schedule]);
   const [facts, setFacts] = useState<ShiftAttendance[]>([]);
   const [canConfirm, setCanConfirm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -90,7 +91,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   useEffect(() => {
     let active = true;
     setLoading(true); setError(null); setFactsChecked(false);
-    setPlans([]); setPreview(null); setFacts([]); setCanConfirm(false);
+    setPlans([]); setSchedule(null); setFacts([]); setCanConfirm(false);
     setCompensation(null); setCompensationError(null);
     const today = moscowToday();
     void getObjectCompensation(objectId).then(pay => {
@@ -99,12 +100,14 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       if (active) setCompensationError(getErrorMessage(cause, 'Действия с начислениями недоступны до обновления.'));
     });
     void Promise.allSettled([
-      getStaffingPositions(objectId), previewSchedule(objectId, { from: today, to: today }), getShiftAttendance(objectId, today, today),
+      getStaffingPositions(objectId), previewSchedule(objectId, workspacePeople
+        ? { from: addDays(today, -1), to: addDays(today, 1) }
+        : { from: today, to: today }), getShiftAttendance(objectId, today, today),
     ]).then(([positions, planned, confirmed]) => {
       if (!active) return;
       if (positions.status === 'fulfilled') setPlans(positions.value.positions);
       setCanConfirm(positions.status === 'fulfilled' && positions.value.capabilities.confirmAttendance);
-      if (planned.status === 'fulfilled') setPreview(planned.value);
+      if (planned.status === 'fulfilled') setSchedule({ today, range: planned.value });
       if (confirmed.status === 'fulfilled') {
         setFacts(confirmed.value.attendance); setFactsChecked(true);
         confirmed.value.attendance.filter((fact) => fact.status === 'cancelled').forEach((fact) => requests.current.delete(eventKey(fact)));
@@ -194,7 +197,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     return { shift, key, employee, fact, eligibleSubstitutions };
   });
   const waiting = shifts.filter(item => !item.fact);
-  const conflicts = React.useMemo(() => shiftOverlaps(workspacePeople ? preview?.shifts ?? [] : []), [preview]);
+  const conflicts = React.useMemo(() => shiftOverlaps(workspacePeople ? schedule?.range.shifts ?? [] : []), [schedule]);
   const conflictRows = waiting.filter(row => conflicts.has(row.shift));
   const replacements = waiting.filter(row => row.eligibleSubstitutions.length > 0);
   const currentScope = scope === 'overlap' && conflictRows.length ? conflictRows
@@ -278,7 +281,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
             <div className={styles.shiftPerson}>
               <strong>{employee?.fullName ?? 'Сотрудник из сохранённого назначения'}</strong>
               {workspaceObjectDetail && <small className="ui-text-muted">{labels.get(shift.revisionId+':'+shift.groupKey)}</small>}
-              {conflicts.has(shift) ? <span className="people-overlap">Также запланировано {shiftTime(conflicts.get(shift)!.startsAt)} — {shiftTime(conflicts.get(shift)!.endsAt)}</span> : null}
+              {conflicts.has(shift) ? <span className="people-overlap">Пересечение · {shiftTime(conflicts.get(shift)!.startsAt)} — {shiftTime(conflicts.get(shift)!.endsAt)}</span> : null}
               {eligibleSubstitutions.length > 0 ? <span className="ui-text-muted">Назначенная подмена: {eligibleSubstitutions.map(item => item.counterpartEmployeeName).join(', ')}</span> : null}
             </div>
             {canConfirm ? <div className={styles.shiftActions}>

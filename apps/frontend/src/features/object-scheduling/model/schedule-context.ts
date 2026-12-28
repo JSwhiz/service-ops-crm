@@ -95,3 +95,16 @@ export function positionPay(
     : display(terms, terms.winterAmount ?? terms.baseAmount);
   return summer === base && winter === base ? base : 'База · ' + base + ' / Лето · ' + summer + ' / Зима · ' + winter;
 }
+
+// Neighbouring dates are needed only to recognise overlapping night shifts.
+// Never turn those rows into today's attendance, warnings or staffing counts.
+export function scheduleDay(range: SchedulePreview, day: string): SchedulePreview {
+  return {
+    ...range,
+    from: day,
+    to: day,
+    shifts: range.shifts.filter(shift => shift.operationDate === day),
+    coverage: range.coverage.filter(row => row.date === day),
+    warnings: range.warnings.filter(warning => !warning.date || warning.date === day),
+  };
+}
