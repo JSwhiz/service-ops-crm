@@ -1,4 +1,6 @@
 'use client';
+import { formatUiDate } from '@/shared/lib/format-date';
+
 
 import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
@@ -97,11 +99,11 @@ export default function RubberMatsPage(): React.JSX.Element {
     {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
     <div className={workspaceResources ? styles.columns : undefined} style={workspaceResources ? undefined : { display: 'contents' }}>
     <div className={workspaceResources ? styles.assignments : undefined} style={workspaceResources ? undefined : { display: 'contents' }}>
-    {workspaceResources && <h2 className="ui-section-title">Размещение на объектах</h2>}
+    {workspaceResources && <h2 className="ui-section-title">Размещение по объектам</h2>}
     {registryError ? <Alert tone="warning" action={<Button onClick={() => setRegistryRetry((value) => value + 1)}>Обновить учёт ковров</Button>}>{registryError} Учёт объектов недоступен; это не означает отсутствие ковров.</Alert> : registryRevision !== accessRevision ? <p role="status">Проверяем доступ к учёту ковров…</p> : null}
     <AccessSnapshotBoundary blocked={registryRevision !== accessRevision || !!registryError || !registry}>
-    <div className="ui-inline"><Button size="sm" aria-pressed={withMatsOnPage} onClick={() => setWithMatsOnPage((current) => !current)}>Есть ковры · на текущей странице</Button><a href="#rubber-mat-catalog">Каталог размеров</a></div>
-    {withMatsOnPage ? <p className="ui-text-muted">Показаны объекты с коврами только среди загруженных объектов этой страницы. Поиск и пагинация относятся ко всем доступным объектам.</p> : null}
+    <div className="ui-inline"><Button size="sm" aria-pressed={withMatsOnPage} onClick={() => setWithMatsOnPage((current) => !current)}>С коврами на странице</Button><a href="#rubber-mat-catalog">Каталог размеров</a></div>
+    {withMatsOnPage && !loading && <p className="ui-text-muted" role="status">С коврами на странице — {visibleRows.length} из {registry?.items.length}</p>}
     <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'} searchValue={query} searchLabel="Поиск объектов" searchPlaceholder="Название или адрес объекта" onSearchChange={(value) => { setQuery(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
     <DataTable data-list={workspaceResources ? 'mats' : undefined} label="Ковры на доступных объектах" frameClassName={styles.tableFrame}>
       <thead><tr><th>Объект</th><th>Количество ковров</th><th>Стоимость замены</th></tr></thead>
@@ -117,10 +119,8 @@ export default function RubberMatsPage(): React.JSX.Element {
     <div className={workspaceResources ? styles.sizes : undefined} style={workspaceResources ? undefined : { display: 'contents' }}>
     {catalogError ? <Alert tone="warning" action={<Button onClick={() => setCatalogRetry((value) => value + 1)}>Обновить каталог размеров</Button>}>{catalogError} Каталог недоступен; учёт ковров на объектах проверяется независимо.</Alert> : catalogRevision !== accessRevision ? <p role="status">Проверяем доступ к каталогу размеров…</p> : null}
     <AccessSnapshotBoundary blocked={!catalogCurrent}>
-    <div id="rubber-mat-catalog" className="ui-inline"><h2>Каталог размеров</h2>{!workspaceResources && catalog?.canManage ? <CreateNavigationLink className="ui-button ui-button--primary" href="/rubber-mats/new">Добавить размер</CreateNavigationLink> : null}</div>
-    {workspaceResources ? <details><summary>Как указать стоимость</summary>
-      <p>Пустая цена означает, что стоимость ещё не указана.</p></details>
-      : <p>Новые размеры и цены вводятся явно. Пустая цена означает, что стоимость ещё не указана.</p>}
+    <div id="rubber-mat-catalog" className="ui-inline"><h2>Размеры и стоимость замены</h2>{!workspaceResources && catalog?.canManage ? <CreateNavigationLink className="ui-button ui-button--primary" href="/rubber-mats/new">Добавить размер</CreateNavigationLink> : null}</div>
+    {!workspaceResources && <p>Пустая цена означает, что стоимость ещё не указана.</p>}
     <DataTable data-list={workspaceResources ? 'sizes' : undefined} label="Каталог размеров ковров" frameClassName={styles.tableFrame}>
       <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Действия</th></tr></thead>
       <tbody>{!catalog ? <tr><td colSpan={3}>{error ? 'Каталог не загружен.' : 'Загружаем каталог…'}</td></tr> : catalog.items.length === 0 ? <tr><td colSpan={3}>Размеры пока не добавлены.</td></tr> : catalog.items.map((size) => <tr key={size.id}>
@@ -137,7 +137,7 @@ export default function RubberMatsPage(): React.JSX.Element {
             setCostDrafts((old) => { const next = { ...old }; delete next[size.id]; return next; });
           });
         }}>
-          <Field label={'Стоимость замены ' + matSizeLabel(size) + ', ₽'} description={costDrafts[size.id]?.version !== undefined && costDrafts[size.id]?.version !== size.version ? 'Стоимость изменилась. Сравните с текущей ценой и введите новую стоимость.' : undefined}><input type="number" min="0" max="999999999999.99" step="0.01" value={costDrafts[size.id]?.value ?? size.replacementCost ?? ''} disabled={busy} onChange={(event) => setCostDrafts((old) => ({ ...old, [size.id]: { value: event.target.value, version: size.version } }))} /></Field>
+          <Field label={'Стоимость замены ' + matSizeLabel(size) + ', ₽'} description={costDrafts[size.id]?.version !== undefined && costDrafts[size.id]?.version !== size.version ? 'Стоимость изменилась. Сравните с текущей ценой и введите новую стоимость.' : 'Пустая цена означает, что стоимость ещё не указана.'}><input type="number" inputMode="decimal" min="0" max="999999999999.99" step="0.01" value={costDrafts[size.id]?.value ?? size.replacementCost ?? ''} disabled={busy} onChange={(event) => setCostDrafts((old) => ({ ...old, [size.id]: { value: event.target.value, version: size.version } }))} /></Field>
           <Button type="submit" disabled={busy || costDrafts[size.id] === undefined || costDrafts[size.id]?.version !== size.version}>Сохранить</Button>
           {costDrafts[size.id] ? <Button variant="ghost" disabled={busy} onClick={() => setCostDrafts((old) => { const next = { ...old }; delete next[size.id]; return next; })}>Отменить ввод</Button> : null}
         </form> : null}
@@ -159,7 +159,7 @@ export default function RubberMatsPage(): React.JSX.Element {
         </details></td>
       </tr>)}</tbody>
     </DataTable>
-    {catalog?.canReadHistory && history?.accessRevision === accessRevision ? <section><h3>История стоимости: {matSizeLabel(history.size)}</h3><ol>{history.changes.length === 0 ? <li>Изменений пока нет.</li> : history.changes.map((change) => <li key={change.id}>{matMoney(change.beforeCost)} → {matMoney(change.afterCost)} · {change.actorName ?? 'Перенос прежних записей'} · {new Date(change.occurredAt).toLocaleString('ru-RU')}</li>)}</ol></section> : null}
+    {catalog?.canReadHistory && history?.accessRevision === accessRevision ? <section><h3>История стоимости: {matSizeLabel(history.size)}</h3><ol>{history.changes.length === 0 ? <li>Изменений пока нет.</li> : history.changes.map((change) => <li key={change.id}>{matMoney(change.beforeCost)} → {matMoney(change.afterCost)} · {change.actorName ?? 'Перенос прежних записей'} · {formatUiDate(change.occurredAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}</li>)}</ol></section> : null}
     </AccessSnapshotBoundary>
     </div>
     </div>

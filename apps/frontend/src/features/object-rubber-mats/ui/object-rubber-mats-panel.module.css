@@ -15,16 +15,27 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  :global([data-object-view]) .panel table:has(.serviceForm) thead {
+  :global([data-object-view]) .panel table:has(.editCell) thead {
     position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden;
   }
-  :global([data-object-view]) .panel table:has(.serviceForm) tr {
+  :global([data-object-view]) .panel table:has(.editCell) tr {
     display: grid;
     grid-template-columns: repeat(3,minmax(0,1fr));
   }
-  :global([data-object-view]) .panel td:has(.serviceForm) { grid-column: 1/-1; }
-  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(1)::before { content: 'Размер'; }
-  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(2)::before { content: 'Замена за шт.'; }
-  :global([data-object-view]) .panel table:has(.serviceForm) td:nth-child(3)::before { content: 'Количество'; }
-  :global([data-object-view]) .panel table:has(.serviceForm) td::before { display:block; font-size:12px; font-weight:550; }
+  :global([data-object-view]) .panel td.editCell { grid-column: 1/-1; }
+  :global([data-object-view]) .panel table:has(.editCell) td:nth-child(1)::before { content: 'Размер'; }
+  :global([data-object-view]) .panel table:has(.editCell) td:nth-child(2)::before { content: 'Замена за шт.'; }
+  :global([data-object-view]) .panel table:has(.editCell) td:nth-child(3)::before { content: 'Количество'; }
+  :global([data-object-view]) .panel table:has(.editCell) td::before { display:block; font-size:12px; font-weight:550; }
+}
+
+.panel p { margin: 0; }
+.panel .editCell { min-width: 0; }
+@media (max-width:760px) {
+  :global([data-object-view]) .panel table:has(.editCell) tr { align-items: center; grid-template-columns: 1.15fr 1.2fr .75fr auto; }
+  :global([data-object-view]) .panel table:has(.editCell) td { padding-inline: 2px; font-size: 13px; }
+  :global([data-object-view]) .panel table:has(.editCell) td:nth-child(3)::before { content: 'Шт.'; }
+  :global([data-object-view]) .panel td.editCell:not(:has(form)) { grid-column: 4; }
+  .editCell > button { padding-inline: 6px; min-height: 44px; }
+  .serviceForm { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 }
