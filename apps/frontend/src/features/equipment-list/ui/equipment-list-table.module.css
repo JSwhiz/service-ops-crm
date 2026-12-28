@@ -129,3 +129,19 @@
 }
 :global([data-module=equipment]) .table tbody td { border-inline: 0; padding-block: 10px; }
 :global([data-module=equipment]) .table thead th { background: var(--ui-canvas); font-size: 13px; font-weight: 550; }
+
+:global([data-module=equipment]) .mobileList { gap: 0; }
+:global([data-module=equipment]) .mobileRow { border-bottom: 1px solid var(--ui-border); }
+:global([data-module=equipment]) .mobileRow input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  margin: 0 4px;
+  cursor: pointer;
+}
+:global([data-module=equipment]) .mobileRow .mobileCard {
+  border: none;
+  border-radius: 0;
+  gap: 2px;
+}
+:global([data-module=equipment]) .mobileHeading :global(.ui-badge) { border: none; }
+:global([data-module=equipment]) .mobileMeta { font-weight: 400; color: var(--ui-text-secondary); }

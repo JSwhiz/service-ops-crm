@@ -3,13 +3,13 @@
 import { workspaceResources } from '@/shared/config/workspace';
 
 import Link from 'next/link';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { isSavedWithoutAccess, type SavedWithoutAccess } from '@/shared/api/saved-without-access';
 
 import type { EquipmentMovement, EquipmentUnit } from '@/entities/equipment/model/equipment.types';
-import { getEquipmentStatusLabel } from '@/shared/lib/equipment-presentation';
-import { formatRegistryDate } from '@/shared/lib/registry-presentation';
+import { formatUiDate } from '@/shared/lib/format-date';
+import { equipmentBaseLocation, getEquipmentStatusLabel } from '@/shared/lib/equipment-presentation';
 import { DataTable } from '@/shared/ui/data-table/data-table';
 import { RegistryOpenLink } from '@/shared/ui/data-table/registry-open-link';
 import { MediaActionPicker } from '@/shared/ui/media-entry/media-action-picker';
@@ -31,7 +31,7 @@ function getLocation(item: EquipmentUnit): React.ReactNode {
       : item.currentOneTimeOrder.title;
   }
 
-  return <span className={styles.muted}>Склад</span>;
+  return <span className={styles.muted}>{equipmentBaseLocation(item.status)}</span>;
 }
 
 export function EquipmentListTable({
@@ -45,6 +45,8 @@ export function EquipmentListTable({
   onAttachEvidence: (movementId: string, files: File[]) => Promise<void>;
   onRefresh: () => Promise<void>;
 }): React.JSX.Element {
+  const submitting = useRef(false);
+  const uploaded = useRef(new Map<string, Set<File>>());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [writeoffMovementIds, setWriteoffMovementIds] = useState<Record<string, string>>({});
   const [writeoffReason, setWriteoffReason] = useState('');
@@ -58,7 +60,8 @@ export function EquipmentListTable({
   const submitWriteoff = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const targets = items.filter((item) => selectedIds.includes(item.id) && item.capabilities.canWriteoff && item.status !== 'written_off');
-    if (!targets.length || !writeoffReason.trim()) return;
+    if (submitting.current || !targets.length || !writeoffReason.trim()) return;
+    submitting.current = true;
     setIsWritingOff(true);
     setWriteoffError(null);
     setWriteoffSuccess(null);
@@ -81,7 +84,18 @@ export function EquipmentListTable({
             movementId = createdMovementId;
             setWriteoffMovementIds((current) => ({ ...current, [unit.id]: createdMovementId }));
           }
-          if (evidenceFiles.length) await onAttachEvidence(movementId, evidenceFiles);
+          const done = uploaded.current.get(movementId) ?? new Set<File>();
+          uploaded.current.set(movementId, done);
+          for (const file of evidenceFiles) {
+            if (done.has(file)) continue;
+            try {
+              await onAttachEvidence(movementId, [file]);
+              done.add(file);
+            } catch {
+              throw new Error('Списание отправлено на согласование. Не прикреплён файл «' + file.name + '». Повтор продолжит загрузку.');
+            }
+          }
+          uploaded.current.delete(movementId);
           setSelectedIds((current) => current.filter((id) => id !== unit.id));
           setWriteoffMovementIds((current) => {
             return Object.fromEntries(Object.entries(current).filter(([unitId]) => unitId !== unit.id));
@@ -101,6 +115,7 @@ export function EquipmentListTable({
           ? `Подготовлено операций: ${completed}. Остальные единицы оставлены выбранными. ${error instanceof Error ? error.message : 'Не удалось продолжить списание.'}`
           : error instanceof Error ? error.message : 'Не удалось создать списания.');
       } finally {
+        submitting.current = false;
         setIsWritingOff(false);
       }
     })();
@@ -180,9 +195,9 @@ export function EquipmentListTable({
             <tr key={item.id}>
               {eligibleItems.length ? <td><input aria-label={`Выбрать ${item.catalogItem.name} ${item.inventoryNumber}`} type="checkbox" checked={selectedIds.includes(item.id)} disabled={!item.capabilities.canWriteoff || item.status === 'written_off' || isWritingOff} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></td> : null}
               <td>
-                <Link className={styles.name} href={`/equipment/${item.id}`}>
-                  {item.catalogItem.name}
-                </Link>
+                {item.capabilities.canOpenCard === true
+                  ? <Link className={styles.name} href={`/equipment/${item.id}`}>{item.catalogItem.name}</Link>
+                  : <strong className={styles.name}>{item.catalogItem.name}</strong>}
                 <span className={styles.secondary}>
                   {workspaceResources && `${item.catalogItem.category} · `}{item.inventoryNumber}{item.serialNumber ? ` · ${item.serialNumber}` : ''}
                 </span>
@@ -190,11 +205,11 @@ export function EquipmentListTable({
               {!workspaceResources && <td>{item.catalogItem.category}</td>}
               <td><StatusBadge status={item.status}>{getEquipmentStatusLabel(item.status)}</StatusBadge></td>
               <td>{getLocation(item)}</td>
-              <td title={new Date(item.updatedAt).toLocaleString('ru-RU')}>
-                {formatRegistryDate(item.updatedAt)}
+              <td title={formatUiDate(item.updatedAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}>
+                {formatUiDate(item.updatedAt, { timeZone: 'Europe/Moscow' })}
               </td>
               <td className={styles.arrowCell}>
-                <RegistryOpenLink href={`/equipment/${item.id}`} label={`Открыть ${item.catalogItem.name}`} />
+                {item.capabilities.canOpenCard === true && <RegistryOpenLink href={`/equipment/${item.id}`} label={`Открыть ${item.catalogItem.name}`} />}
               </td>
             </tr>
           ))}
@@ -202,10 +217,9 @@ export function EquipmentListTable({
       </DataTable>
 
       <div className={styles.mobileList} aria-label="Оборудование">
-        {items.map((item) => (
-          <div key={item.id} className={styles.mobileRow}>
-            {eligibleItems.length && item.capabilities.canWriteoff && item.status !== 'written_off' ? <input aria-label={`Выбрать ${item.catalogItem.name} ${item.inventoryNumber}`} type="checkbox" checked={selectedIds.includes(item.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} disabled={isWritingOff} /> : null}
-            <Link href={`/equipment/${item.id}`} className={`ui-surface ui-surface--padded ${styles.mobileCard}`}>
+        {items.map((item) => {
+          const className = `ui-surface ui-surface--padded ${styles.mobileCard}`;
+          const content = <>
               <span className={styles.mobileHeading}>
                 <span>
                   <strong>{item.catalogItem.name}</strong>
@@ -214,11 +228,18 @@ export function EquipmentListTable({
                 <StatusBadge status={item.status}>{getEquipmentStatusLabel(item.status)}</StatusBadge>
               </span>
               <span className={styles.mobileMeta}>
-                {item.catalogItem.category} · {item.currentObject?.name ?? item.currentOneTimeOrder?.title ?? 'Склад'}
+                {item.currentObject?.name ?? item.currentOneTimeOrder?.title ?? item.catalogItem.category}
               </span>
-            </Link>
-          </div>
-        ))}
+          </>;
+          return (
+            <div key={item.id} className={styles.mobileRow}>
+              {eligibleItems.length && item.capabilities.canWriteoff && item.status !== 'written_off' ? <input aria-label={`Выбрать ${item.catalogItem.name} ${item.inventoryNumber}`} type="checkbox" checked={selectedIds.includes(item.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} disabled={isWritingOff} /> : null}
+              {item.capabilities.canOpenCard === true
+                ? <Link href={`/equipment/${item.id}`} className={className}>{content}</Link>
+                : <div className={className}>{content}</div>}
+            </div>
+          );
+        })}
       </div>
     </>
   );

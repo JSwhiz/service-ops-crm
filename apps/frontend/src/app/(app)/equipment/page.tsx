@@ -30,6 +30,7 @@ export default function EquipmentPage(): React.JSX.Element {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export default function EquipmentPage(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [canAccessEquipment, search, status]);
+  }, [canAccessEquipment, search, status, retry]);
 
   if (searchParams.get('view') === 'types') return <EquipmentCatalogRegistry />;
 
@@ -88,7 +89,7 @@ export default function EquipmentPage(): React.JSX.Element {
   return (
     <>
       {!canAccessEquipment ? (
-        <Surface padding="md">У вас нет доступа к equipment-модулю.</Surface>
+        <Surface padding="md">У вас нет доступа к оборудованию.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
           {workspaceResources && <div className="ws-registry-heading">
@@ -113,7 +114,7 @@ export default function EquipmentPage(): React.JSX.Element {
             <Surface padding="md">Загрузка...</Surface>
           ) : error ? (
             <Alert tone="danger" role="alert">
-              {error}
+              {error} <button type="button" className="ui-button" onClick={() => setRetry(value => value + 1)}>Повторить</button>
             </Alert>
           ) : (
             <EquipmentListTable

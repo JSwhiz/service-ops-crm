@@ -47,3 +47,13 @@ export function getEquipmentMovementLabel(type: string): string {
 
   return labels[type] ?? type;
 }
+
+export function equipmentBaseLocation(status: string) {
+  switch (status) {
+    case 'in_storage': return 'Склад';
+    case 'under_repair': return 'В ремонте';
+    case 'written_off': return 'Списано';
+    case 'lost': return 'Утеряно';
+    default: return 'Нет данных о размещении';
+  }
+}

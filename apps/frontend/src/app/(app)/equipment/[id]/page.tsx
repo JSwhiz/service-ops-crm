@@ -2,7 +2,7 @@
 
 import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
@@ -19,7 +19,9 @@ import type {
   EquipmentMovement,
   EquipmentUnit,
 } from '@/entities/equipment/model/equipment.types';
-import { uploadFileToEntity } from '@/entities/file/api/file-client';
+import { getAccessGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
+import { equipmentBaseLocation } from '@/shared/lib/equipment-presentation';
+import { uploadFileBatch } from '@/entities/file/api/file-client';
 import { listObjects } from '@/entities/object/api/object-client';
 import type { ServiceObject } from '@/entities/object/model/object.types';
 import { listOneTimeOrders } from '@/entities/one-time-order/api/one-time-order-client';
@@ -61,6 +63,14 @@ export default function EquipmentDetailPage({
   const [movements, setMovements] = useState<EquipmentMovement[]>([]);
   const [objects, setObjects] = useState<ServiceObject[]>([]);
   const [orders, setOrders] = useState<OneTimeOrderListItem[]>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<{
+    unitId: string; movementId: string; files: File[]; generation: number;
+  } | null>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pendingPhotos) notice.current?.scrollIntoView({ block: 'center' });
+  }, [pendingPhotos]);
+  const [attaching, setAttaching] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -99,15 +109,16 @@ export default function EquipmentDetailPage({
       setObjects([]);
     }
     if (loadedUnit.capabilities.canAssignToOneTimeOrder) {
-      requests.push(listOneTimeOrders({
-          limit: 100,
-          sortBy: 'title',
-          sortDirection: 'asc',
-        }).then((response) => {
-          if (!isCancelled()) {
-            setOrders(response.items);
-          }
-        }));
+      requests.push((async () => {
+        const choices = new Map<string, OneTimeOrderListItem>();
+        for (let page = 1; !isCancelled(); page++) {
+          const result = await listOneTimeOrders({ page, limit: 100, sortBy: 'title', sortDirection: 'asc' });
+          if (isCancelled()) return;
+          for (const order of result.items) choices.set(order.id, order);
+          if (!result.items.length || page >= result.totalPages) break;
+        }
+        if (!isCancelled()) setOrders([...choices.values()]);
+      })());
     } else if (!isCancelled()) {
       setOrders([]);
     }
@@ -162,6 +173,25 @@ export default function EquipmentDetailPage({
       }}>Проверить доступ</Button>
     </div>
   );
+
+  // The movement already exists. Neither an upload nor a refresh may repeat its POST.
+  const attachAndRefresh = async (unitId: string, movementId: string, files: File[], generation: number) => {
+    const stale = () => !isAccessGenerationCurrent(generation);
+    if (stale()) return;
+    setAttaching(true);
+    try {
+      const results = await uploadFileBatch({ entityType: 'equipment_movement', entityId: movementId, files });
+      if (stale()) return;
+      const failed = files.filter((_, index) => results[index]?.status !== 'fulfilled');
+      setPendingPhotos(failed.length ? { unitId, movementId, files: failed, generation } : null);
+      await loadAll(unitId, stale);
+    } catch {
+      if (!stale()) {
+        setLoadedAccessRevision(null);
+        setError('Операция записана. Обновите карточку, чтобы проверить состояние оборудования.');
+      }
+    } finally { setAttaching(false); }
+  };
 
   const removal = unit && (
     <>
@@ -254,20 +284,16 @@ export default function EquipmentDetailPage({
             <h1 className="hero-title">{unit.catalogItem.name}</h1>
           </div>}
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
-            <div className="ui-section-header">
-              <div>
-                {!workspaceResources && <div className="hero-title">{unit.catalogItem.name}</div>}
-                <div className="hero-meta">
-                  {unit.inventoryNumber}
-                  {unit.serialNumber ? ` · ${unit.serialNumber}` : ''}
-                </div>
-              </div>
-              <StatusBadge status={unit.status}>
-                {getEquipmentStatusLabel(unit.status)}
-              </StatusBadge>
-            </div>
-
+            {!workspaceResources && <div className="hero-title">{unit.catalogItem.name}</div>}
             <div className="ui-detail-grid">
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Статус</div>
+                <div className="ui-detail-value"><StatusBadge status={unit.status}>{getEquipmentStatusLabel(unit.status)}</StatusBadge></div>
+              </div>
+              {(unit.catalogItem.brand || unit.catalogItem.model) && <div className="ui-detail-field">
+                <div className="ui-detail-label">Марка и модель</div>
+                <div className="ui-detail-value">{[unit.catalogItem.brand, unit.catalogItem.model].filter(Boolean).join(' ')}</div>
+              </div>}
               <div className="ui-detail-field">
                 <div className="ui-detail-label">Категория</div>
                 <div className="ui-detail-value">{unit.catalogItem.category}</div>
@@ -281,13 +307,13 @@ export default function EquipmentDetailPage({
                 <div className="ui-detail-value">{unit.serialNumber ?? '—'}</div>
               </div>
               <div className="ui-detail-field">
-                <div className="ui-detail-label">Текущая привязка</div>
+                <div className="ui-detail-label">Размещение</div>
                 <div className="ui-detail-value">
                   {unit.currentObject
                     ? unit.currentObject.name
                     : unit.currentOneTimeOrder
                       ? unit.currentOneTimeOrder.title
-                      : 'Склад / без привязки'}
+                      : equipmentBaseLocation(unit.status)}
                 </div>
               </div>
             </div>
@@ -301,12 +327,21 @@ export default function EquipmentDetailPage({
 
           {!workspaceResources && removal}
 
+          {pendingPhotos?.unitId === unit.id && isAccessGenerationCurrent(pendingPhotos.generation) &&
+            <div ref={notice} className="gear-upload"><Alert tone="warning" role="status">
+              Операция записана. Не прикреплены файлы — {pendingPhotos.files.map(file => file.name).join(', ')}.
+              <Button disabled={attaching} onClick={() => void attachAndRefresh(unit.id, pendingPhotos.movementId, pendingPhotos.files, pendingPhotos.generation)}>Повторить прикрепление</Button>
+              <Button variant="ghost" disabled={attaching} onClick={() => setPendingPhotos(null)}>Оставить без этих файлов</Button>
+            </Alert></div>}
           <EquipmentMovementPanel
+            key={unit.id}
+            attachmentsPending={attaching || (pendingPhotos?.unitId === unit.id && isAccessGenerationCurrent(pendingPhotos.generation))}
             unit={unit}
             movements={movements}
             objects={objects}
             orders={orders}
             onCreateMovement={async ({ payload, evidenceFiles }) => {
+              const generation = getAccessGeneration();
               const created = await createEquipmentMovement(unit.id, payload);
 
               if (isSavedWithoutAccess(created)) {
@@ -320,17 +355,7 @@ export default function EquipmentDetailPage({
                 return;
               }
 
-              await Promise.all(
-                evidenceFiles.map((file) =>
-                  uploadFileToEntity({
-                    entityType: 'equipment_movement',
-                    entityId: created.id,
-                    file,
-                  }),
-                ),
-              );
-
-              await loadAll(unit.id);
+              await attachAndRefresh(unit.id, created.id, evidenceFiles, generation);
             }}
           />
           {workspaceResources && unit.capabilities.canDelete && !isDeleteConfirmationOpen && !deleteError ? (
