@@ -8,6 +8,8 @@ export async function verifyWorkspaceOrders(context, origin, orderId, day) {
   const path = '/api/v1/one-time-orders/' + orderId;
   const errors = [];
   let denied = false;
+  let failedPeriod = false;
+  let sheets = 0;
   const sensitive = [];
   const fixture = { id: '00000000-0000-4000-8000-000000000044', fullName: 'Учебный профиль' };
   page.setDefaultTimeout(7500);
@@ -18,6 +20,11 @@ export async function verifyWorkspaceOrders(context, origin, orderId, day) {
     if (!['GET', 'HEAD'].includes(req.method())) {
       if (!['/api/v1/search/recent', '/api/v1/auth/refresh'].includes(url.pathname)) errors.push(req.method() + ' ' + url.pathname);
       return route.fulfill({ json: {} });
+    }
+    if (url.pathname === path + '/workforce/timesheet') sheets += 1;
+    if (failedPeriod && (url.pathname === path + '/workforce/timesheet' ||
+        url.pathname === path + '/workforce/attendance/today')) {
+      return route.fulfill({ status: 503, json: { message: 'Учебный сбой' } });
     }
     if (denied && url.pathname === path) {
       const res = await route.fetch();
@@ -60,7 +67,8 @@ export async function verifyWorkspaceOrders(context, origin, orderId, day) {
       await cleanWidth();
       await page.locator('.work-links a[href="#one-time-order-daily-report"]').click();
       await page.locator('#one-time-order-daily-report textarea').waitFor();
-      await page.locator('a[href$="#attendance"]').click();
+      sheets = 0;
+      await page.locator('a[href$="#attendance"]:visible').first().click();
       const find = page.getByRole('searchbox', { name: 'Поиск для отметки' });
       await find.waitFor();
       const checks = page.locator('#attendance input[type=checkbox]');
@@ -71,6 +79,25 @@ export async function verifyWorkspaceOrders(context, origin, orderId, day) {
       await find.fill('');
       assert.equal(await checks.count(), total);
       assert.equal(await page.locator('#attendance input:checked').count(), previous);
+      await page.locator('#timesheet table, #timesheet [class*="empty"]').first().waitFor();
+      assert.equal(sheets, 1, 'Only one initial timesheet request');
+      if (width === 390 || width === 1600) {
+        failedPeriod = true;
+        const field = page.locator('#attendance [data-date-picker-input]');
+        await field.click();
+        await field.fill('01.02');
+        assert.equal(await checks.count(), 0, 'An incomplete date must not expose the previous selection');
+        await field.fill('01.02.2020');
+        await page.locator('#attendance [role=alert]').waitFor();
+        assert.equal(await checks.count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Сохранить отметку' }).count(), 0);
+        await page.locator('#timesheet').getByRole('button', { name: 'Предыдущий месяц' }).click();
+        await page.locator('#timesheet [role=alert]').waitFor();
+        assert.equal(await page.locator('#timesheet tbody tr').count(), 0);
+        failedPeriod = false;
+        await page.locator('#timesheet').getByRole('button', { name: 'Повторить' }).click();
+        await page.locator('#timesheet table, #timesheet [class*="empty"]').first().waitFor();
+      }
       await cleanWidth();
       await page.goto(origin + '/visit-plans?date=' + day);
       await page.getByText('Учебный адрес 12', { exact: false }).first().waitFor();
