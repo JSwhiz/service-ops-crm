@@ -102,7 +102,7 @@ function getTodayDate(): string {
 }
 
 function normalizeMonth(value: string | null): string {
-  return value && /^\d{4}-\d{2}$/.test(value) ? value : getCurrentMonth();
+  return value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : getCurrentMonth();
 }
 
 function formatDate(value: string, options?: Intl.DateTimeFormatOptions): string {
@@ -424,7 +424,9 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
     return () => media.removeEventListener('change', sync);
   }, []);
   const calendarView = viewChoice ?? (narrow ? 'day' : 'month');
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState(searchParams.get('date') ?? '');
+  const [showTools, setShowTools] = useState(false);
+  useEffect(() => { setPicked(searchParams.get('date') ?? ''); }, [searchParams]);
   const dates = calendar?.managers[0]?.days.map(day => day.date) ?? [];
   const selectedDate = dates.includes(picked) ? picked : dates.includes(today) ? today : dates[0];
   const dayIndex = selectedDate ? dates.indexOf(selectedDate) : -1;
@@ -460,7 +462,7 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
         {canCreateOrder && <CreateNavigationLink className="ui-button ui-button--primary calendar-create"
           title="Создать заказ" aria-label="Создать заказ" href="/one-time-orders/new"><PlusIcon /></CreateNavigationLink>}
       </div> : null}
-      {workspaceOrders && <OrderNavigation current="calendar" />}
+      {workspaceOrders && <OrderNavigation current="calendar" visitDay={selectedDate && (!managerUserId || managerUserId === user?.id) ? selectedDate : undefined} />}
       <Surface padding="md" className={`filter-panel ${calendarStyles.oneTimeCalendarToolbar}`}>
         <div className={calendarStyles.oneTimeCalendarMonthNav}>
           <MonthPeriodPicker
@@ -485,7 +487,8 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
             }))}
             onChange={(value) => replaceQuery(month, value)}
             clearable
-            placeholder="Доступный календарь"
+            placeholder={workspaceOrders && !managerUserId && calendar?.managers.length === 1
+              ? getUserDisplayName(calendar.managers[0]!.user) : 'Доступный календарь'}
             asyncSearch={async (search) =>
               (await listOneTimeOrderCalendarManagers(search)).map((manager) => ({
                 value: manager.id,
@@ -494,8 +497,9 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
               }))
             }
           />
-          {canManageOwn &&
-          user?.id &&
+          {workspaceOrders && narrow && <Button variant="ghost" aria-expanded={showTools} aria-controls="calendar-options"
+            onClick={() => setShowTools(value => !value)}>Действия</Button>}
+          {canManageOwn && user?.id && !(workspaceOrders && narrow) &&
           managerUserId !== user.id ? (
             <Button
 
@@ -505,7 +509,9 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
             </Button>
           ) : null}
         </div>
-        <div data-calendar-actions={workspaceOrders || undefined} className={`ui-inline ${calendarStyles.oneTimeCalendarActions}`}>
+        <div id="calendar-options" hidden={workspaceOrders && narrow && !showTools} data-calendar-actions={workspaceOrders || undefined} className={`ui-inline ${calendarStyles.oneTimeCalendarActions}`}>
+          {workspaceOrders && narrow && canManageOwn && user?.id && managerUserId !== user.id &&
+            <Button onClick={() => replaceQuery(month, user.id)}>Мой календарь</Button>}
           <Button
             disabled={isExporting || !snapshotFresh || calendar?.capabilities?.canExport !== true}
             onClick={() => {
@@ -536,7 +542,7 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
             {isExporting ? 'Готовим Excel...' : 'Скачать Excel'}
           </Button>
           {canManageOwn ? (
-            <Button onClick={() => openAvailabilityForm('own')}>
+            <Button onClick={() => openAvailabilityForm('own', workspaceOrders && calendarView !== 'managers' ? { date: selectedDate } : undefined)}>
               Запросить отсутствие
             </Button>
           ) : null}
@@ -580,6 +586,12 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
             <button type="button" aria-pressed={calendarView === 'day'} onClick={() => setCalendarView('day')}>День</button>
             <button type="button" aria-pressed={calendarView === 'managers'} onClick={() => setCalendarView('managers')}>По менеджерам</button>
           </div>}
+          {workspaceOrders && calendarView !== 'managers' && selectedDate && selectedDate !== today && (
+            <Button variant="ghost" size="sm" onClick={() => {
+              if (month !== getCurrentMonth()) replaceQuery(getCurrentMonth());
+              setPicked(today);
+            }}>Сегодня</Button>
+          )}
           {workspaceOrders && calendarView !== 'managers' ? <div className="order-planner" data-month={calendarView === 'month' || undefined}>
             <div className="order-dates" role="group" aria-label="Выбрать дату">
               {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(label => <span key={label}>{label}</span>)}
@@ -615,7 +627,10 @@ export function OneTimeOrderCalendar(): React.JSX.Element {
                 setSelectedDay({ manager, day });
               }}>
                 <strong>{getUserDisplayName(manager.user)}{!manager.isActive && ' · Неактивен'}</strong>
-                <span>{orderCount(day.orders.length)} {conflictLabel(day.conflictLevel)}
+                <span>{orderCount(day.orders.length)}
+                  {day.conflictLevel !== 'none' && <strong className="order-overlap">
+                    {day.conflictLevel === 'multiple_orders' ? ' · Совпадают даты' : ' · ' + conflictLabel(day.conflictLevel)}
+                  </strong>}
                   {day.orders.length === 1 && day.orders[0]?.relatedOrder && !day.orders[0].detailsRestricted
                     ? ' · ' + day.orders[0].relatedOrder.title : ''}
                   {day.pendingRequests.length ? ' · На согласовании ' + day.pendingRequests.length : ''}
@@ -990,7 +1005,7 @@ function DayDetailsModal({
           <strong>Заказы: {day.orders.length}</strong>
           {day.orders.length === 0 ? <span className="ui-text-muted">Нет заказов</span> : null}
           {day.orders.map((order, index) =>
-            order.relatedOrder ? (
+            order.relatedOrder && !order.detailsRestricted ? (
               <Link
                 className={calendarStyles.calendarModalOrder}
                 key={order.relatedOrder.id}

@@ -124,3 +124,22 @@
   .page[data-orders] .managerField { max-width: none; }
   .page[data-orders] .dateToolbar { gap: 8px; }
 }
+
+.filters { display: flex; gap: 8px; }
+.filters button { min-height: 44px; }
+.filters button[aria-pressed=true] { color: var(--ui-accent); background: var(--ui-accent-subtle); }
+.readVisit { border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.readVisit > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: 52px;
+  gap: 10px;
+  cursor: pointer;
+}
+.readVisit > summary::after { content: '›'; color: var(--ui-text-secondary); }
+.readVisit[open] > summary::after { transform: rotate(90deg); }
+.readVisit > summary span { color: var(--ui-text-secondary); font-size: 13px; }
+.readVisit > summary strong { font-weight: 600; }
+.readVisit[open] { padding-bottom: 10px; }
+.page[data-orders] :global(.ui-stack):has(> .readVisit) { gap: 6px; }

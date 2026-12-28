@@ -205,6 +205,11 @@ export default function VisitPlansPage(): React.JSX.Element {
   const plan = data?.plan;
   const objectOptionsManagerId = managerId || plan?.manager.id || "";
   const currentDate = today();
+  const visited = plan?.entries.filter(entry => entry.visitedAt).length ?? 0;
+  const [remaining, setRemaining] = useState(false);
+  const canRecord = data?.capabilities.canManageVisits ?? data?.capabilities.canManage ?? false;
+  const canFilter = workspaceOrders && !canRecord && visited > 0;
+  useEffect(() => { setRemaining(false); }, [date, managerId, accessRevision]);
   const emptyPlanCopy = visitPlanEmptyCopy(date, Boolean(data?.capabilities.canManage), Boolean(managerId));
   if (savedWithoutAccess) return (
     <div className={`ui-page ${styles.page}`}>
@@ -220,7 +225,7 @@ export default function VisitPlansPage(): React.JSX.Element {
           <h1>План на день</h1>
           <OrdersOnDate date={date} managerId={managerId} locked={!data || loadedAccessRevision !== accessRevision || pending || reportDirty || loading || Boolean(error)} />
         </div>
-        <OrderNavigation current="visits" locked={pending || reportDirty} />
+        <OrderNavigation current="visits" calendarDay={{ date, managerId }} locked={pending || reportDirty} />
       </> : <PageHeader title="План посещений на день" />}
       <Stack gap="lg">
         <div className={styles.dateToolbar} role="group" aria-label="Дата плана">
@@ -312,7 +317,7 @@ export default function VisitPlansPage(): React.JSX.Element {
               <h2 className="ui-section-title">{plan.manager.fullName}</h2>
               <div className="ui-text-muted">
                 Создал: {plan.createdBy.fullName} · Посещено{" "}
-                {plan.entries.filter((entry) => entry.visitedAt).length} из{" "}
+                {visited} из{" "}
                 {plan.entries.length}
               </div>
               {plan.reportDueAt ? (
@@ -328,11 +333,16 @@ export default function VisitPlansPage(): React.JSX.Element {
                 {plan.reportClosedAt ? "Отчёт закрыт" : "Отчёт не закрыт"}
               </div>
             </Surface>
-            {plan.entries.map((entry) => (
+            {canFilter && <div className={styles.filters} role="group" aria-label="Фильтр визитов">
+              <Button size="sm" variant="ghost" aria-pressed={!remaining} onClick={() => setRemaining(false)}>Все {plan.entries.length}</Button>
+              <Button size="sm" variant="ghost" aria-pressed={remaining} onClick={() => setRemaining(true)}>Осталось {plan.entries.length - visited}</Button>
+            </div>}
+            {canFilter && remaining && visited === plan.entries.length && <p role="status">Все визиты отмечены.</p>}
+            {plan.entries.filter(entry => !canFilter || !remaining || !entry.visitedAt).map((entry) => (
               <VisitEntry
                 key={entry.id}
                 entry={entry}
-                canManage={data.capabilities.canManageVisits ?? data.capabilities.canManage}
+                canManage={canRecord}
                 disabled={pending}
                 onSave={(visited, visitReport) =>
                   mutate(() =>
@@ -588,6 +598,19 @@ function VisitEntry({
   onSave: (visited: boolean, report: string) => Promise<void>;
 }): React.JSX.Element {
   const [report, setReport] = useState(entry.visitReport ?? "");
+  if (workspaceOrders && !canManage) return (
+    <details className={styles.readVisit}>
+      <summary>
+        <strong>{entry.object?.name ?? entry.clientName}{entry.isUnplanned && " · Внеплановый"}</strong>
+        <span>{entry.visitedAt
+          ? "Посещён · " + new Date(entry.visitedAt).toLocaleTimeString("ru-RU", {timeZone:"Europe/Moscow", hour:"2-digit", minute:"2-digit"})
+          : "Не посещён"}</span>
+      </summary>
+      <div className="ui-text-muted">Добавил: {entry.createdBy.fullName}</div>
+      {entry.visitedAt && <div>{new Date(entry.visitedAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК</div>}
+      <p className={styles.report}>{entry.visitReport || "Отчёт о визите не заполнен."}</p>
+    </details>
+  );
   return (
     <Surface padding="md" className={workspaceOrders ? "visit-entry" : undefined}>
       <Stack gap="md">
