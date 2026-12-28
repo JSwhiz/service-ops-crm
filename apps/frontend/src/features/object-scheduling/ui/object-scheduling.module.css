@@ -162,3 +162,45 @@
     width: 100%;
   }
 }
+
+/* Workspace. One rotation is presented separately from its shared pay terms. */
+.rotation { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.planMeta, .planHint, .period { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.planMeta, .rotation small, .groupLine > span { color: var(--ui-text-secondary); font-size: 13px; }
+.planMeta { padding-bottom: 8px; }
+.planMeta strong { color: var(--ui-accent-pressed); }
+.groupLine, .payLine { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); align-items: center;
+  gap: 8px; border-top: 1px solid var(--ui-border); padding: 10px 0; font-variant-numeric: tabular-nums; }
+.groupLine > span, .payLine strong { text-align: right; }
+.rotation small { display: block; }
+.payLine { grid-template-columns: minmax(0,1fr) minmax(0,2fr); }
+.payLine strong { color: var(--ui-accent-pressed); }
+.planHint a, .period button { display: inline-flex; min-height: 44px; align-items: center; }
+.period button[aria-pressed=true] { border-radius: 0; box-shadow: inset 0 -2px var(--ui-accent); color: var(--ui-accent); }
+@media (max-width: 767px) {
+  .groupLine { font-size: 13px; grid-template-columns: 1fr 1fr 1fr; }
+  .period { gap: 4px; }
+  .payLine { grid-template-columns: minmax(0,1fr) minmax(0,1.35fr); font-size: 13px; }
+}
+
+.section[data-schedule-preview] { scroll-margin-block-start: var(--object-day-offset, 66px); }
+.rangeTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: var(--ui-text-secondary); }
+.rangeTop button { min-height: 44px; padding: 0; background: transparent; color: var(--ui-accent); font: inherit; font-weight: 600; cursor: pointer; border: 0; }
+.calendar[class] { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
+.calendar[class] button {
+  min-height: 48px; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 0;
+  padding: 3px 0; background: var(--ui-canvas); color: var(--ui-text); cursor: pointer;
+}
+.calendar[class] button small { display: block; font-size: 12px; line-height: 1.35; }
+.calendar[class] button[data-gap] { color: var(--ui-danger); box-shadow: inset 0 -2px currentColor; }
+.calendar[class] button[aria-pressed=true] { outline: 2px solid var(--ui-accent); outline-offset: -2px; background: var(--ui-accent-subtle); }
+.planWarnings summary { display: list-item; padding: 12px 0; min-height: 44px; cursor: pointer; color: var(--ui-danger); font-weight: 550; }
+.planWarnings > div { padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.planWarnings small { display: block; color: var(--ui-text-secondary); font-size: 13px; }
+/* Keep the year visible alongside both calendar controls in narrow panels. */
+.section[data-schedule-preview] { container-type: inline-size; }
+@container (max-width: 640px) {
+  .previewDates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+  .previewDates > button { grid-column: 1 / -1; }
+}
+.gapLine { color: var(--ui-danger); overflow-wrap: anywhere; font-size: 14px; }

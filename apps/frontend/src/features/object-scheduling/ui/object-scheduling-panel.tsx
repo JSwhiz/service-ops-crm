@@ -13,7 +13,11 @@ import { useConfirm } from '@/shared/ui/overlays';
 import { getErrorMessage } from '@/shared/lib/error-message';
 import { newPositionDraft, positionPayload, restrictedPositionChanges, revisionDraft, type PositionDraft } from '../model/schedule-draft';
 import { PositionEditor } from './position-editor';
-import { SchedulePreviewPanel } from './schedule-preview';
+import { getObjectCompensation } from '@/entities/object/api/object-compensation-client';
+import type { ObjectCompensation } from '@/entities/object/model/object-compensation.types';
+import { PositionSummary } from './position-summary';
+import { dayLabel, positionPay, revisionsAt } from '../model/schedule-context';
+import { moscowToday, SchedulePreviewPanel } from './schedule-preview';
 import { PayContoursPanel } from './pay-contours-panel';
 import styles from './object-scheduling.module.css';
 import { AccessSnapshotBoundary, AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
@@ -37,6 +41,8 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [data, setData] = useState<PositionsResponse | null>(null);
+  const today=moscowToday();
+  const [pay,setPay]=useState<ObjectCompensation|null>();
   const [contours, setContours] = useState<PayContour[]>([]);
   const [contourError, setContourError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +60,7 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
   useEffect(() => {
     let active = true;
     const requestKey = snapshotKey;
-    setLoading(true); setError(null); setContourError(null);
+    setLoading(true); setError(null); setContourError(null); setContours([]);
     if (capabilitiesRefreshError) return () => { active = false; };
     void getStaffingPositions(objectId).then((response) => { if (active && latest.current.snapshotKey === requestKey && !latest.current.capabilitiesRefreshError) { setData(response); setLoadedSnapshot(requestKey); setReadDenied(false); } })
       .catch((caught) => { if (active) { setReadDenied(true); setError(caught instanceof ApiError && [403, 404].includes(caught.statusCode) ? 'Доступ к графикам объекта не подтверждён. Черновик сохранён.' : getErrorMessage(caught, 'Не удалось загрузить позиции.')); } })
@@ -64,6 +70,19 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
     return () => { active = false; };
   }, [objectId, snapshotKey, capabilitiesRefreshError]);
   const accessBlocked = ancestorBlocked || loading || readDenied || !!capabilitiesRefreshError || loadedSnapshot !== snapshotKey;
+  const inspectPay=workspaceObjectDetail && !accessBlocked && !!data?.positions.some(p=>p.revisions.some(r=>r.groups.some(g=>g.timeRanges.some(t=>t.contourId))));
+  useEffect(()=>{
+    let active=true;
+    setPay(undefined);
+    if(inspectPay) void getObjectCompensation(objectId).then(response=>{
+      if(active) setPay(response);
+    }).catch(()=>{if(active)setPay(null);});
+    return ()=>{active=false;};
+  },[objectId,snapshotKey,inspectPay,contours,today]);
+  const firstPlan=data?.positions.flatMap(p=>{
+    const {active,next}=revisionsAt(p,today);
+    return active ? [today] : next && !next.archived ? [next.effectiveFrom] : [];
+  }).sort()[0];
   const canManagePositions = !accessBlocked && data?.capabilities.managePositions === true;
   const restrictedDraftMessage = (capabilities: PositionsResponse['capabilities']): string | null => {
     if (!draft || !draftBaseline) return null;
@@ -148,11 +167,12 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
         }}>Загрузить версию в редактор</Button></div> : null}
       </Alert> : null}
       {data?.positions.map((position) => {
-        const latest = position.revisions.at(-1);
+        const {active,next}=revisionsAt(position,today);
+        const latest = (workspaceObjectDetail && (active??next)) || position.revisions.at(-1);
         if (!latest) return null;
         return <section key={position.id} className={styles.section}>
           <div className="ui-section-header"><strong>{latest.name}</strong>{canManagePositions && !draft ? <Button onClick={() => start(position)}>Изменить график</Button> : null}</div>
-          <p>Последняя версия с {latest.effectiveFrom}{latest.archived ? ' · Архивная' : ''}. Общий штат: {latest.headcount ?? 'не задан'}. Нужно одновременно: {latest.requiredPerShift}.</p>
+          {workspaceObjectDetail ? <PositionSummary position={position} day={today} pay={pay} contours={contours} /> : <p>Последняя версия с {latest.effectiveFrom}{latest.archived ? ' · Архивная' : ''}. Общий штат: {latest.headcount ?? 'не задан'}. Нужно одновременно: {latest.requiredPerShift}.</p>}
           <details><summary>Группы и история версий ({position.revisions.length})</summary>
             {position.revisions.map((revision) => <div className={styles.section} key={revision.id}>
               <strong>С {revision.effectiveFrom} · {revision.name}</strong>
@@ -167,14 +187,16 @@ export function ObjectSchedulingPanel({ objectId, canSelectEmployees, employees,
       {draft && !canManagePositions ? <Alert tone="warning">Право изменения графика отозвано. Черновик сохранён; автоматического повтора нет.</Alert> : null}
       {draft && data ? <form onSubmit={(event) => { void save(event); }} className={styles.editor}>
         {draftAccessMessage ? <Alert tone="warning">{draftAccessMessage}</Alert> : null}
+        {editing?.revisions.at(-1) && workspaceObjectDetail && <strong>Основа правки · версия от {dayLabel(editing.revisions.at(-1)!.effectiveFrom)}</strong>}
         {editing ? <p className="ui-text-muted">Новая дата действия — сегодня или позднее. При совпадении даты применяется последняя версия; будущие версии сохраняются. Прошлые начисления не меняются.</p> : null}
         <PositionEditor value={draft} onChange={setDraft} disabled={pending || !canManagePositions} canAssignEmployees={canSelectEmployees && data.capabilities.manageAssignments}
-          contours={contours.filter((contour) => contour.isActive).map((contour) => ({ value: contour.id, label: contour.name }))} canSelectPayConditions={data.capabilities.selectPayConditions}
+          contours={contours.filter((contour) => contour.isActive).map((contour) => ({ value: contour.id, label: workspaceObjectDetail && editing && pay?.capabilities.canReadRates
+            ? contour.name+' · '+positionPay(pay,editing.id,contour.id,draft.effectiveDate||today,contour) : contour.name }))} canSelectPayConditions={data.capabilities.selectPayConditions}
           searchEmployees={async (search) => (await searchEmployeeDirectory(objectId, search)).map((employee) => ({ value: employee.id, label: employee.fullName, description: employee.position ?? undefined }))} />
-        <SchedulePreviewPanel draftKey={JSON.stringify(draft)} employeeNames={names} onPreview={(from, to) => previewSchedule(objectId, { from, to, draft: positionPayload(draft) })} />
+        <SchedulePreviewPanel initialDate={workspaceObjectDetail?draft.effectiveDate:undefined} draftKey={JSON.stringify(draft)} employeeNames={names} onPreview={(from, to) => previewSchedule(objectId, { from, to, draft: positionPayload(draft) })} />
         <div className="ui-inline"><Button type="submit" variant="primary" pending={pending} disabled={conflict || !canManagePositions || !!draftAccessMessage}>Сохранить график</Button>
           <Button disabled={pending} onClick={async () => { if (await confirm({ title: 'Закрыть редактор?', consequence: 'Несохранённый черновик графика будет потерян.', confirmLabel: 'Закрыть' })) setDraft(null); }}>Отмена</Button></div>
-      </form> : data ? <SchedulePreviewPanel draftKey={JSON.stringify(data.positions)} employeeNames={names} onPreview={(from, to) => previewSchedule(objectId, { from, to })} /> : null}
+      </form> : data ? <SchedulePreviewPanel initialDate={workspaceObjectDetail?firstPlan:undefined} draftKey={JSON.stringify(data.positions)} employeeNames={names} onPreview={(from, to) => previewSchedule(objectId, { from, to })} /> : null}
       {contourError ? <Alert tone="warning">{contourError}</Alert> : null}
       {data ? <PayContoursPanel objectId={objectId} items={contours} onChange={setContours} canManageRates={data.capabilities.manageRates} /> : null}
     </div>
