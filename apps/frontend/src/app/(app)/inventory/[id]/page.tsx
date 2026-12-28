@@ -1,5 +1,8 @@
 'use client';
 
+import { formatUiDate } from '@/shared/lib/format-date';
+import { inventoryPeriod } from '@/shared/lib/inventory-presentation';
+
 import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -156,7 +159,9 @@ export default function InventoryItemDetailPage({
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(
-            getErrorMessage(loadError, 'Не удалось загрузить карточку расходника.'),
+            loadError instanceof ApiError && [403, 404].includes(loadError.statusCode)
+              ? 'Позиция не найдена или недоступна.'
+              : 'Не удалось загрузить карточку расходника.',
           );
         }
       })
@@ -234,8 +239,7 @@ export default function InventoryItemDetailPage({
       ...(movementStatus ? { status: movementStatus } : {}),
       ...(selectedObjectId ? { objectId: selectedObjectId } : {}),
       ...(selectedOrderId ? { oneTimeOrderId: selectedOrderId } : {}),
-      ...(dateFrom ? { dateFrom } : {}),
-      ...(dateTo ? { dateTo } : {}),
+      ...inventoryPeriod(dateFrom, dateTo),
       page: movementPage,
       limit: 20,
     })
@@ -482,6 +486,7 @@ export default function InventoryItemDetailPage({
 
   const stockMetadata = item && (
     <>
+      {workspaceResources && <div className="ui-detail-field"><div className="ui-detail-label">Версия</div><div className="ui-detail-value">{item.version}</div></div>}
       <div className="ui-detail-field">
         <div className="ui-detail-label">Создал</div>
         <div className="ui-detail-value">
@@ -491,13 +496,13 @@ export default function InventoryItemDetailPage({
       <div className="ui-detail-field">
         <div className="ui-detail-label">Создано</div>
         <div className="ui-detail-value">
-          {new Date(item.createdAt).toLocaleString('ru-RU')}
+          {formatUiDate(item.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
         </div>
       </div>
       <div className="ui-detail-field">
         <div className="ui-detail-label">Изменено</div>
         <div className="ui-detail-value">
-          {new Date(item.updatedAt).toLocaleString('ru-RU')}
+          {formatUiDate(item.updatedAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
         </div>
       </div>
     </>
@@ -523,7 +528,7 @@ export default function InventoryItemDetailPage({
                   <h1 className="hero-title">{item.name}</h1>
                 </div> : <div className="hero-title">{item.name}</div>}
                 <div className="hero-meta">
-                  {item.category} · {item.unit} · версия {item.version}
+                  {item.category} · {item.unit} {!workspaceResources && <>· версия {item.version}</>}
                 </div>
               </div>
               <div className="ui-inline">

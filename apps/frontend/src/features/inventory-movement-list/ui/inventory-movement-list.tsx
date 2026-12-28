@@ -1,6 +1,7 @@
 'use client';
 
 import { workspaceResources } from '@/shared/config/workspace';
+import { formatUiDate } from '@/shared/lib/format-date';
 import Link from 'next/link';
 import React, { useContext, useEffect, useRef } from 'react';
 
@@ -13,7 +14,7 @@ import { useCreateDraft } from '@/shared/drafts';
 import type { InventoryMovement } from '@/entities/inventory/model/inventory.types';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import {
-  formatInventoryQuantity,
+  formatInventoryQuantity, inventoryPostingLabel, inventoryEvidenceLabel,
   getInventoryMovementTypeLabel,
 } from '@/shared/lib/inventory-presentation';
 import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
@@ -147,9 +148,10 @@ export function InventoryMovementList({
   search?: string;
   items: InventoryMovement[];
 } & StandalonePhotoCallbacks): React.JSX.Element {
+  let previousDay = '';
   const term = search.trim().toLocaleLowerCase('ru');
   const matches = term ? new Set(items.filter(item => [
-    item.inventoryItem.name, getInventoryMovementTypeLabel(item.movementType), item.relatedObject?.name,
+    item.inventoryItem.name, getInventoryMovementTypeLabel(item.movementType), item.relatedObject?.name, item.relatedOneTimeOrder?.title, getUserDisplayName(item.createdBy),
   ].some(value => value?.toLocaleLowerCase('ru').includes(term))).map(item => item.id)) : null;
   if (items.length === 0) {
     return <Surface padding="md">Движений по текущему фильтру пока нет.</Surface>;
@@ -159,13 +161,8 @@ export function InventoryMovementList({
     <div data-movements={workspaceResources || undefined} className="record-list local-scroll local-scroll--lg">
       {matches && <div role="status">Найдено на странице · {matches.size} из {items.length}</div>}
       {items.map((item) => {
-        const status = item.status === 'pending_approval'
-                  ? 'Ожидает согласования'
-                  : item.status === 'rejected'
-                    ? 'Отклонено'
-                    : item.status === 'cancelled'
-                      ? 'Отменено'
-                      : 'Применено';
+        const status = inventoryPostingLabel(item.status);
+        const evidence = inventoryEvidenceLabel(item);
         const content = (
         <Surface padding="md"
           key={item.id}
@@ -216,7 +213,7 @@ export function InventoryMovementList({
             </div>
             <div>
               <div className="ui-text-muted">Создано</div>
-              <div>{new Date(item.createdAt).toLocaleString('ru-RU')}</div>
+              <div>{formatUiDate(item.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}</div>
             </div>
             <div>
               <div className="ui-text-muted">Статус движения</div>
@@ -317,16 +314,25 @@ export function InventoryMovementList({
         </Surface>
         );
         if (!workspaceResources) return content;
+        const day = (value: string) => formatUiDate(value, { timeZone: 'Europe/Moscow' });
+        const date = day(item.createdAt);
+        const visible = !matches || matches.has(item.id);
+        const startDay = visible && previousDay !== date;
+        if (visible) previousDay = date;
+        const needsPhoto = item.projection.requiresApprovalBridge && evidence === 'Без фото';
         return (
-          <details key={item.id} hidden={matches !== null && !matches.has(item.id)} className="movement-entry">
+          <React.Fragment key={item.id}>
+          {startDay && <div className="movement-day">{date}</div>}
+          <details hidden={!visible} className="movement-entry">
             <summary>
               <span>
                 <strong>{item.inventoryItem.name}</strong>
-                <small>{getInventoryMovementTypeLabel(item.movementType)}
-                  {item.relatedObject ? ' · ' + item.relatedObject.name : ''}
-                  {' · '}{new Date(item.createdAt).toLocaleDateString('ru-RU')}</small>
+                <small>{[getInventoryMovementTypeLabel(item.movementType), item.relatedObject?.name,
+                  item.relatedOneTimeOrder?.title, getUserDisplayName(item.createdBy)].filter(Boolean).join(' · ')}</small>
               </span>
-              <span>{status}</span>
+              <span data-review={needsPhoto || item.status === 'pending_approval' || undefined}>
+                {needsPhoto ? evidence + ' · ' : ''}{status}
+              </span>
               <span>
                 <strong data-applied={item.status === 'applied' && item.signedQuantity > 0 || undefined}>
                   {item.signedQuantity > 0 ? '+' : ''}{formatInventoryQuantity(item.signedQuantity, item.inventoryItem.unit)}
@@ -336,6 +342,7 @@ export function InventoryMovementList({
             </summary>
             {content}
           </details>
+          </React.Fragment>
         );
       })}
     </div>

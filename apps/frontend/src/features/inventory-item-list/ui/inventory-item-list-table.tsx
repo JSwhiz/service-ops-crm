@@ -19,6 +19,8 @@ export function InventoryItemListTable({
   }
 
   return (
+    <>
+    {workspaceResources && <div className="stock-mobile-head" aria-hidden="true"><span>Позиция</span><span>Остаток</span></div>}
     <DataTable data-list={workspaceResources ? 'stock' : undefined} label="Таблица номенклатуры" className="data-table">
         <thead>
           <tr>
@@ -45,14 +47,14 @@ export function InventoryItemListTable({
                 <Link href={`/inventory/${item.id}`}>{item.name}</Link>
               </td>
               {workspaceResources ? <>
-                <td>{item.category}<small>{item.isActive ? 'Активна' : 'Удалена'}</small></td>
+                <td>{item.category}{!item.isActive && <small>Удалена</small>}</td>
                 <td data-column="Цена">
                   {item.currentUnitPrice === null ? '—' : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
                   <small>Оценка {item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</small>
                 </td>
                 <td data-column="Остаток">
                   <strong>{formatInventoryQuantity(item.currentStock, item.unit)}</strong>
-                  <small>Движений {item.summary?.movementsCount ?? '—'}</small>
+                  <small className="stock-count">Движений {item.summary?.movementsCount ?? '—'}</small>
                 </td>
               </> : <>
               <td>{item.category}</td>
@@ -72,5 +74,6 @@ export function InventoryItemListTable({
           ))}
         </tbody>
     </DataTable>
+    </>
   );
 }

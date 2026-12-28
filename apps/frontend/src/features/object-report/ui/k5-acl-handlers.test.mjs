@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as inventoryPresentation from '../../../shared/lib/inventory-presentation.ts';
+import * as dates from '../../../shared/lib/format-date.ts';
 import ts from 'typescript';
 
 const flush = async () => { await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve)); };
@@ -122,7 +124,7 @@ for (const feature of ['contact', 'inventory']) for (const scenario of ['allowed
     const prompt = dialog();
     const calls = [];
     const contact = { id: 'contact-a', objectId: 'object-a', name: 'Contact', version: 1, phones: [], emails: [], links: [] };
-    const movement = { id: 'movement-a', inventoryItem: { id: 'item-a', name: 'Item', unit: 'шт' }, quantity: 2,
+    const movement = { id: 'movement-a', inventoryItem: { id: 'item-a', name: 'Item', unit: 'шт' }, quantity: 2, signedQuantity: -2, movementType: 'issue_to_object',
       unitPriceSnapshot: 17, totalAmountSnapshot: 34, createdBy: { fullName: 'User' }, createdAt: '2026-11-08', status: 'applied',
       relatedObject: { id: 'object-a' }, relatedOneTimeOrder: null, attachments: [], projection: { canCorrectMovement: true } };
     const mock = {
@@ -133,7 +135,8 @@ for (const feature of ['contact', 'inventory']) for (const scenario of ['allowed
       '@/shared/ui/phone-list-field/phone-list-field': { phoneDrafts: () => [], phoneDraftValues: () => [] },
       '@/entities/inventory/api/inventory-client': { correctInventoryMovement: async (...args) => { calls.push(args); } },
       '@/shared/lib/display-name': { getUserDisplayName: () => 'User' },
-      '@/shared/lib/inventory-presentation': { formatInventoryQuantity: () => '2 шт' },
+      '@/shared/lib/inventory-presentation': inventoryPresentation,
+      '@/shared/lib/format-date': dates,
     };
     const h = harness(feature === 'contact' ? '../../object-contacts/ui/object-contacts-panel.tsx' : '../../object-inventory/ui/object-inventory-panel.tsx', mock);
     const name = feature === 'contact' ? 'ObjectContactsPanel' : 'ObjectInventoryPanel';

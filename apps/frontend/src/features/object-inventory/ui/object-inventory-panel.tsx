@@ -12,7 +12,8 @@ import type {
 } from '@/entities/inventory/model/inventory.types';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
 import { getUserDisplayName } from '@/shared/lib/display-name';
-import { formatInventoryQuantity } from '@/shared/lib/inventory-presentation';
+import { formatUiDate } from '@/shared/lib/format-date';
+import { formatInventoryQuantity, inventoryPostingLabel, inventoryEvidenceLabel, getInventoryMovementTypeLabel } from '@/shared/lib/inventory-presentation';
 import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
 import { MediaActionPicker } from '@/shared/ui/media-entry/media-action-picker';
 import { PendingMediaList } from '@/shared/ui/media-entry/pending-media-list';
@@ -100,11 +101,11 @@ export function ObjectInventoryPanel({
     <Surface padding="md" className={`${styles.workPanel}`}>
       {reasonDialog}
       <div className={styles.panelHeader}>
-        <div><h3 className="ui-section-title">Движения расходников</h3>
+        <div><h3 className="ui-section-title">Расходники</h3>
           <span className={styles.panelMeta}>Операций: {movements.length}</span>
         </div>
         {canIssueInventoryToObject ? <Button variant={showIssue ? undefined : 'primary'} disabled={isSaving || blocked}
-          aria-expanded={showIssue} onClick={() => setShowIssue(value => !value)}>{showIssue ? 'Свернуть форму' : 'Списать расходники'}</Button> : null}
+          aria-expanded={showIssue} onClick={() => setShowIssue(value => !value)}>{showIssue ? 'Свернуть форму' : 'Списать'}</Button> : null}
       </div>
 
       <div hidden={!showIssue}>
@@ -213,7 +214,7 @@ export function ObjectInventoryPanel({
                       </div>
                       <label>
                         <div className={styles.fieldLabel} style={{ marginBottom: 6 }}>Количество</div>
-                        <input type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setIssueLines((current) => current.map((entry) => entry.key === line.key ? { ...entry, quantity: event.target.value } : entry))} required disabled={isSaving} />
+                        <input type="number" inputMode="decimal" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setIssueLines((current) => current.map((entry) => entry.key === line.key ? { ...entry, quantity: event.target.value } : entry))} required disabled={isSaving} />
                       </label>
                       <div className={styles.field}>
                         <span className={styles.fieldLabel}>Цена</span>
@@ -285,30 +286,20 @@ export function ObjectInventoryPanel({
             <Surface padding="sm" key={movement.id} style={{ display: 'grid', gap: 8 }}>
               <div style={{ fontWeight: 600 }}>{movement.inventoryItem.name}</div>
               <div className="ui-text-muted">
-                {formatInventoryQuantity(movement.quantity, movement.inventoryItem.unit)} •{' '}
+                {formatInventoryQuantity(movement.signedQuantity, movement.inventoryItem.unit)} •{' '}
                 {movement.unitPriceSnapshot.toLocaleString('ru-RU')} ₽ / {movement.inventoryItem.unit} •{' '}
                 {movement.totalAmountSnapshot.toLocaleString('ru-RU')} ₽
               </div>
                 <div className="ui-text-muted">
-                {getUserDisplayName(movement.createdBy)} · {new Date(movement.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}
+                {getUserDisplayName(movement.createdBy)} · {formatUiDate(movement.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
               </div>
               <div>
-                {movement.projection.hasEvidence
-                  ? 'Фото есть'
-                  : movement.approvalRequest
-                    ? 'Ожидает согласования'
-                    : movement.projection.approvalBridgeResolvedAt
-                      ? <>
-                          Подтверждено директором без фото
-                          {movement.projection.approvalBridgeResolvedBy
-                            ? `: ${getUserDisplayName(movement.projection.approvalBridgeResolvedBy)}`
-                            : ''}
-                        </>
-                      : movement.projection.requiresApprovalBridge
-                        ? movement.projection.approvalBridgeType === 'inventory_without_photo_confirmation'
-                          ? 'Нет фото: ожидает согласования'
-                          : 'Нет фото: требуется подтверждение'
-                        : 'Фото не требуется'}
+                {[getInventoryMovementTypeLabel(movement.movementType), inventoryPostingLabel(movement.status),
+                  inventoryEvidenceLabel(movement)].filter(Boolean).join(' · ')}
+                {movement.projection.approvalBridgeResolvedBy && !movement.projection.hasEvidence
+                  ? ' · ' + getUserDisplayName(movement.projection.approvalBridgeResolvedBy) : null}
+                {movement.status === 'applied' && inventoryEvidenceLabel(movement) === 'Без фото' &&
+                  <div className="ui-text-muted">Остаток уже изменён. Требуется подтверждение или фото.</div>}
               </div>
               {movement.projection.requiresApprovalBridge || movement.approvalRequest ? (
                 <Link

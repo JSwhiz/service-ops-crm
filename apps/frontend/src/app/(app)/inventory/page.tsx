@@ -50,6 +50,7 @@ export default function InventoryPage(): React.JSX.Element {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -110,7 +111,7 @@ export default function InventoryPage(): React.JSX.Element {
     page,
     pageSize,
     sortBy,
-    sortDirection,
+    sortDirection, retry,
   ]);
 
   const statusOptions = [
@@ -129,14 +130,19 @@ export default function InventoryPage(): React.JSX.Element {
   return (
     <>
       {!canAccessInventory ? (
-        <Surface padding="md">У вас нет доступа к inventory-модулю.</Surface>
+        <Surface padding="md">У вас нет доступа к складу.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-          {workspaceResources && <InventoryHeading current="inventory">{canCreateInventoryItem ? <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--primary"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить позицию</CreateNavigationLink> : null}</InventoryHeading>}
+          {workspaceResources && <InventoryHeading current="inventory">
+            <div className="stock-actions">
+              {canCreateInventoryItem && <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--ghost" aria-label="Добавить позицию"><PlusIcon />Позиция</CreateNavigationLink>}
+              {user?.capabilities?.canCreateInventoryMovement && <ButtonLink variant="primary" href="/inventory/movements?create=1">Движение</ButtonLink>}
+            </div>
+          </InventoryHeading>}
           <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
               searchValue={search}
               searchLabel="Поиск по расходникам"
-              searchPlaceholder="Название, категория или единица"
+              searchPlaceholder={workspaceResources ? "Поиск расходников" : "Название, категория или единица"}
               onSearchChange={(value) => { setSearch(value); setPage(1); }}
               activeFilters={[
                 categoryFilterActive ? { id: 'category', label: 'Категория', value: category, options: [{ value: '', label: 'Название категории' }], onChange: (value: string) => { setCategory(value); setPage(1); }, onRemove: () => { setCategory(''); setCategoryFilterActive(false); setPage(1); }, customControl: <input aria-label="Точное название категории" placeholder="Название категории" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }} /> } : null,
@@ -171,13 +177,13 @@ export default function InventoryPage(): React.JSX.Element {
             <Surface padding="md">Загрузка...</Surface>
           ) : error ? (
             <Alert tone="danger" role="alert">
-              {error}
+              {error} <button type="button" className="ui-button" onClick={() => setRetry(value => value + 1)}>Повторить</button>
             </Alert>
           ) : (
             <InventoryItemListTable items={items} />
           )}
 
-          {!isLoading && !error ? <TablePagination page={page} totalPages={totalPages} pending={isLoading} label="Страницы расходников"
+          {!isLoading && !error && total > 0 ? <TablePagination page={page} totalPages={totalPages} pending={isLoading} label="Страницы расходников"
             summary={total > 0 ? `Показано ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} из ${total}` : 'Расходники не найдены'}
             onPageChange={(nextPage) => setPage(nextPage)}
             pageSize={pageSize} pageSizeOptions={pageSizeOptions} onPageSizeChange={setPageSize} /> : null}

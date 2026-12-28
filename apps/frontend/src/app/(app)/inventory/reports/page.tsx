@@ -2,6 +2,7 @@
 
 import { InventoryHeading } from '../inventory-heading';
 import { workspaceResources } from '@/shared/config/workspace';
+import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -18,7 +19,7 @@ import { InventoryItemListTable } from '@/features/inventory-item-list/ui/invent
 import { InventoryMovementList } from '@/features/inventory-movement-list/ui/inventory-movement-list';
 import { InventoryReportSummary } from '@/features/inventory-report/ui/inventory-report-summary';
 import { useAuth } from '@/shared/auth/use-auth';
-import { Alert, BackLink, LoadingState, Surface } from '@/shared/ui/foundation';
+import { Alert, Button, BackLink, LoadingState, Surface } from '@/shared/ui/foundation';
 import inventoryStyles from '@/app/(app)/inventory/inventory-workspace.module.css';
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -35,6 +36,10 @@ export default function InventoryReportsPage(): React.JSX.Element {
   const canViewInventoryReports =
     user?.capabilities?.canViewInventoryReports ?? false;
 
+  const canReadHistory = user?.capabilities?.canViewInventoryMovements === true;
+  const [retry, setRetry] = useState(0);
+  const [itemsTotal, setItemsTotal] = useState<number | null>(null);
+  const [historyTotal, setHistoryTotal] = useState<number | null>(null);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [summary, setSummary] = useState<InventoryReportSummaryData | null>(null);
@@ -58,21 +63,26 @@ export default function InventoryReportsPage(): React.JSX.Element {
       setError(null);
 
       try {
-        const [loadedSummary, loadedItems, loadedMovements] = await Promise.all([
+        const [loadedSummary, loadedItems, loadedMovements] = await Promise.allSettled([
           getInventoryReportSummary(),
           listInventoryItems({ limit: 100 }),
-          listInventoryMovements({ limit: 20 }),
+          canReadHistory ? listInventoryMovements({ limit: 20 }) : null,
         ]);
 
         if (!cancelled) {
-          setSummary(loadedSummary);
-          setItems(loadedItems.items);
-          setMovements(loadedMovements.items);
+          if (loadedSummary.status === 'rejected') throw loadedSummary.reason;
+          setSummary(loadedSummary.value);
+          const catalog = loadedItems.status === 'fulfilled' ? loadedItems.value : null;
+          const history = loadedMovements.status === 'fulfilled' ? loadedMovements.value : null;
+          setItems(catalog?.items ?? []);
+          setItemsTotal(catalog?.total ?? null);
+          setMovements(history?.items ?? []);
+          setHistoryTotal(history?.total ?? null);
         }
       } catch (loadError) {
         if (!cancelled) {
           setError(
-            getErrorMessage(loadError, 'Не удалось загрузить inventory-отчеты.'),
+            getErrorMessage(loadError, 'Не удалось загрузить сводку склада.'),
           );
         }
       } finally {
@@ -87,26 +97,34 @@ export default function InventoryReportsPage(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [canAccessInventory, canViewInventoryReports]);
+  }, [canAccessInventory, canViewInventoryReports, canReadHistory, retry]);
 
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
       {!workspaceResources && <BackLink href="/inventory">Расходники</BackLink>}
 
       {!canAccessInventory || !canViewInventoryReports ? (
-        <Surface padding="md">У вас нет доступа к inventory-отчетам.</Surface>
+        <Surface padding="md">У вас нет доступа к сводке склада.</Surface>
       ) : isLoading ? (
         <LoadingState label="Собираем отчёт…" />
       ) : error ? (
         <Alert tone="danger" role="alert">
-          {error}
+          {error} <Button onClick={() => setRetry(value => value + 1)}>Повторить</Button>
         </Alert>
       ) : (
         <div className="ui-stack ui-stack--lg">
           {workspaceResources && <InventoryHeading current="reports"></InventoryHeading>}
           {summary ? <InventoryReportSummary {...summary} /> : null}
-          <InventoryItemListTable items={items} />
-          <InventoryMovementList items={movements} />
+          {itemsTotal === null ? <Alert tone="warning">Не удалось загрузить каталог. <Button onClick={() => setRetry(value => value + 1)}>Повторить</Button></Alert> : <>
+            <h2 className="ui-section-title">Остатки{itemsTotal > items.length && ' · ' + items.length + ' из ' + itemsTotal}</h2>
+            <InventoryItemListTable items={items} />
+            {itemsTotal > items.length && <Link href="/inventory">Весь каталог</Link>}
+          </>}
+          {canReadHistory && (historyTotal === null ? <Alert tone="warning">Не удалось загрузить движения. <Button onClick={() => setRetry(value => value + 1)}>Повторить</Button></Alert> : <>
+            <h2 className="ui-section-title">Последние движения{historyTotal > movements.length && ' · ' + movements.length + ' из ' + historyTotal}</h2>
+            <InventoryMovementList items={movements} />
+            {historyTotal > movements.length && <Link href="/inventory/movements">Весь журнал</Link>}
+          </>)}
         </div>
       )}
     </div>
