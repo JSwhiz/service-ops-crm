@@ -256,6 +256,7 @@ export default function ApprovalsPage(): React.JSX.Element {
   const searchParams = useSearchParams();
   const accessRevision = useAccessRevision();
   const status = searchParams.get('status') ?? '';
+  const mine = status === 'pending' && searchParams.get('decision') === 'mine';
   const approvalType = searchParams.get('approvalType') ?? '';
   const sourceEntityType = searchParams.get('sourceEntityType') ?? '';
   const sourceEntityId = searchParams.get('sourceEntityId') ?? '';
@@ -286,7 +287,7 @@ export default function ApprovalsPage(): React.JSX.Element {
   const [detailAccessNotice, setDetailAccessNotice] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const queueFallbackRef = useRef<HTMLDivElement>(null);
-  const queueKey = JSON.stringify([accessRevision, search, status, approvalType, sourceEntityType, sourceEntityId, dateFrom, dateTo, page, pageSize]);
+  const queueKey = JSON.stringify([accessRevision, search, status, mine, approvalType, sourceEntityType, sourceEntityId, dateFrom, dateTo, page, pageSize]);
   const currentQueueKey = useRef(queueKey);
   currentQueueKey.current = queueKey;
   const requestSequence = useRef(0);
@@ -331,6 +332,7 @@ export default function ApprovalsPage(): React.JSX.Element {
   const updateQuery = (updates: Record<string, string>): void => {
     const nextParams = new URLSearchParams(searchParams.toString());
 
+    if ('status' in updates) nextParams.delete('decision');
     for (const [key, value] of Object.entries(updates)) {
       if (value) {
         nextParams.set(key, value);
@@ -371,6 +373,7 @@ export default function ApprovalsPage(): React.JSX.Element {
       const response = await listApprovalRequestsPage({
         search: search || undefined,
         status: status || undefined,
+        decision: mine ? 'mine' : undefined,
         approvalType: approvalType || undefined,
         sourceEntityType: sourceEntityType || undefined,
         sourceEntityId: sourceEntityId || undefined,
@@ -410,7 +413,7 @@ export default function ApprovalsPage(): React.JSX.Element {
     } finally {
       if (isCurrent()) setIsLoading(false);
     }
-  }, [accessRevision, approvalType, clearDecisionDialogs, dateFrom, dateTo, page, pageSize, queueKey, search, sourceEntityId, sourceEntityType, status]);
+  }, [accessRevision, approvalType, clearDecisionDialogs, dateFrom, dateTo, mine, page, pageSize, queueKey, search, sourceEntityId, sourceEntityType, status]);
 
   useEffect(() => {
     void loadRequests();
@@ -552,7 +555,8 @@ export default function ApprovalsPage(): React.JSX.Element {
       {savedNotice ? <Alert tone="success" role="status">{savedNotice}</Alert> : null}
       {detailAccessNotice ? <Alert tone="info" role="status">Согласование больше недоступно. Очередь обновлена.</Alert> : null}
       <div className={workspaceOperations ? 'ops-scopes' : 'ui-inline'} role="group" aria-label="Быстрый выбор статуса согласований">
-        <Button size="sm" aria-pressed={status === 'pending'} onClick={() => updateQuery({ status: 'pending', page: '' })}>Ожидают решения</Button>
+        {mine && <Button size="sm" aria-pressed aria-label="Снять фильтр «Ждут моего решения»" onClick={() => updateQuery({ decision: '', page: '' })}>Моё решение ×</Button>}
+        <Button size="sm" aria-pressed={!mine && status === 'pending'} onClick={() => updateQuery({ status: 'pending', page: '' })}>Ожидают решения</Button>
         <Button size="sm" aria-pressed={!status} onClick={() => updateQuery({ status: '', page: '' })}>Все статусы</Button>
       </div>
       <div className={styles.filters} role="region" aria-label="Фильтры согласований">

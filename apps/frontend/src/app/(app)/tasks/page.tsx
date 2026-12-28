@@ -50,6 +50,7 @@ function TasksRegistry(): React.JSX.Element {
   const searchParams = useSearchParams();
   const { pageSize, pageSizeOptions, setPageSize } = usePageSizeParam(20);
   const queryKey = searchParams.toString();
+  const openDueOn = searchParams.get('openDueOn') || undefined;
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(EMPTY_RESULT);
   const selected = React.useSyncExternalStore(watchTask, () => location.hash.slice(1), () => '');
@@ -108,6 +109,7 @@ function TasksRegistry(): React.JSX.Element {
       createdByMe: filters.mode === 'created',
       myObjects: filters.mode === 'objects',
       overdue: filters.overdue,
+      openDueOn,
       sortBy: filters.sortBy,
       sortDirection: filters.sortDirection,
       page,
@@ -121,7 +123,7 @@ function TasksRegistry(): React.JSX.Element {
     });
 
     return () => { cancelled = true; };
-  }, [filters, pageSize, queryKey, searchParams, attempt]);
+  }, [filters, pageSize, queryKey, searchParams, attempt, openDueOn]);
 
   const updateQuery = (changes: Record<string, string | boolean | number>): void => {
     const next = new URLSearchParams(searchParams.toString());
@@ -153,6 +155,9 @@ function TasksRegistry(): React.JSX.Element {
   const selectedAssignee = users.find((user) => user.id === filters.assigneeUserId);
 
   const activeFilters = [
+    openDueOn ? { id: 'openDueOn', label: 'Открытые к дате', value: openDueOn,
+      options: [{ value: openDueOn, label: openDueOn.split('-').reverse().join('.') }],
+      onChange: () => undefined, onRemove: () => updateQuery({ openDueOn: '' }) } : null,
     !workspaceOperations && filters.mode !== 'all' ? { id: 'mode', label: 'Контур', value: filters.mode, options: filterOptions.mode, onChange: (value: string) => updateQuery({ mode: value }), onRemove: () => updateQuery({ mode: 'all' }) } : null,
     filters.status ? { id: 'status', label: 'Статус', value: filters.status, options: filterOptions.status, onChange: (value: string) => updateQuery({ status: value }), onRemove: () => updateQuery({ status: '' }) } : null,
     objectFilterActive || filters.objectId ? { id: 'object', label: 'Объект', value: filters.objectId, options: filterOptions.object, onChange: (value: string) => updateQuery({ objectId: value }), onRemove: () => { setObjectFilterActive(false); updateQuery({ objectId: '' }); }, customControl: <SearchableSelect label="Объект" hideLabel value={filters.objectId} options={filterOptions.object} placeholder="Все объекты" searchPlaceholder="Введите название объекта" minimumSearchLength={2} searchPromptText="Введите не менее 2 символов, чтобы найти объект" searchInputVariant="registry" onChange={(value) => updateQuery({ objectId: value })} /> } : null,
@@ -207,7 +212,7 @@ function TasksRegistry(): React.JSX.Element {
           action={filtered ? <Button onClick={() => {
             setObjectFilterActive(false);
             setAssigneeFilterActive(false);
-            updateQuery({ q: '', mode: 'all', status: '', overdue: false, objectId: '', assigneeUserId: '', sortBy: '', sortDirection: '' });
+            updateQuery({ openDueOn: '', q: '', mode: 'all', status: '', overdue: false, objectId: '', assigneeUserId: '', sortBy: '', sortDirection: '' });
           }}>Сбросить фильтры</Button> : undefined} />
       ) : !workspaceOperations ? <TaskListTable items={result.items} /> : (
         <div className="ops-task-space" data-split={Boolean(detail || preview)}>
