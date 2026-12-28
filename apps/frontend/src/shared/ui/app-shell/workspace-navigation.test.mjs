@@ -26,7 +26,7 @@ test('same permission source for rail and dock, review-only order access and nes
     canManageUserAccess: true, canViewOneTimeOrderCalendar: true,
   } }, true);
   const visible = workspaceSections(nav, ['nav-mats']).flatMap(group => group.items);
-  assert.deepEqual(visible.map(item => item.id).sort(), nav.map(item => item.id).filter(id => id !== 'nav-order-calendar').sort());
+  assert.deepEqual(visible.map(item => item.id).sort(), nav.map(item => item.id).sort());
   assert(visible.some(item => item.href === '/settings'));
   assert(visible.some(item => item.href === '/visit-plans'));
   assert.equal(workspaceContext(visible, '/one-time-orders/calendar').root.href, '/one-time-orders');
@@ -42,14 +42,15 @@ test('command key handles both layouts and ignores composition and unrelated sho
   }
 });
 
-test('context dock keeps denied routes out and returns to general shortcuts outside the section', () => {
+test('dock keeps muscle memory across sections and uses permitted role priorities', () => {
   const links = ['dashboard', 'objects', 'tasks', 'chats', 'employees', 'timesheet', 'approvals']
     .map(name => ({ id: 'nav-' + name, href: '/' + name }));
-  const items = path => dockItems(links, path).map(item => item.href);
-  assert.deepEqual(items('/timesheet'), ['/employees', '/timesheet', '/dashboard', '/objects']);
-  assert.deepEqual(items('/approvals'), ['/dashboard', '/tasks', '/approvals', '/chats']);
-  assert.deepEqual(items('/objects'), ['/dashboard', '/objects', '/tasks', '/chats']);
-  assert.equal(new Set(items('/timesheet')).size, 4);
+  const items = dockItems(links).map(item => item.href);
+  assert.deepEqual(dockItems(links, true).map(x => x.href), ['/dashboard', '/tasks', '/approvals', '/chats']);
+  const hr = [...links, { id: 'nav-candidates', href: '/candidates' }];
+  assert.deepEqual(dockItems(hr, false, true).map(x => x.href), ['/dashboard', '/candidates', '/employees', '/chats']);
+  assert.deepEqual(items, ['/dashboard', '/objects', '/tasks', '/chats']);
+  assert.equal(new Set(items).size, 4);
 });
 
 test('malformed local history cannot suppress valid recent items in the palette', () => {
@@ -65,11 +66,11 @@ test('context dock highlights the most specific permitted destination only', () 
     { id: 'nav-dashboard', href: '/dashboard' }, { id: 'nav-orders', href: '/one-time-orders' },
     { id: 'nav-order-calendar', href: '/one-time-orders/calendar' }, { id: 'nav-plan', href: '/visit-plans' },
   ];
-  const items = dockItems(links, '/one-time-orders/calendar', true);
-  assert.deepEqual(items.map(i => i.caption), ['Заказы', 'Календарь', 'План', 'Сегодня']);
+  const items = dockItems(links, true);
+  assert.deepEqual(items.map(i => i.caption), ['Сегодня', 'Заказы', 'План', 'Календарь']);
   assert.equal(currentDockItem(items, '/one-time-orders/calendar'), 'nav-order-calendar');
   assert.equal(currentDockItem(items, '/one-time-orders/123'), 'nav-orders');
   assert.equal(currentDockItem(items, '/one-time-orders-extra'), undefined);
-  const reduced = dockItems(links.slice(0, 2), '/one-time-orders/123', true);
-  assert.deepEqual(reduced.map(i => i.caption), ['Заказы', 'Сегодня']);
+  const reduced = dockItems(links.slice(0, 2), true);
+  assert.deepEqual(reduced.map(i => i.caption), ['Сегодня', 'Заказы']);
 });

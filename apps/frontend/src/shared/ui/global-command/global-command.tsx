@@ -27,6 +27,7 @@ import {
   readRecentRefs,
   recordRecentCommand,
 } from './global-command-recent';
+import { NavigationIcon } from '../app-shell/app-sidebar';
 import { IconButton } from '@/shared/ui/foundation';
 import { ArrowRightIcon, CloseIcon, PlusIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import { useActionMenu } from '@/shared/ui/overflow-menu/use-action-menu';
@@ -85,6 +86,7 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
   const restoreFocusRef = useRef<HTMLElement | null | undefined>(undefined);
   const resultsId = useId();
   const recentRequestRef = useRef(0);
+  const [category, setCategory] = useState<'all' | CommandItem['kind']>('all');
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [searchResult, setSearchResult] = useState<{ query: string; items: CommandItem[]; failed: boolean } | null>(null);
@@ -101,6 +103,7 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
     if (open && canSearch) {
       const active = document.activeElement;
       restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      setCategory('all');
       setQuery('');
       setSearchResult(null);
       setRecent([]);
@@ -189,17 +192,18 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
   }, [actions, currentResult, navigation, normalized, normalizedLower, recent, staticMatches]);
 
   const grouped = useMemo(() => {
-    const groupOrder = normalized
+    const groupOrder = workspaceShell && !normalized
+      ? (['Недавние', 'Навигация', 'Действия'] as const) : normalized
       ? Array.from(new Set(rawItems.map((item) => item.group)))
       : COMMAND_GROUP_ORDER;
 
     return groupOrder
       .map((group) => ({
         group,
-        items: rawItems.filter((item) => item.group === group),
+        items: rawItems.filter(item => item.group === group && (category === 'all' || item.kind === category)),
       }))
       .filter((section) => section.items.length > 0);
-  }, [normalized, rawItems]);
+  }, [normalized, rawItems, category]);
 
   const orderedItems = useMemo(
     () => grouped.flatMap((section) => section.items),
@@ -299,6 +303,13 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
           <IconButton className="command-close" aria-label="Закрыть поиск" onClick={() => onOpenChange(false)}><CloseIcon /></IconButton>
         </div>
 
+        {workspaceShell && <div className="ops-scopes ws-search-modes" role="group" aria-label="Категория поиска">
+          {([['all', 'Все'], ['navigation', 'Разделы'], ['entity', 'Записи'], ['action', 'Создать']] as const).map(([key, label]) =>
+            (key !== 'action' || actions.length > 0) && <button type="button" key={key} aria-pressed={category === key}
+              onClick={() => { setCategory(key); setActiveIndex(0); inputRef.current?.focus(); }}>{label}</button>)}
+        </div>}
+        {workspaceShell && !normalized && category === 'entity' && !orderedItems.length &&
+          <div className="command-status" role="status">Введите название или имя для поиска записей</div>}
         {!normalized && recentError ? <div className="command-status" role="status">{recentError}</div> : null}
         {loading ? <div className="command-status" role="status">Ищем…</div> : null}
         {searchFailed ? <div className="command-status command-error">
@@ -337,7 +348,7 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun
                     onClick={() => run(item)}
                   >
                     <span className={`command-item__icon command-item__icon--${item.kind}`} aria-hidden="true">
-                      {item.kind === 'action' ? <PlusIcon /> : item.kind === 'navigation' ? <ArrowRightIcon /> : <SearchIcon />}
+                      {item.kind === 'action' ? <PlusIcon /> : item.kind === 'navigation' ? workspaceShell ? <NavigationIcon item={item} unread={0} /> : <ArrowRightIcon /> : <SearchIcon />}
                     </span>
                     <span className="command-item__copy">
                       <strong>{item.label}</strong>

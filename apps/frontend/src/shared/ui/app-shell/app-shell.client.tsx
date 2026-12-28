@@ -10,6 +10,7 @@ import { Drawer } from '@/shared/ui/overlays';
 
 import { AppHeader } from './app-header';
 import styles from './app-shell.client.module.css';
+import { UnreadRooms, type UnreadRoom } from './unread-rooms';
 import { listChatRooms } from '@/entities/chat/api/chat-client';
 import { workspaceShell, workspaceFinance, workspaceResources, workspaceHR, workspaceSystem } from '@/shared/config/workspace';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -43,7 +44,7 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
   const openMenu = () => workspaceShell ? layers.open('sections') : setMobileMenuOpen(true);
   const dismissMenu = () => workspaceShell ? layers.close() : setMobileMenuOpen(false);
   const canAccessChats = user?.capabilities?.canAccessChats ?? false;
-  const [chatUnread, setChatUnread] = useState<{ revision: string; count: number } | null>(null);
+  const [chatUnread, setChatUnread] = useState<{ revision: string; count: number; rooms: UnreadRoom[] } | null>(null);
   const chatUnreadCount = chatUnread?.revision === accessRevision ? chatUnread.count : 0;
   useEffect(() => {
     if (!canAccessChats) {
@@ -56,9 +57,12 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
       void listChatRooms({ view: 'active' })
         .then((rooms) => {
           if (!active) return;
-          setChatUnread({ revision: accessRevision, count: rooms.reduce((total, room) => total + Math.max(0, room.unreadCount), 0) });
+          const unread = rooms.filter(room => room.unreadCount > 0)
+            .map(({ id, displayTitle, unreadCount, lastMessageAt }) => ({ id, displayTitle, unreadCount, lastMessageAt }))
+            .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+          setChatUnread({ revision: accessRevision, rooms: unread, count: unread.reduce((sum, room) => sum + room.unreadCount, 0) });
         })
-        .catch(() => undefined);
+        .catch(() => { if (active) setChatUnread(null); });
     };
 
     refreshUnreadCount();
@@ -186,9 +190,11 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
             tabIndex={-1}
             className={`app-content${dashboardWide ? ` ${styles.dashboardWide}` : ''}`}
           >
-            {children}
+            <UnreadRooms.Provider value={canAccessChats && !accessBlocked && chatUnread?.revision === accessRevision ? chatUnread.rooms : null}>
+              {children}
+            </UnreadRooms.Provider>
           </main>
-          {showDock && <MobileDock {...navigation} links={dockLinks}
+          {showDock && <MobileDock {...navigation} links={dockLinks} hr={user?.roleCode === 'hr'}
             lead={['founder', 'director', 'deputy_founder', 'deputy_director', 'corporate_director', 'operation_manager'].includes(user?.roleCode ?? '')} open={mobileMenuOpen} onOpen={openMenu} />}
         </div>
       </div>
@@ -208,7 +214,7 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
         }}
       >
         {mobileMenuOpen && (
-          <AppNavigation {...navigation} onPin={workspaceShell ? togglePin : undefined}
+          <AppNavigation {...navigation} links={workspaceShell ? dockLinks : links} onPin={workspaceShell ? togglePin : undefined}
             openSearch={workspaceShell && user && user.capabilities?.canAccessSearch !== false
               ? () => layers.close(() => layers.open('search')) : undefined}
             onNavigate={sameSection => {

@@ -646,3 +646,30 @@ html:has(.app-shell[data-workspace] .command-backdrop) { overflow: hidden; }
     scroll-behavior: auto;
   }
 }
+
+.app-shell[data-workspace] .ws-search-modes {
+  display: flex;
+  padding-inline: var(--ui-space-4);
+  gap: var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+.app-shell[data-workspace] .ws-search-modes button { min-height: 44px; }
+.app-shell[data-workspace] .command-results { min-height: 0; }
+@media (max-width: 760px) {
+  .app-shell[data-workspace] .command-backdrop { padding: 0; align-items: flex-start; }
+  .app-shell[data-workspace] .command-dialog {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app-shell[data-workspace] .command-results { flex: 1; max-height: none; }
+  .app-shell[data-workspace] .ws-search-modes { justify-content: space-between; gap: 4px; }
+  .app-shell[data-workspace] .ws-search-modes button { font-size: 13px; padding-inline: 4px; }
+}

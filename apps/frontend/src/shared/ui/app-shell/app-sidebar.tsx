@@ -124,7 +124,7 @@ const icons: Record<string, IconName> = {
   'nav-chats': 'chats',
 };
 
-function NavigationIcon({ item, unread }: { item: CommandItem; unread: number }) {
+export function NavigationIcon({ item, unread }: { item: CommandItem; unread: number }) {
   return <>
     <Icon name={icons[item.id] ?? 'workspace'} />
     {item.id === 'nav-chats' && unread > 0 && <span className="workspace-count">{unread > 99 ? '99+' : unread}</span>}
@@ -200,9 +200,9 @@ export function AppNavigation({ links, pins, unread, onNavigate, onPin, openSear
   );
 }
 
-export function MobileDock({ links, unread, open, onOpen, lead }: NavigationProps & { lead: boolean; open: boolean; onOpen: () => void }) {
+export function MobileDock({ links, unread, open, onOpen, lead, hr }: NavigationProps & { hr: boolean; lead: boolean; open: boolean; onOpen: () => void }) {
   const pathname = usePathname();
-  const items = dockItems(links, pathname, lead);
+  const items = dockItems(links, lead, hr);
   const active = currentDockItem(items, pathname);
   return (
     <nav className="workspace-dock" aria-label="Быстрые разделы">
@@ -226,6 +226,10 @@ export function MobileDock({ links, unread, open, onOpen, lead }: NavigationProp
 }
 
 export function AppSidebar({ expanded, onToggle, ...navigation }: AppSidebarProps): React.JSX.Element {
+  const pathname = usePathname();
+  const core = ['nav-dashboard', 'nav-chats', 'nav-tasks', 'nav-approvals', 'nav-objects', 'nav-orders', 'nav-employees', 'nav-timesheet', 'nav-accountability'];
+  const compact = navigation.links.filter(item => core.includes(item.id) || navigation.pins.includes(item.id)
+    || pathname === item.href || pathname.startsWith(item.href + '/'));
   const home = navigation.links.find(item => item.href === '/dashboard');
   const mark = <span className="workspace-logo">{expanded ? 'Clean' : 'C'}<span>40</span></span>;
   return (
@@ -258,7 +262,7 @@ export function AppSidebar({ expanded, onToggle, ...navigation }: AppSidebarProp
         </button>
       </div>
 
-      <AppNavigation {...navigation} />
+      <AppNavigation {...navigation} links={workspaceShell && !expanded ? compact : navigation.links} />
     </aside>
   );
 }

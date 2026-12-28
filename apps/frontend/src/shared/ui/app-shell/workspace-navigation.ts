@@ -13,7 +13,7 @@ export function workspaceSections(links: CommandItem[], pins: string[]) {
   const available = new Map(links.map(item => [item.id, item]));
   const take = (ids: readonly string[]) => ids.flatMap(id => {
     const item = available.get(id);
-    if (!item || id === 'nav-order-calendar') return [];
+    if (!item) return [];
     available.delete(id);
     return [item];
   });
@@ -32,7 +32,7 @@ export function workspaceContext(links: CommandItem[], path: string) {
   return { root, group };
 }
 
-export function dockItems(links: CommandItem[], path = '', lead = false) {
+export function dockItems(links: CommandItem[], lead = false, hr = false) {
   const captions: Record<string, string> = {
     'nav-inventory': 'Склад', 'nav-movements': 'Журнал', 'nav-equipment': 'Техника', 'nav-mats': 'Ковры',
     'nav-accountability': 'Подотчёт', 'nav-review': 'Проверка', 'nav-candidates': 'Кандидаты',
@@ -41,23 +41,10 @@ export function dockItems(links: CommandItem[], path = '', lead = false) {
     'nav-chats': 'Чаты', 'nav-orders': 'Заказы', 'nav-plan': 'План',
     'nav-employees': 'Люди', 'nav-approvals': 'Решения', 'nav-timesheet': 'Табель',
   };
-  const current = workspaceContext(links, path).root?.id;
-  const contextual: Record<string, string[]> = {
-    inventory: ['nav-inventory', 'nav-movements', 'nav-equipment', 'nav-mats'],
-    accountability: ['nav-accountability', 'nav-review', 'nav-approvals', 'nav-dashboard'],
-    candidates: ['nav-candidates', 'nav-new-candidate', 'nav-employees', 'nav-dashboard'],
-    orders: ['nav-orders', 'nav-order-calendar', 'nav-plan', 'nav-dashboard'],
-  };
-  const moduleName = path.split('/')[1] ?? '';
-  const key = ['equipment', 'rubber-mats'].includes(moduleName) ? 'inventory'
-    : ['one-time-orders', 'visit-plans'].includes(moduleName) ? 'orders' : moduleName;
-  const priority = Object.hasOwn(contextual, key) ? contextual[key]! : current && ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions'].includes(current)
-    ? ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions']
-    : current && ['nav-tasks', 'nav-approvals'].includes(current)
-      ? ['nav-dashboard', 'nav-tasks', 'nav-approvals', 'nav-chats']
-      : lead && !!current ? ['nav-dashboard', 'nav-tasks', 'nav-approvals', 'nav-chats'] : [];
+  const priority = hr ? ['nav-dashboard', 'nav-candidates', 'nav-employees', 'nav-chats']
+    : lead ? ['nav-dashboard', 'nav-tasks', 'nav-approvals', 'nav-chats'] : [];
   const fallback = ['nav-dashboard', 'nav-objects', 'nav-tasks', 'nav-chats', 'nav-orders', 'nav-plan',
-    'nav-employees', 'nav-approvals', 'nav-timesheet'];
+    'nav-employees', 'nav-approvals', 'nav-timesheet', ...links.map(item => item.id)];
   return [...new Set([...priority, ...fallback])].flatMap(id => {
     const caption = captions[id] ?? (id === 'nav-user-absences' ? 'Календарь' : 'Замещения');
     const item = links.find(entry => entry.id === id);
