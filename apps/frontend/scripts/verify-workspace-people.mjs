@@ -25,7 +25,11 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
         startsAt: day + (i === 1 ? 'T10:00:00Z' : 'T05:00:00Z'),
         endsAt: day + (i === 1 ? 'T18:00:00Z' : 'T13:00:00Z'),
       }));
-      return route.fulfill({ json: { from: day, to: day, warnings: [], coverage: [], shifts } });
+      const { from, to } = req.postDataJSON();
+      assert(from < day && to > day, 'Night shifts require neighbouring days');
+      shifts.push({ ...shifts[2], operationDate: from, timeRangeKey: 'night',
+        startsAt: from + 'T20:00:00Z', endsAt: day + 'T06:00:00Z' });
+      return route.fulfill({ json: { from, to, warnings: [], coverage: [], shifts } });
     }
     if (req.method() !== 'GET' || ![api + '/employees', api + '/attendance/today', '/api/v1/timesheets/overview'].includes(path)) {
       return route.continue();
@@ -71,8 +75,8 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     assert.equal(await group.locator('input[type=checkbox]:visible:checked').count(), 1);
     scheduled = true;
     await page.reload();
-    await page.getByText('Пересечения 2', { exact: true }).click();
-    assert.equal(await page.locator('.people-overlap').count(), 2);
+    await page.getByText('Пересечения 3', { exact: true }).click();
+    assert.equal(await page.locator('.people-overlap').count(), 3);
     await page.getByText('Все 180', { exact: true }).first().click();
     await page.getByLabel('Поиск по сменам').fill('180');
     await page.getByText('Сотрудник 180', { exact: true }).first().waitFor();
@@ -80,7 +84,9 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     const grid = page.locator('[data-people-grid]');
     const rows = grid.locator('tbody tr:has(.is-employee)');
     await rows.first().waitFor();
+    await page.locator('.sheet-week').waitFor();
     assert.equal(await rows.count(), 24);
+    assert.equal(await grid.locator('[data-timesheet-cell]').count(), 24);
     await grid.locator('tbody .sheet-object').first().waitFor();
     assert(await grid.evaluate(table => {
       const total = table.querySelector('thead .is-total');
@@ -88,6 +94,7 @@ export async function verifyWorkspacePeople(context, origin, objectId) {
     }), 'The last visible column must end at the edge of the grid');
     await page.locator('.people-sheet-more button').click();
     assert.equal(await rows.count(), 48);
+    assert.equal(await grid.locator('[data-timesheet-cell]').count(), 48);
     const current = page.locator('thead [data-today]');
     await current.waitFor();
     assert(await current.evaluate(el => {

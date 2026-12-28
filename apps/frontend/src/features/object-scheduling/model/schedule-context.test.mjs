@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addDays, emptyShiftReason, positionPay, revisionsAt } from './schedule-context.ts';
+import { addDays, emptyShiftReason, positionPay, revisionsAt, scheduleDay } from './schedule-context.ts';
 import { applyPreset, newPositionDraft, positionPayload, revisionDraft } from './schedule-draft.ts';
 import { shiftOverlaps } from './shift-overlaps.ts';
 
@@ -96,4 +96,24 @@ test('night shift, duplicate exceptions, overlapping assignment ranges and touch
   const shift = { employeeId: '1', startsAt: date + 'T22:00+03:00', endsAt: '2027-01-05T06:00+03:00' };
   assert.equal(shiftOverlaps([shift, { ...shift, startsAt: shift.endsAt, endsAt: '2027-01-05T09:00+03:00' }]).size, 0);
   assert.equal(shiftOverlaps([shift, { ...shift, startsAt: '2027-01-05T05:30+03:00' }]).size, 2);
+});
+
+test('night conflicts use adjacent dates but only today can enter the attendance queue', () => {
+  const previous = addDays(date, -1), next = addDays(date, 1);
+  const shift = (operationDate, start, end) => ({ operationDate, employeeId: 'A', startsAt: start, endsAt: end });
+  const dawn = shift(date, date+'T06:00+03:00', date+'T08:00+03:00');
+  const night = shift(date, date+'T22:00+03:00', next+'T02:00+03:00');
+  const shifts = [
+    shift(previous, previous+'T23:00+03:00', date+'T07:00+03:00'), dawn, night,
+    shift(next, next+'T01:00+03:00', next+'T09:00+03:00'),
+  ];
+  const preview = { from: previous, to: next, shifts, coverage: [{ date }, { date: next }], warnings: [{ date: previous }, { code: 'general' }, { date }] };
+  const today = scheduleDay(preview, date);
+  assert.deepEqual(today.shifts, [dawn, night]);
+  assert.deepEqual(today.coverage, [{ date }]);
+  assert.deepEqual(today.warnings, [{ code: 'general' }, { date }]);
+  assert.equal(today.from, today.to);
+  const conflicts = shiftOverlaps(preview.shifts);
+  assert.equal(conflicts.get(today.shifts[0]), shifts[0]);
+  assert.equal(conflicts.get(today.shifts[1]), shifts[3]);
 });

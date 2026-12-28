@@ -6,6 +6,8 @@ test('zero is an amount with independent attendance, never missing data', () => 
   for (const hasFact of [true, false]) {
     const text = describeTimesheetValue({ finalValue: 0, manualValue: null, isChangedManually: false, hasFact });
     assert.match(text, /0 ₽/);
+    if (hasFact) assert.match(text, /Выход отмечен/);
+    else assert.match(text, /Прочерк/);
     assert.doesNotMatch(text, /нет данных|нет запис|не было выхода/i);
   }
 });
@@ -15,6 +17,7 @@ test('manual zero is distinct from absent manual value and a normal zero', () =>
   assert.match(zero, /Ручная корректировка: 0 ₽/);
   const absent = describeTimesheetValue({ finalValue: 0, manualValue: null, isChangedManually: false, hasFact: true });
   assert.notEqual(zero, absent);
+  assert.doesNotMatch(zero, /Прочерк/);
 });
 
 test('a nonzero manual amount is not described as an automatic result', () => {
