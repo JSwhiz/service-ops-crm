@@ -1,5 +1,10 @@
 'use client';
 
+import { CalendarIcon } from '@/shared/ui/icons/icons';
+import { Select } from '@/shared/ui/searchable-select/select';
+import { useAuth } from '@/shared/auth/use-auth';
+import { UnreadRooms } from '@/shared/ui/app-shell/unread-rooms';
+import { CreateNavigationLink } from '@/shared/create-navigation';
 import Link from 'next/link';
 import React from 'react';
 import { Alert, Button, LoadingState, PageHeader, Stack } from '@/shared/ui/foundation';
@@ -11,6 +16,40 @@ export type DashboardTone = 'neutral' | 'warning' | 'danger';
 const snapshotLabel = new Intl.DateTimeFormat('ru-RU', {
   weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Moscow',
 });
+
+export function SignalFilter<T extends string>({ value, options, onSelect }: {
+  value: T; options: { id: T; label: string; count: number }[]; onSelect: (id: T) => void;
+}) {
+  return <div className="ops-mobile-kind">
+    <Select value={value} aria-label="Вид сигналов" onChange={event => {
+      const match = options.find(item => item.id === event.target.value);
+      if (match) onSelect(match.id);
+    }}>
+      {options.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+    </Select>
+  </div>;
+}
+
+export function DashboardActions() {
+  const { user } = useAuth();
+  const caps = user?.capabilities;
+  return <div className="ops-day-actions">
+    {caps?.canViewOneTimeOrderCalendar && <Link href="/one-time-orders/calendar"><CalendarIcon size={16} /> Календарь</Link>}
+    {caps?.canAccessTasks && caps.canCreateTask &&
+      <CreateNavigationLink className="ui-button ui-button--primary" aria-label="Создать задачу" href="/tasks/new">＋ Задача</CreateNavigationLink>}
+  </div>;
+}
+
+export function DashboardUnread() {
+  const rooms = React.useContext(UnreadRooms);
+  if (!rooms?.length) return null;
+  return <section className="ops-unread">
+    <h2><Link href="/chats">Непрочитанные <span>{rooms.reduce((sum, room) => sum + room.unreadCount, 0)}</span> ↗</Link></h2>
+    {rooms.slice(0, 3).map(room => <Link key={room.id} href={`/chats?roomId=${encodeURIComponent(room.id)}`}>
+      <span>{room.displayTitle}</span><strong>{room.unreadCount}</strong>
+    </Link>)}
+  </section>;
+}
 
 export function DashboardHeading({ title, scope, generatedAt, action }: {
   title: string; scope?: string; generatedAt: string; action?: React.ReactNode;
@@ -51,11 +90,13 @@ export function DashboardPanel(props: {
   actionHref?: string;
   actionLabel?: string;
   previewCount?: number;
+  filter?: React.ReactNode;
   children: React.ReactNode;
 }): React.JSX.Element {
   const { title, count, actionHref, actionLabel, children } = props;
   const [expanded, setExpanded] = React.useState(false);
   const remaining = Math.max(0, (props.previewCount ?? 0) - 3);
+  const desktopRemaining = Math.max(0, (props.previewCount ?? 0) - 5);
   return (
     <section className={styles.panel} data-preview={remaining ? (expanded ? 'full' : 'short') : undefined}>
       <header className={styles.head}>
@@ -63,8 +104,9 @@ export function DashboardPanel(props: {
           <h2>{title}</h2>
           {typeof count === 'number' ? <span className={styles.count}>{count}</span> : null}
         </div>
-        {remaining > 0 && <button className="ops-more" type="button" aria-expanded={expanded}
-          onClick={() => setExpanded(current => !current)}>{expanded ? 'Свернуть' : `Ещё ${remaining}`}</button>}
+        {props.filter}
+        {remaining > 0 && <button className={desktopRemaining ? 'ops-more ops-long ops-reveal' : 'ops-more ops-reveal'} type="button" aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}>{expanded ? 'Свернуть' : <><span>Ещё {remaining}</span><span>Ещё {desktopRemaining}</span></>}</button>}
         {actionHref && actionLabel ? <Link className={styles.headAction} href={actionHref}>{actionLabel}</Link> : null}
       </header>
       {children}

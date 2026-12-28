@@ -174,7 +174,7 @@
 [data-ops=dashboard] .ops-day time b { font-weight: inherit; color: var(--ui-accent); }
 .ops-queue-scopes button span { font-variant-numeric: tabular-nums; font-weight: 400; }
 @media (max-width: 760px) {
-  .ops-scopes.ops-queue-scopes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 8px; }
+  .ops-scopes.ops-queue-scopes, .ops-scopes.ops-signal-kinds { display: none; }
 }
 [data-ops=dashboard] .ops-day time { color: var(--ui-text); font: inherit; }
 [data-ops=dashboard] .ops-day span { margin: 0; text-transform: capitalize; }
@@ -305,4 +305,89 @@
   }
   .ops-tasks .task-table__title { min-height: 44px; }
   .ops-tasks > li > .ops-task-people { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; }
+}
+
+[data-ops=dashboard] .ops-day {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ops-day-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.ops-day-actions a { display: inline-flex; align-items: center; min-height: 38px; font-size: 13px; font-weight: 600; }
+.ops-day-actions .ui-button { border-radius: var(--ui-radius-pill); padding-inline: 18px; }
+.ops-day-actions a:not(.ui-button) { color: var(--ui-text-secondary); }
+.ops-manager { width: 100%; max-width: 1408px; margin-inline: auto; }
+.ops-manager-top, .ops-manager-sites {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.86fr) minmax(0, 1fr);
+  gap: clamp(24px, 2.8vw, 44px);
+}
+.ops-manager-top > div, .ops-agenda { display: grid; min-width: 0; gap: 24px; }
+.ops-manager-sites { grid-template-columns: repeat(2, minmax(0,1fr)); padding-top: 12px; border-top: 1px solid var(--ui-border); }
+.ops-manager-sites section:only-child { grid-column: 1/-1; }
+.ops-agenda:not(:empty) { background: var(--ui-surface-subtle, var(--ui-surface)); padding: 16px 20px; }
+.ops-agenda > section { background: transparent; }
+.ops-unread { min-width: 0; }
+.ops-unread h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.ops-unread h2 a, .ops-unread > a, .ops-balance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  gap: 12px;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+.ops-unread h2 span { color: var(--ui-text-secondary); font-size: 13px; margin-inline-end: auto; }
+.ops-unread > a { border-top: 1px solid var(--ui-border); font-size: 14px; }
+.ops-unread strong { color: var(--ui-accent); font-variant-numeric: tabular-nums; }
+.ops-balance strong { color: var(--ui-accent); font-size: 22px; font-variant-numeric: tabular-nums; text-align: right; }
+.ops-balance[data-amount="false"] strong { color: var(--ui-text-secondary); font-size: 14px; font-weight: 500; }
+.ops-unread a:hover, .ops-balance:hover { color: var(--ui-accent); }
+.ops-more span:first-child { display: none; }
+.ops-more.ops-long { display: inline-flex; color: var(--ui-accent); align-items: center; min-height: 44px; }
+@media (max-width: 980px) {
+  .ops-manager-top, .ops-manager-sites { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ops-agenda:not(:empty) { padding: 0; background: transparent; }
+}
+@media (max-width: 760px) {
+  .ops-day-actions a:not(.ui-button) { display: none; }
+  .ops-day-actions .ui-button { min-height: 44px; }
+  .ops-more span:first-child { display: inline; }
+  .ops-more span + span { display: none; }
+  .ops-manager-top > div { gap: 16px; }
+  .ops-manager .ops-signal-kinds button { padding-inline: 2px; min-height: 44px; font-size: 13px; }
+}
+.ops-day-actions a { gap: 7px; }
+.ops-mobile-kind { display: none; }
+@media (max-width: 760px) {
+  .ops-mobile-kind { display: block; width: 106px; }
+  .ops-mobile-kind button[aria-expanded] {
+    min-height: 44px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--ui-accent);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  [data-ops=dashboard] section:has(> header > .ops-mobile-kind) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  [data-ops=dashboard] section:has(> header > .ops-mobile-kind) > header { display: contents; }
+  [data-ops=dashboard] section:has(> header > .ops-mobile-kind) > div { grid-column: 1/-1; }
+  [data-ops=dashboard] section:has(> header > .ops-mobile-kind) .ops-reveal {
+    grid-column: 1/-1;
+    grid-row: 3;
+    justify-self: start;
+    color: var(--ui-accent);
+  }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { workspaceOperations } from '@/shared/config/workspace';
 
 import React, { useEffect, useState } from 'react';
@@ -23,7 +24,7 @@ import {
 } from './dashboard-primitives';
 import {
   LeadershipPreviewDrawer,
-  type LeadershipPreviewTarget,
+  useDashboardPreview,
 } from './leadership-preview-drawer';
 import styles from './operation-manager-dashboard.module.css';
 
@@ -49,13 +50,12 @@ export function HrDashboard(): React.JSX.Element {
   const [data, setData] = useState<HrDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [preview, setPreview] = useState<LeadershipPreviewTarget | null>(null);
+  const [preview, setPreview] = useDashboardPreview();
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setPreview(null);
     void getHrDashboard()
       .then((response) => { if (!cancelled) setData(response); })
       .catch(() => { if (!cancelled) setData(null); })
@@ -87,7 +87,7 @@ export function HrDashboard(): React.JSX.Element {
           <DashboardMetric value={data?.today.newCandidates ?? '—'} label="новых кандидатов" href="/candidates?status=new" />
           <DashboardMetric value={data?.today.overdueCandidateSla ?? '—'} label="просрочено SLA" alert={Boolean(data?.today.overdueCandidateSla)} href={workspaceOperations ? '/candidates?slaState=overdue' : '/candidates?sla=overdue'} />
           <DashboardMetric value={data?.today.userAbsencesToday ?? '—'} label="отсутствуют сегодня" href="/user-absences?period=today" />
-          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="моих задач" href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" />
+          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="задач со сроком сегодня" href={`/tasks?mode=assigned&openDueOn=${moscowDateKey(new Date(data.generatedAt))}&sortBy=dueAt&sortDirection=asc`} />
         </DashboardSummaryStrip>
 
         <div className={styles.grid}>

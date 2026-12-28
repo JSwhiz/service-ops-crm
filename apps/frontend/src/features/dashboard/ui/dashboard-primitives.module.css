@@ -81,3 +81,48 @@
   :global([data-ops]) .kpiGrid2 { grid-template-columns: repeat(2,minmax(0,1fr)); }
   :global([data-ops]) :is(.kpiGrid3,.kpiGrid2) > * { min-width: 0; padding: 8px 4px; overflow-wrap: anywhere; }
 }
+
+@media (min-width: 761px) {
+  .panel[data-preview=short] .rows > :nth-child(n+6) { display: none; }
+}
+:global(.ops-manager) .summaryStrip {
+  grid-template-columns: repeat(auto-fit, minmax(min(99px,100%),1fr));
+  gap: 0;
+  padding-block: 10px;
+}
+:global(.ops-manager) .summaryStrip .metric {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 74px;
+  gap: 6px;
+  padding: 6px 9px;
+  grid-column: auto;
+}
+:global(.ops-manager) .metric strong { color: var(--ui-accent); line-height: 1.1; }
+:global(.ops-manager) .metricAlert strong { color: var(--ui-danger); }
+:global(.ops-manager) .metric span { font-size: 12px; font-weight: 500; }
+:global(.ops-manager-top) > div:first-child .panel > .head h2 { font-size: 22px; }
+:global(.ops-manager-top) > div:first-child .panel > .head { border: 0; min-height: 36px; }
+:global(.ops-manager) .row { background: transparent; }
+:global(.ops-manager) .row:hover { background: var(--ui-accent-subtle); }
+:global(.ops-manager) .headTitle { min-width: 0; }
+@media (max-width: 760px) {
+  :global(.ops-manager-top) > div:first-child .panel > .head h2 { font-size: 19px; }
+  :global(.ops-manager) .summaryStrip .metric:last-child:nth-child(even) { grid-column: auto; }
+  :global(.ops-manager) .summaryStrip .metric strong { font-size: 22px; }
+  :global(.ops-manager) .summaryStrip, :global(.ops-manager) .summaryStrip:has(.metric:nth-child(6)) {
+    grid-template-columns: repeat(3, minmax(0,1fr));
+  }
+  :global(.ops-manager) .summaryStrip:has(.metric:nth-child(5):last-child) {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+:global(.ops-agenda) .panel > .head { background: transparent; }
+:global(.ops-manager) .panel > .head { min-width: 0; }
+@media (min-width: 761px) and (max-width: 980px) {
+  :global(.ops-manager) .summaryStrip:has(.metric:nth-child(6)) { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  :global(.ops-manager-top) > div:first-child .panel > .head h2 { font-size: 19px; }
+}

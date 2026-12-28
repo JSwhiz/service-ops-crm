@@ -1,5 +1,6 @@
 'use client';
 
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { workspaceOperations } from '@/shared/config/workspace';
 
 import React, { useEffect, useState } from 'react';
@@ -27,7 +28,7 @@ import {
 import styles from './operation-manager-dashboard.module.css';
 import {
   LeadershipPreviewDrawer,
-  type LeadershipPreviewTarget,
+  useDashboardPreview,
 } from './leadership-preview-drawer';
 
 function moscowHour(): number {
@@ -61,13 +62,12 @@ export function OperationManagerDashboard(): React.JSX.Element {
   const [data, setData] = useState<OperationManagerDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [preview, setPreview] = useState<LeadershipPreviewTarget | null>(null);
+  const [preview, setPreview] = useDashboardPreview();
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setPreview(null);
     void getOperationManagerDashboard()
       .then((response) => { if (!cancelled) setData(response); })
       .catch(() => { if (!cancelled) setData(null); })
@@ -86,6 +86,10 @@ export function OperationManagerDashboard(): React.JSX.Element {
     if (item.kind === 'task' && item.taskId) {
       const task = data?.tasks.items.find((candidate) => candidate.id === item.taskId);
       if (task) { setPreview({ kind: 'task', item: task }); return; }
+      if (workspaceOperations) {
+        setPreview({ kind: 'task-signal', item: { id: item.taskId, title: item.title, subtitle: item.subtitle, meta: item.meta } });
+        return;
+      }
     }
     const href = item.objectIssueCode ? issueHref(item.objectIssueCode) : '/tasks';
     setPreview({ kind: 'summary', item: {
@@ -115,7 +119,7 @@ export function OperationManagerDashboard(): React.JSX.Element {
           <DashboardMetric value={data?.today.employeesOnObjects ?? '—'} label="сотрудников на объектах" href="/employees?archiveState=active&hasActiveObjectAssignment=true" />
           <DashboardMetric value={data?.today.attendanceMissing ?? '—'} label="без отметки" alert={Boolean(data?.today.attendanceMissing)} href="/objects?status=active&issue=attendance_missing" />
           <DashboardMetric value={data?.today.dailyReportMissing ?? '—'} label="без отчёта" alert={Boolean(data?.today.dailyReportMissing)} href="/objects?status=active&issue=daily_report_missing" />
-          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="моих задач сегодня" href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" />
+          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="задач со сроком сегодня" href={`/tasks?mode=assigned&openDueOn=${moscowDateKey(new Date(data.generatedAt))}&sortBy=dueAt&sortDirection=asc`} />
         </DashboardSummaryStrip>
 
         <div className={styles.grid}>
