@@ -263,3 +263,16 @@
 }
 
 [data-object-view] [data-report-log] .object-log-head > :last-child { width: min(100%, 440px); }
+
+[data-object-view] { scroll-margin-top: calc(var(--ui-topbar-height) + 12px); }
+[data-object-view] #overview { scroll-margin-top: calc(var(--ui-topbar-height) + 160px); }
+[data-object-view] [data-people-save] button { scroll-margin-block-end: calc(var(--ws-dock-height) + 16px); }
+@media (max-width: 767px) {
+  [data-object-view] [data-manual-shift] [data-people-save] {
+    position: sticky;
+    bottom: var(--ws-dock-height);
+    z-index: 3;
+    background: var(--ui-surface);
+  }
+  [data-object-view] [data-roster] [data-missing] { display: none; }
+}

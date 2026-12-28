@@ -177,6 +177,7 @@ function subscribeToSection(onChange: () => void): () => void {
 function getObjectSection(): ObjectSection {
   const section = window.location.hash.slice(1);
   if (workspaceObjectDetail && section === 'object-day-comments') return 'today';
+  if (workspaceObjectDetail && section === 'object-schedule') return 'team';
   if (section === 'compensation-versions') return 'planning';
   if (Object.values(objectDayFocusIds).includes(section as typeof objectDayFocusIds[keyof typeof objectDayFocusIds])) return 'today';
   return Object.hasOwn(sectionLabels, section) ? section as ObjectSection : 'overview';
@@ -274,9 +275,17 @@ export default function ObjectDetailPage({
     // once their anchors exist (including links from budget notifications).
     if (!capabilitiesRefreshError && !coreLoading && !coreError && loadedAccessRevision === accessRevision && loadedParams === params &&
         window.location.hash && getObjectSection() === visibleSection && !(visibleSection === 'today' && dayFocus)) {
+      if (workspaceObjectDetail && window.location.hash === '#object-schedule' && schedulePanel.current) {
+        schedulePanel.current.open = true;
+        setScheduleOpenedFor(objectId);
+      }
+      if (workspaceObjectDetail && window.location.hash === '#overview') {
+        document.querySelector('[data-object-view]')?.scrollIntoView({block:'start'});
+        return;
+      }
       (document.getElementById(window.location.hash.slice(1)) ?? document.getElementById(visibleSection))?.scrollIntoView({ block: 'start' });
     }
-  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError, dayFocus, visibleSection]);
+  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError, dayFocus, visibleSection, anchor]);
 
   const [responsibleCandidates, setResponsibleCandidates] = useState<SystemUserOption[]>([]);
   const [managerCandidates, setManagerCandidates] = useState<SystemUserOption[]>([]);
@@ -1036,7 +1045,7 @@ export default function ObjectDetailPage({
               />
             </AccessSnapshotBoundary>
             </>}
-            {item.capabilities.canViewOperationalSections ? <details ref={schedulePanel} className={styles.disclosure} onToggle={event => {
+            {item.capabilities.canViewOperationalSections ? <details id="object-schedule" ref={schedulePanel} className={styles.disclosure} onToggle={event => {
               if (event.currentTarget.open) setScheduleOpenedFor(objectId);
             }}>
               <summary>Штатные позиции и графики</summary>

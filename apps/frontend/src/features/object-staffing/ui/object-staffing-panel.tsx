@@ -442,11 +442,11 @@ export function ObjectStaffingPanel({
         <div><h3 className="ui-section-title">{workspaceObjectDetail
             ? <>Команда <span className="ui-text-muted">{assigned.length}</span></>
             : 'Сотрудники объекта'}</h3>
-          {!canManageAssignments ? <span className="ui-text-muted">Состав доступен для просмотра.</span> : null}
+          {!canManageAssignments ? <span className="ui-text-muted">{workspaceObjectDetail?'Только просмотр состава':'Состав доступен для просмотра.'}</span> : null}
         </div>
         <div className="ui-inline">
           {onOpenSchedule ? <Button variant="ghost" size="sm" onClick={onOpenSchedule}>Графики</Button> : null}
-          {object.capabilities.canViewOperationalSections ? <a href="#today">К сменам сегодня</a> : null}
+          {object.capabilities.canViewOperationalSections ? <a href="#today">{workspaceObjectDetail?'К сменам':'К сменам сегодня'}</a> : null}
         </div>
       </div>
 
@@ -498,7 +498,7 @@ export function ObjectStaffingPanel({
             const code = employee.workScheduleCode;
             const schedule = (code === 'custom' && employee.workScheduleCustom)
               || EMPLOYEE_SCHEDULE_OPTIONS.find(option => option.value === code)?.label
-              || code?.replace('_', '/') || 'График не указан';
+              || code?.replace('_', '/') || (workspaceObjectDetail ? '—' : 'График не указан');
             const availability = getAvailabilityLabel(employee.availability);
             return <li key={employee.id} className={`${styles.rosterRow} ${styles.rosterLine}`}>
               <strong className={styles.rosterName}>
@@ -506,8 +506,8 @@ export function ObjectStaffingPanel({
                 {employee.fullName}
                 {employee.availability.isUnavailable ? <span className={styles.availabilityBadge} title={availability ?? undefined}>Недоступен</span> : null}
               </strong>
-              <span className={styles.rosterRole}>{employee.position ?? 'Должность не указана'}</span>
-              <span className={styles.rosterSchedule}>{schedule}{employee.workTimeText ? ` · ${employee.workTimeText}` : ''}</span>
+              <span className={styles.rosterRole} data-missing={!employee.position || undefined}>{employee.position ?? (workspaceObjectDetail?'—':'Должность не указана')}</span>
+              <span className={styles.rosterSchedule} data-missing={!employee.workTimeText && !code || undefined} title="График из профиля сотрудника">{workspaceObjectDetail && !code && employee.workTimeText?'':schedule}{employee.workTimeText ? (workspaceObjectDetail && !code ? employee.workTimeText : ` · ${employee.workTimeText}`) : ''}</span>
               <RosterPayment employee={employee} onEdit={canManageRatePolicy && onUpdateRatePolicy ? () => beginEmployeeRateEdit(employee) : undefined} />
               {employee.availability.isUnavailable && availability ? <div className={styles.availabilityText}>{availability}</div> : null}
               {employee.activeSubstitutions.length ? <div className={styles.rosterSubstitutions}>
