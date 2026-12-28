@@ -500,3 +500,67 @@
   margin: 0;
   padding: 0;
 }
+
+.unposted {
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  color: var(--ui-text-secondary);
+}
+
+.accountabilityAccountPanel .moneySecondary[data-calculation] {
+  margin-block: 12px;
+  max-width: 580px;
+  gap: 7px;
+}
+.moneySecondary[data-calculation] > div:nth-child(5),
+.moneySecondary[data-calculation] > div:last-child {
+  border-top: 1px solid var(--ui-border);
+  padding-top: 8px;
+}
+.moneySecondary[data-calculation] > div:nth-child(5) > *,
+.moneySecondary[data-calculation] > div:last-child > * {
+  font-weight: 650;
+  color: var(--ui-text);
+}
+.moneySecondary[data-calculation] dd { overflow-wrap: anywhere; white-space: normal; text-align: right; max-width: 55%; }
+.accountabilitySecondaryTotals:has([data-calculation]) p { max-width: 65ch; line-height: 1.5; font-size: 13px; }
+.accountabilitySecondaryTotals:has([data-calculation]) > details { margin-top: 12px; }
+.accountabilityAccountPanel :global(.ledger-history) :global(.ledger-entry) > span.unposted { display: grid; }
+.accountabilityAccountPanel :global(.ledger-entry) small:empty { display: none; }
+@media (max-width: 760px) {
+  .accountabilityAccountPanel :global(.ledger-entry) > span.unposted { grid-area: 1 / 1 / 3; }
+  .accountabilityAccountPanel :global(.ledger-entry) > span:nth-child(2) { grid-area: 1 / 2 / 3; }
+  .accountabilityAccountPanel :global(.ledger-entry) { grid-template-columns: 18px minmax(0, 1fr) minmax(92px, 30%) 14px; }
+  .accountabilityAccountPanel :global(.ledger-entry) small { font-size: 12px; }
+}
+
+.orderBalance {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-4);
+  padding-bottom: var(--ui-space-3);
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+.orderBalance dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--ui-space-2);
+}
+.orderBalance dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+  font-weight: 650;
+  font-size: 17px;
+}
+.accountabilityAccountPanel [data-operation] {
+  align-items: center;
+  padding-bottom: 0;
+}
+.accountabilityAccountPanel [data-operation] + :global(.record-list) {
+  margin-top: -8px;
+}

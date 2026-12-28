@@ -1,5 +1,8 @@
 'use client';
 
+import { workspaceFinance } from '@/shared/config/workspace';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
+import { invalidMoney, readMoney, ledgerTime } from '@/features/accountability/model/ledger-display';
 import React, { useEffect, useId, useRef, useState } from 'react';
 
 import type {
@@ -95,16 +98,14 @@ export function OneTimeOrderAccountabilityPanel({
   const [expenseCategory, setExpenseCategory] =
     useState<AccountabilityExpenseCategory>('consumables');
   const [expenseDate, setExpenseDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
+    moscowDateKey(),
   );
   const [files, setFiles] = useState<File[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [completionSelection, setCompletionSelection] = useState('');
   const [employeeId, setEmployeeId] = useState('');
-  const enteredAmount = Number(amount);
-  const previewAmount =
-    Number.isFinite(enteredAmount) && enteredAmount > 0 ? enteredAmount : null;
+  const previewAmount = readMoney(amount);
   const isEmployeePayout = expenseCategory === 'employee_payout';
   const canSaveDraft =
     view.capabilities.canCreateExpense &&
@@ -134,12 +135,11 @@ export function OneTimeOrderAccountabilityPanel({
       (submitAfterSave && !view.capabilities.canSubmitExpense)
     )
       return;
-    const normalizedAmount = Number(amount);
+    const normalizedAmount = readMoney(amount);
     const normalizedDescription = description.trim();
 
     if (
-      !Number.isFinite(normalizedAmount) ||
-      normalizedAmount <= 0 ||
+      normalizedAmount === null ||
       !normalizedDescription ||
       !expenseDate ||
       (!isEmployeePayout && !completionSelection) ||
@@ -234,6 +234,7 @@ export function OneTimeOrderAccountabilityPanel({
           open={open}
           onOpenChange={setOpen}
           title={isEmployeePayout ? 'Выплата сотруднику' : 'Расход по заказу'}
+          className={workspaceFinance ? 'ledger-sheet' : undefined}
           size="regular"
           busy={isSaving}
           footer={
@@ -245,11 +246,12 @@ export function OneTimeOrderAccountabilityPanel({
                 value="draft"
                 disabled={
                   isSaving ||
-                  !canSaveDraft ||
+                  !canSaveDraft || previewAmount === null || !description.trim() || !expenseDate ||
+                  (isEmployeePayout && !employeeId) ||
                   (!isEmployeePayout && !completionSelection)
                 }
               >
-                Сохранить черновик
+                {workspaceFinance ? 'В черновики' : 'Сохранить черновик'}
               </Button>
               <Button
                 form={formId}
@@ -259,13 +261,14 @@ export function OneTimeOrderAccountabilityPanel({
                 variant="primary"
                 disabled={
                   isSaving ||
-                  !canSaveDraft ||
+                  !canSaveDraft || previewAmount === null || !description.trim() || !expenseDate ||
+                  (isEmployeePayout && !employeeId) ||
                   !view.capabilities.canSubmitExpense ||
                   (!isEmployeePayout && !completionSelection) ||
                   (!isEmployeePayout && files.length === 0)
                 }
               >
-                Отправить на проверку
+                {workspaceFinance ? 'На проверку' : 'Отправить на проверку'}
               </Button>
             </div>
           }
@@ -283,6 +286,21 @@ export function OneTimeOrderAccountabilityPanel({
               void save(submitAfterSave);
             }}
           >
+            {workspaceFinance ? (
+              <div className={styles.orderBalance}>
+                <span>Мой подотчёт · {getUserDisplayName(ownAccount?.user ?? user)}</span>
+                {ownAccount ? (
+                  <dl>
+                    <div><dt>Сейчас</dt><dd>{formatMoney(ownAccount.summary.currentBalance)}</dd></div>
+                    <div><dt>Прогноз после отправки</dt><dd>{previewAmount === null ? '—' :
+                      formatMoney(ownAccount.summary.forecastBalance - previewAmount)}</dd></div>
+                  </dl>
+                ) : <span>Остаток недоступен</span>}
+                <small>{isEmployeePayout
+                  ? `Цикл ${workCycle}. Выплата учитывается после подтверждения. Чек необязателен.`
+                  : 'Для отправки нужен чек или документ. Черновик не меняет остаток.'}</small>
+              </div>
+            ) : <>
             <Surface padding="sm" tone="subtle">
               <div className="ui-detail-grid">
                 <div className="ui-detail-field">
@@ -335,12 +353,30 @@ export function OneTimeOrderAccountabilityPanel({
                   : 'Для отправки на проверку приложите чек или документ.'}
               </div>
             </div>
+            </>}
             <div className={styles.expenseFormGrid}>
-              <Field label="Сумма, ₽" required>
+              {isEmployeePayout ? (
+                <SearchableSelect
+                  label="Сотрудник"
+                  value={employeeId}
+                  options={workforce.map((employee) => ({
+                    value: employee.employeeId,
+                    label: employee.fullName,
+                    description: employee.isActive
+                      ? (employee.position ?? undefined)
+                      : 'Состав прошлого периода',
+                  }))}
+                  placeholder="Выберите сотрудника заказа"
+                  searchPlaceholder="Найти сотрудника"
+                  emptyText="В этом цикле сотрудников нет"
+                  clearable={false}
+                  onChange={setEmployeeId}
+                />
+              ) : null}
+              <Field label="Сумма, ₽" required error={amount && readMoney(amount) === null ? invalidMoney : undefined}>
                 <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
+                  type="text" inputMode="decimal"
+                  aria-invalid={Boolean(amount) && readMoney(amount) === null}
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                 />
@@ -368,24 +404,6 @@ export function OneTimeOrderAccountabilityPanel({
                   setExpenseCategory(value as AccountabilityExpenseCategory)
                 }
               />
-              {isEmployeePayout ? (
-                <SearchableSelect
-                  label="Сотрудник"
-                  value={employeeId}
-                  options={workforce.map((employee) => ({
-                    value: employee.employeeId,
-                    label: employee.fullName,
-                    description: employee.isActive
-                      ? (employee.position ?? undefined)
-                      : 'Состав прошлого периода',
-                  }))}
-                  placeholder="Выберите сотрудника заказа"
-                  searchPlaceholder="Найти сотрудника"
-                  emptyText="В этом цикле сотрудников нет"
-                  clearable={false}
-                  onChange={setEmployeeId}
-                />
-              ) : null}
               {!isEmployeePayout && completions.length > 0 ? (
                 <SearchableSelect
                   label="Цикл заказа"
@@ -487,6 +505,9 @@ export function OneTimeOrderAccountabilityPanel({
                     </div>
                   </dl>
                   <dl className={styles.moneySecondary}>
+                    {account.summary.totalDebits > 0 && <div>
+                      <dt>Списания и сторно</dt><dd>{formatMoney(-account.summary.totalDebits)}</dd>
+                    </div>}
                     <div>
                       <dt>Выплачено сотрудникам</dt>
                       <dd>{formatMoney(confirmedPayouts)}</dd>
@@ -534,7 +555,8 @@ export function OneTimeOrderAccountabilityPanel({
                           {getAccountabilityFundingTypeLabel(
                             funding.fundingType,
                           )}{' '}
-                          · {new Date(funding.issuedAt).toLocaleString('ru-RU')}
+                          · {ledgerTime(funding.issuedAt)}
+                          {funding.reversedByFundingId ? ' · Сторнировано' : ''}
                           {funding.comment ? ` · ${funding.comment}` : ''}
                         </div>
                       </div>
