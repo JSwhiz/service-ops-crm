@@ -13,7 +13,7 @@ interface TimesheetCorrectionsPanelProps {
 const moneyFormatter = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
   currency: 'RUB',
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 
 function formatDateTime(value: string): string {
@@ -24,6 +24,7 @@ function formatDateTime(value: string): string {
   }
 
   return new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

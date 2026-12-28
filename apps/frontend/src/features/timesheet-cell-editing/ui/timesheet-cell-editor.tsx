@@ -38,6 +38,7 @@ interface TimesheetCellEditorProps {
   isEditableDate: boolean;
   onDirectChange: (payload: TimesheetCellMutation) => Promise<'pending' | void>;
   onRequestCorrection: (payload: Required<TimesheetCellMutation>) => Promise<void>;
+  onInspect?: () => void;
   onOpenDetails?: () => void;
   mutationsBlocked?: boolean;
   refreshing?: boolean;
@@ -50,7 +51,7 @@ const moneyFormatter = new Intl.NumberFormat('ru-RU', { style: 'currency', curre
 export function TimesheetCellEditor({
   objectId, objectName, employeeId, employeeName, year, month, dayOfMonth, entry,
   finalValue, autoValue, isChangedManually, comment, canDirectEdit: canDirectEditCapability,
-  canRequestCorrection, isEditableDate, onDirectChange, onRequestCorrection, onOpenDetails,
+  canRequestCorrection, isEditableDate, onDirectChange, onRequestCorrection, onOpenDetails, onInspect,
   mutationsBlocked = false, refreshing = false, dataRevision = 0, onRefresh,
 }: TimesheetCellEditorProps): React.JSX.Element {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -93,6 +94,7 @@ export function TimesheetCellEditor({
     setEditing(false);
     setMessage(null);
     setSuccess(null);
+    onInspect?.();
     setOpen(true);
   };
   const startEditing = (): void => {
@@ -146,11 +148,11 @@ export function TimesheetCellEditor({
     {discardDialog}
     <button ref={triggerRef} type="button" data-timesheet-cell={dayOfMonth} tabIndex={-1}
       className={`${timesheetStyles.timesheetCellTrigger}${open ? ' is-selected' : ''}${isChangedManually ? ' is-manual' : ''}${!isEditableDate ? ' is-locked' : ''}`}
-      aria-label={`${objectName}, ${employeeName}, ${formatUiDate(date, { full: true })}: ${moneyFormatter.format(finalValue)}${isChangedManually ? ', ручная корректировка' : ''}`}
+      aria-label={`${objectName}, ${employeeName}, ${formatUiDate(date, { full: true })}: ${moneyFormatter.format(finalValue)}${entry.hasFact ? ', есть выход' : ', выход не отмечен'}${isChangedManually ? ', ручная корректировка' : ''}`}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? detailId : undefined}
       onClick={openDetails} onContextMenu={(event) => { event.preventDefault(); openDetails(); }}
     >
-      <strong>{finalValue === 0 ? '—' : finalValue}</strong>
+      <strong>{finalValue === 0 && !entry.hasFact && !isChangedManually ? '—' : finalValue.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}</strong>
       {isChangedManually ? <span className={styles.manualMarker} aria-hidden="true" /> : null}
     </button>
     {open ? <DetailOverlay className={workspacePeople ? 'people-cell-dialog' : undefined} id={detailId} open={open} onOpenChange={(next) => { if (!next) void discardEditing().then((discarded) => { if (discarded) setOpen(false); }); }}
@@ -179,7 +181,11 @@ export function TimesheetCellEditor({
         </dl>
         {workspacePeople ? <details><summary>Как рассчитано начисление</summary><p>{describeTimesheetValue(entry)}</p></details>
           : <p>{describeTimesheetValue(entry)}</p>}
-        {entry.calculationExplanation ? <section aria-label="Пояснение расчёта"><h3>Пояснение расчёта</h3><p>{entry.calculationExplanation}</p></section> : null}
+        {entry.calculationExplanation ? <section aria-label="Пояснение расчёта"><h3>Пояснение расчёта</h3><p>
+          {entry.calculationExplanation === 'Attendance fact: ставка за выход'
+            ? 'Ставка за фактический выход'
+            : entry.calculationExplanation}
+        </p></section> : null}
         {comment ? <section aria-label="Причина корректировки"><h3>Причина корректировки</h3><p>{comment}</p></section> : null}
         {'updatedAt' in entry && entry.updatedAt ? <p>Последнее изменение: {formatUiDate(entry.updatedAt, { time: true, timeZone: 'Europe/Moscow' })}{entry.updatedByUserName ? ` · ${entry.updatedByUserName}` : ''}</p> : null}
         {!isEditableDate ? <p>Корректировка недоступна для закрытого или будущего периода.</p> : null}

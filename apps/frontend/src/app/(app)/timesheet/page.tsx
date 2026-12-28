@@ -1,5 +1,6 @@
 'use client';
 
+import { getMoscowToday } from '@/features/timesheet-grid/model/matrix-navigation';
 import { PeopleNavigation } from '@/features/employee-workspace/ui/people-navigation';
 import { workspacePeople } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -42,16 +43,16 @@ import timesheetStyles from '@/entities/timesheet/ui/timesheet-ui.module.css';
 const moneyFormatter = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
   currency: 'RUB',
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 
 function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
-  const now = new Date();
+  const now = getMoscowToday();
   const year = Number(searchParams.get('year'));
   const month = Number(searchParams.get('month'));
   return {
-    year: Number.isInteger(year) && year >= 2024 && year <= 2100 ? year : now.getFullYear(),
-    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : now.getMonth() + 1,
+    year: Number.isInteger(year) && year >= 2024 && year <= 2100 ? year : now.year,
+    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : now.month,
   };
 }
 
@@ -100,6 +101,7 @@ export default function TimesheetPage(): React.JSX.Element {
 
   const replaceFilters = (updates: Record<string, string | null>): void => {
     const next = new URLSearchParams(searchParams.toString());
+    if (updates.year || updates.month) next.delete('day');
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -108,7 +110,7 @@ export default function TimesheetPage(): React.JSX.Element {
   };
 
   useEffect(() => {
-    if (searchParams.has('year') && searchParams.has('month')) return;
+    if (Number(searchParams.get('year')) === year && Number(searchParams.get('month')) === month) return;
     const next = new URLSearchParams(searchParams.toString());
     next.set('year', String(year));
     next.set('month', String(month));
@@ -353,6 +355,7 @@ export default function TimesheetPage(): React.JSX.Element {
         <TimesheetOverviewGrid
           key={`${year}:${month}:${objectId}:${employeeId}`}
           overview={overview}
+          initialDay={Number(searchParams.get('day'))}
           mutationsBlocked={mutationsBlocked}
           refreshing={loading}
           dataRevision={overviewSnapshot?.revision ?? 0}

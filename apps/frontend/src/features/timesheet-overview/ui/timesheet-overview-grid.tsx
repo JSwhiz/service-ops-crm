@@ -20,15 +20,16 @@ import { TimesheetDayHeading } from '@/features/timesheet-grid/ui/timesheet-day-
 const moneyFormatter = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
   currency: 'RUB',
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 
 function formatMoney(value: number): string {
-  return moneyFormatter.format(Number.isFinite(value) ? value : 0);
+  return Number.isFinite(value) ? moneyFormatter.format(value) : 'Нет данных';
 }
 
 export function TimesheetOverviewGrid({
   overview,
+  initialDay = 0,
   mutationsBlocked = false,
   refreshing = false,
   dataRevision = 0,
@@ -38,6 +39,7 @@ export function TimesheetOverviewGrid({
   onOpenDetails,
 }: {
   overview: TimesheetOverview;
+  initialDay?: number;
   mutationsBlocked?: boolean;
   refreshing?: boolean;
   dataRevision?: number;
@@ -60,7 +62,12 @@ export function TimesheetOverviewGrid({
   const period = overview.year + '-' + overview.month;
   const today = getMoscowToday();
   const current = today.year === overview.year && today.month === overview.month;
-  const chosen = selection?.period === period ? selection.day : current ? today.day : 1;
+  const defaultDay = Number.isInteger(initialDay) && initialDay >= 1 && initialDay <= overview.daysInMonth
+    ? initialDay : current ? today.day : 1;
+  const chosen = selection?.period === period ? selection.day : defaultDay;
+  // Keep inspected editors mounted across resizes and day changes. They own the
+  // correction draft, pending approval and refresh fence for their exact cell.
+  const [inspected, setInspected] = React.useState<ReadonlySet<string>>(() => new Set());
   const single = phone && !month;
   const move = (day: number) => select({ period, day: Math.min(overview.daysInMonth, Math.max(1, day)) });
   const start = chosen - (new Date(Date.UTC(overview.year, overview.month - 1, chosen)).getUTCDay() + 6) % 7;
@@ -75,6 +82,7 @@ export function TimesheetOverviewGrid({
   const weekStart = Math.floor((chosen - 1) / 7) * 7 + 1;
   const firstDay = Math.min(days.length - 6, weekStart);
   const visibleDays = single ? [chosen] : week ? days.slice(firstDay - 1, firstDay + 6) : days;
+  const visible = new Set(visibleDays);
   const dateLabel = (day: number) => new Date(overview.year, overview.month - 1, day)
     .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   const counts = React.useMemo(() => {
@@ -146,7 +154,9 @@ export function TimesheetOverviewGrid({
           <div className={timesheetStyles.timesheetOverviewDesktop} data-day-grid={single || week || undefined} data-week-grid={week || undefined}>
             <TimesheetScrollRegion year={overview.year} month={overview.month} single={single || week} stickyWidth={240} className={timesheetStyles.timesheetOverviewScroll ?? ''}>
               <table className={timesheetStyles.timesheetOverviewTable} data-people-grid={workspacePeople || undefined}>
-                <caption className={timesheetStyles.timesheetCaption}>Начисления по дням, ₽. Прочерк означает 0 ₽; маркер — ручная корректировка. Выберите ячейку для просмотра. Стрелки перемещают фокус.</caption>
+                <caption className={timesheetStyles.timesheetCaption}>{workspacePeople
+                    ? 'Суммы в рублях. Точка слева — выход, справа — корректировка. Прочерк — 0 ₽ без отметки и корректировки.'
+                    : 'Начисления по дням, ₽. Выберите ячейку для просмотра. Стрелки перемещают фокус.'}</caption>
                 <colgroup>
                   <col style={{ width: 96 }} /><col style={{ width: workspacePeople ? 236 : 144 }} />
                   {visibleDays.map((day) => <col key={day} style={{ width: single || week ? undefined : 76 }} />)}
@@ -155,7 +165,7 @@ export function TimesheetOverviewGrid({
                 <thead>
                   <tr>
                     <th scope="col" className="is-object">Объект</th>
-                    <th scope="col" className="is-employee">Сотрудник{workspacePeople && ` · ${counts.employees}`}</th>
+                    <th scope="col" className="is-employee">{workspacePeople ? `Сотрудники · ${counts.employees}` : 'Сотрудник'}</th>
                     {visibleDays.map((day) => <TimesheetDayHeading key={day} year={overview.year} month={overview.month} day={day} />)}
                     <th scope="col" className="is-summary">Аванс (начислено)</th>
                     <th scope="col" className="is-summary">Зарплата (начислено)</th>
@@ -183,15 +193,16 @@ export function TimesheetOverviewGrid({
                             <UserAvatar fullName={row.employeeName} variant="soft" decorative />
                             <div>
                               <TimesheetIdentity name={row.employeeName} person full />
-                              <small>{row.entries.filter(entry => entry.hasFact).length} дн. с отметкой</small>
+                              <small>{row.entries.filter(entry => entry.hasFact).length} дн. с выходом</small>
                             </div>
                           </div>
                         ) : <TimesheetIdentity name={row.employeeName} person />}
                       </th>
-                      {row.entries.map((entry) => (
+                      {row.entries.filter(entry => visible.has(entry.dayOfMonth) ||
+                        inspected.has(`${row.objectId}:${row.employeeId}:${entry.dayOfMonth}`)).map((entry) => (
                         <td
                           key={entry.dayOfMonth}
-                          hidden={(single || week) && !visibleDays.includes(entry.dayOfMonth)}
+                          hidden={!visible.has(entry.dayOfMonth)}
                           data-timesheet-day={entry.dayOfMonth}
                           data-sheet-fact={workspacePeople && entry.hasFact || undefined}
                           className={entry.isChangedManually ? 'is-manual' : entry.hasFact ? 'has-fact' : undefined}
@@ -219,6 +230,10 @@ export function TimesheetOverviewGrid({
                             isEditableDate={isTimesheetDateEditable({ year: overview.year, month: overview.month, dayOfMonth: entry.dayOfMonth })}
                             onDirectChange={onDirectChange}
                             onRequestCorrection={onRequestCorrection}
+                            onInspect={() => {
+                              const key = `${row.objectId}:${row.employeeId}:${entry.dayOfMonth}`;
+                              setInspected(previous => previous.has(key) ? previous : new Set(previous).add(key));
+                            }}
                             onOpenDetails={() => onOpenDetails(row.objectId, row.employeeId)}
                           />
                         </td>

@@ -2,9 +2,11 @@ import type { TimesheetOverviewEntry } from '@/entities/timesheet/model/timeshee
 import type { ApiError } from '@/shared/api/fetcher';
 
 export function describeTimesheetValue(entry: Pick<TimesheetOverviewEntry, 'finalValue' | 'hasFact' | 'isChangedManually' | 'manualValue'>): string {
-  if (entry.isChangedManually && entry.manualValue === 0) return 'Ручная корректировка: 0 ₽. Прочерк в таблице означает нулевое начисление.';
+  if (entry.isChangedManually && entry.manualValue === 0) return 'Ручная корректировка: 0 ₽. Факт выхода учитывается отдельно.';
   if (entry.isChangedManually) return 'Сохранена ручная корректировка начисления.';
-  if (entry.finalValue === 0) return 'Начисление равно 0 ₽. Прочерк в таблице означает нулевую сумму, а факт выхода показан отдельно.';
+  if (entry.finalValue === 0) return entry.hasFact
+    ? 'Выход отмечен. Начисление равно 0 ₽.'
+    : 'Начисление равно 0 ₽. Прочерк означает, что нет отметки и ручной корректировки.';
   return 'Показано сохранённое итоговое начисление.';
 }
 
