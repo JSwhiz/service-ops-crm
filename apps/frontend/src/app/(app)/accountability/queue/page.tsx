@@ -1,5 +1,7 @@
 'use client';
 
+import { ledgerSearch } from '@/features/accountability/model/ledger-display';
+import { Button } from '@/shared/ui/foundation';
 import { workspaceFinance } from '@/shared/config/workspace';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
@@ -43,7 +45,7 @@ function formatMoney(value: number): string {
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat('ru-RU', {
-    day: '2-digit',
+    timeZone: 'Europe/Moscow', day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(new Date(value));
@@ -72,6 +74,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
   const searchParams = useSearchParams();
   const view = parseView(searchParams.get('view'));
   const canDiscover = user?.capabilities?.canDiscoverAccountabilityReview ?? false;
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [accounts, setAccounts] = useState<AccountabilityAccountView[]>([]);
   const [accountsRevision, setAccountsRevision] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setAccountsRevision(null);
     setAccounts([]);
 
     // The directory and each detail are independently authorized by the API;
@@ -115,7 +119,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [canDiscover, accessRevision]);
+  }, [canDiscover, accessRevision, attempt]);
 
   const submitted = useMemo<ExpenseRow[]>(
     () => (accountsRevision === accessRevision ? accounts : []).flatMap((account) => account.expenses
@@ -148,30 +152,30 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
       ? 'Приход по разовым заказам'
       : 'Расходы на проверке';
 
-  const accountHref = (userId: string) => {
+  const accountHref = (userId: string, operation?: string) => {
     if (!workspaceFinance) return '/accountability';
     const accountSection = view === 'closing' ? 'reconciliation' : view === 'one_time_receipts' ? 'movements' : 'expenses';
-    return '/accountability?' + new URLSearchParams({ section: 'accounts', accountSection, owner: userId });
+    return '/accountability?' + new URLSearchParams({ section: 'accounts', accountSection, owner: userId, ...(operation ? { operation } : {}) });
   };
 
   const total = view === 'closing' ? closing.length : view === 'one_time_receipts' ? receipts.length : submitted.length;
-  const amount = view === 'one_time_receipts'
-    ? receipts.reduce((sum, item) => sum + Number(item.funding.amount), 0)
-    : view === 'submitted'
-      ? submitted.reduce((sum, item) => sum + Number(item.expense.amount), 0)
-      : null;
-
-  const needle = query.trim().toLocaleLowerCase('ru').replace(/\s/g, '');
+  const needle = ledgerSearch(query);
   const matches = (...fields: Array<string | null | undefined>): boolean =>
-    !needle || fields.some(field => field?.toLocaleLowerCase('ru').replace(/\s/g, '').includes(needle));
+    !needle || fields.some(field => field && ledgerSearch(field).includes(needle));
   const visibleExpenses = submitted.filter(({ account, expense }) =>
-    matches(getUserDisplayName(account.account.user), expense.description, formatMoney(expense.amount)));
+    matches(getUserDisplayName(account.account.user), expense.description, expense.employeeFullName, formatMoney(expense.amount), expense.amount.toFixed(2)));
   const visibleClosing = closing.filter(({ account }) =>
-    matches(getUserDisplayName(account.account.user), formatMoney(account.summary.currentBalance)));
+    matches(getUserDisplayName(account.account.user), formatMoney(account.summary.currentBalance), account.summary.currentBalance.toFixed(2)));
   const visibleReceipts = receipts.filter(({ account, funding }) =>
-    matches(getUserDisplayName(account.account.user), funding.comment, formatMoney(Number(funding.amount))));
+    matches(getUserDisplayName(account.account.user), funding.comment, funding.source, formatMoney(Number(funding.amount)), Number(funding.amount).toFixed(2)));
   const found = view === 'closing' ? visibleClosing.length
     : view === 'one_time_receipts' ? visibleReceipts.length : visibleExpenses.length;
+  // Keep the historical receipt visible, but never count a reversed credit a second time.
+  const amount = view === 'one_time_receipts'
+    ? visibleReceipts.reduce((sum, { funding }) => funding.reversedByFundingId ? sum : sum + Number(funding.amount), 0)
+    : view === 'submitted'
+      ? visibleExpenses.reduce((sum, { expense }) => sum + expense.amount, 0)
+      : null;
   const summaryUnavailable = loading || Boolean(error) || accountsRevision !== accessRevision;
 
   if (!canDiscover) {
@@ -184,7 +188,7 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
         {workspaceFinance && <Link className={styles.returnLink} href="/accountability" aria-label="Счета" title="К счетам">
           <ChevronLeftIcon size={20} />
         </Link>}
-        <h1>{workspaceFinance ? 'На проверке' : title}</h1>
+        <h1>{workspaceFinance && view !== 'one_time_receipts' ? 'На проверке' : title}</h1>
         {!workspaceFinance && <div className={styles.actions}>
           <span className={styles.filterChip}>{title}<Link href="/accountability" aria-label="Снять фильтр">×</Link></span>
           <Link className={styles.secondaryAction} href="/accountability">Весь подотчёт</Link>
@@ -210,13 +214,15 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
         </div>
         {amount !== null && (
           <div>
-            <span>{needle ? 'Вся очередь' : 'Сумма'}</span>
+            <span>{view === 'one_time_receipts' ? 'Без сторно' : needle ? 'По отбору' : 'Сумма'}</span>
             <strong>{summaryUnavailable ? '—' : formatMoney(amount)}</strong>
           </div>
         )}
       </section>
 
-      {error ? <div className={styles.notice}>{error}</div> : null}
+      {error ? <div className={styles.notice} role="alert">{error}
+        <Button variant="ghost" onClick={() => setAttempt(value => value + 1)}>Обновить очередь</Button>
+      </div> : null}
       {loading ? <div className={styles.empty}>Загружаем выборку…</div> : null}
 
       {!loading && !error && view === 'submitted' ? (
@@ -224,8 +230,8 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
           {visibleExpenses.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleExpenses.length === 0 ? <div className={styles.empty}>Расходов на проверке нет.</div> : visibleExpenses.map(({ account, expense }) => workspaceFinance ? (
             <QueueEntry key={expense.id} owner={getUserDisplayName(account.account.user)} label={expense.description}
               amount={formatMoney(expense.amount)} date={formatDate(expense.submittedAt ?? expense.createdAt)}
-              status={getAccountabilityExpenseStatusLabel(expense.status)}
-              href={accountHref(account.account.user.id)} action="Открыть подотчёт" />
+              status="На проверке"
+              href={accountHref(account.account.user.id, expense.id)} action="Открыть расход" />
           ) : (
             <article className={styles.row} key={expense.id}>
               <div className={styles.rowMain}>
@@ -277,9 +283,9 @@ export default function AccountabilityQueuePage(): React.JSX.Element {
           {visibleReceipts.length === 0 && needle ? <div className={styles.empty}>Нет совпадений</div> : visibleReceipts.length === 0 ? <div className={styles.empty}>Поступлений по разовым заказам нет.</div> : visibleReceipts.map(({ account, funding }) => workspaceFinance ? (
             <QueueEntry key={funding.id} owner={getUserDisplayName(account.account.user)}
               label={funding.comment || getAccountabilityFundingTypeLabel(funding.fundingType)}
-              amount={'+' + formatMoney(Number(funding.amount))} date={formatDate(funding.issuedAt)}
-              status={getAccountabilityFundingTypeLabel(funding.fundingType)}
-              href={funding.oneTimeOrderId ? `/one-time-orders/${funding.oneTimeOrderId}` : accountHref(account.account.user.id)}
+              amount={(funding.reversedByFundingId ? '' : '+') + formatMoney(Number(funding.amount))} date={formatDate(funding.issuedAt)}
+              status={funding.reversedByFundingId ? 'Сторнировано' : 'Зачислено'}
+              href={funding.oneTimeOrderId ? `/one-time-orders/${funding.oneTimeOrderId}` : accountHref(account.account.user.id, funding.id)}
               action={funding.oneTimeOrderId ? 'Открыть заказ' : 'Открыть подотчёт'} />
           ) : (
             <article className={styles.row} key={funding.id}>

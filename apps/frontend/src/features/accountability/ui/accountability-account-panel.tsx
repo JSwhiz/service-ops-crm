@@ -1,5 +1,7 @@
 'use client';
 
+import { ledgerSearch, ledgerTime } from '../model/ledger-display';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { Dialog } from '@/shared/ui/overlays/overlays';
 import { UserAvatar } from '@/shared/ui/user-avatar/user-avatar';
 import { OverflowMenu } from '@/shared/ui/overflow-menu/overflow-menu';
@@ -46,6 +48,7 @@ export function AccountabilityAccountPanel({
   isOwnView,
   section,
   onSectionChange,
+  operationId,
   movementContent,
   onOpenReceipt,
   visible = true,
@@ -62,7 +65,8 @@ export function AccountabilityAccountPanel({
   view: AccountabilityAccountView;
   isOwnView: boolean;
   section: 'overview' | 'movements' | 'expenses' | 'reconciliation';
-  onSectionChange: (section: 'overview' | 'movements' | 'expenses' | 'reconciliation') => void;
+  operationId?: string | null;
+  onSectionChange: (section: 'overview' | 'movements' | 'expenses' | 'reconciliation', operation?: string) => void;
   onOpenFunding?: () => void;
   visible?: boolean;
   onOpenReceipt?: () => void;
@@ -82,6 +86,19 @@ export function AccountabilityAccountPanel({
   onRequestClosure: () => Promise<void>;
   onReverseExternalReceipt: (fundingId: string, reason: string) => Promise<void>;
 }): React.JSX.Element {
+  const actionLock = useRef(false);
+  const [actionPending, setActionPending] = useState(false);
+  const runAction = async (action: () => Promise<void>) => {
+    if (actionLock.current || accessBlocked || rejectPending) return;
+    actionLock.current = true;
+    setActionPending(true);
+    try {
+      await action();
+    } finally {
+      actionLock.current = false;
+      setActionPending(false);
+    }
+  };
   const [reviewClosure, setReviewClosure] = useState(false);
   const [showTotals, setShowTotals] = useState(false);
   const [createRequest, setCreateRequest] = useState(0);
@@ -163,7 +180,8 @@ export function AccountabilityAccountPanel({
     } : null,
   ].filter(Boolean) as AvailableRegistryFilter[]);
   const isWithinDates = (value: string): boolean => {
-    const date = value.slice(0, 10);
+    if (!dateFrom && !dateTo) return true;
+    const date = value.length === 10 ? value : moscowDateKey(new Date(value));
     return (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
   };
   const filteredFundings = useMemo(
@@ -198,18 +216,36 @@ export function AccountabilityAccountPanel({
     { label: 'Остаток', value: formatMoney(view.summary.currentBalance) },
     { label: 'Прогноз', value: formatMoney(view.summary.forecastBalance) },
   ];
-  const secondaryTotals = [
+  const otherExpenses = Math.round(
+    (view.summary.totalApprovedExpenses + view.summary.totalReconciledExpenses - confirmedPayouts) * 100,
+  ) / 100;
+  const secondaryTotals = workspaceFinance ? [
+    { label: 'Поступления и выдачи', value: formatMoney(view.summary.totalCredits) },
+    { label: 'Списания и сторно', value: formatMoney(-view.summary.totalDebits || 0) },
+    { label: 'Выплаты сотрудникам', value: formatMoney(-confirmedPayouts || 0) },
+    { label: 'Другие расходы', value: formatMoney(-otherExpenses || 0) },
+    { label: 'Остаток на счёте', value: formatMoney(view.summary.currentBalance) },
+    { label: 'На проверке', value: formatMoney(-submittedAmount || 0) },
+    { label: 'После одобрения', value: formatMoney(view.summary.forecastBalance) },
+  ] : [
     { label: 'Выплачено сотрудникам', value: formatMoney(confirmedPayouts) },
-    { label: 'Прочие подтверждённые расходы', value: formatMoney(view.summary.totalApprovedExpenses + view.summary.totalReconciledExpenses - confirmedPayouts) },
-    workspaceFinance
-      ? { label: 'Поступило', value: formatMoney(view.summary.totalCredits) }
-      : { label: 'На проверке', value: formatMoney(submittedAmount) },
+    { label: 'Прочие подтверждённые расходы', value: formatMoney(otherExpenses) },
+    { label: 'На проверке', value: formatMoney(submittedAmount) },
     { label: 'Черновики', value: formatMoney(draftAmount) },
   ];
+  const details = (
+    <div className="ui-detail-grid">
+      <div className="ui-detail-field"><div className="ui-detail-label">Поступило всего</div><div className="ui-detail-value">{formatMoney(view.summary.totalFunding)}</div></div>
+      <div className="ui-detail-field"><div className="ui-detail-label">Всего учтено в расходах</div><div className="ui-detail-value">{formatMoney(view.summary.totalRecordedExpenses)}</div></div>
+      <div className="ui-detail-field"><div className="ui-detail-label">Подтверждено</div><div className="ui-detail-value">{formatMoney(view.summary.totalApprovedExpenses)}</div></div>
+      <div className="ui-detail-field"><div className="ui-detail-label">Отклонено</div><div className="ui-detail-value">{formatMoney(view.summary.totalRejectedExpenses)}</div></div>
+      <div className="ui-detail-field"><div className="ui-detail-label">Сверено</div><div className="ui-detail-value">{formatMoney(view.summary.totalReconciledExpenses)}</div></div>
+    </div>
+  );
   const secondary = (
-            <dl className={accountabilityStyles.moneySecondary}>
-              {secondaryTotals.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-            </dl>
+    <dl className={accountabilityStyles.moneySecondary} data-calculation={workspaceFinance || undefined}>
+      {secondaryTotals.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+    </dl>
   );
   const accountSections = useMemo(
     () => [
@@ -244,6 +280,19 @@ export function AccountabilityAccountPanel({
     ? section
     : 'overview';
 
+  // Only select from the authorized view. A stale link must never fall back to another operation.
+  const selectedExpense = Boolean(operationId) && activeSection === 'expenses';
+  const selectedFunding = Boolean(operationId) && activeSection === 'movements';
+  const expenses = selectedExpense ? view.expenses.filter(row => row.id === operationId) : filteredExpenses;
+  const fundings = selectedFunding ? view.fundings.filter(row => row.id === operationId) : filteredFundings;
+  const rejectingVisible = expenses.some(row => row.id === rejectingExpenseId);
+  const showAll = (kind: 'expenses' | 'movements') => {
+    setOrderFilter('');
+    setDateFrom('');
+    setDateTo('');
+    setPeriodFilterActive(false);
+    onSectionChange(kind);
+  };
   const compact = workspaceFinance && activeSection === 'overview';
   const displayName = getUserDisplayName(view.account.user);
   const expenseAction = isOwnView && view.capabilities.canCreateExpense ? (
@@ -262,7 +311,7 @@ export function AccountabilityAccountPanel({
   const balanceLabel = view.account.id ? displayName + ' · ' + formatMoney(view.summary.currentBalance) : displayName;
   const reconcileAction = isOwnView && view.capabilities.canRequestClosure ? (
     <div className="ui-inline">
-      <Button aria-label="Отправить на сверку" onClick={() => workspaceFinance ? setReviewClosure(true) : void onRequestClosure()}>
+      <Button aria-label="Отправить на сверку" disabled={actionPending} onClick={() => workspaceFinance ? setReviewClosure(true) : void runAction(onRequestClosure)}>
         {workspaceFinance ? 'Сверить' : 'Отправить на сверку'}
       </Button>
       {workspaceFinance && (
@@ -275,7 +324,7 @@ export function AccountabilityAccountPanel({
             <Button variant="ghost" onClick={() => setReviewClosure(false)}>Отмена</Button>
             <Button variant="primary" disabled={accessBlocked} onClick={() => {
               setReviewClosure(false);
-              void onRequestClosure();
+              void runAction(onRequestClosure);
             }}>Отправить на сверку</Button>
           </div>}
         >
@@ -329,7 +378,7 @@ export function AccountabilityAccountPanel({
           </Surface>
         ) : null}
 
-        {view.account.id ? null : (
+        {view.account.id || compact ? null : (
           <div className="ui-text-muted">Подотчёт ещё не открыт. Отсутствие счёта не означает нулевой остаток.</div>
         )}
       </Surface>
@@ -352,7 +401,7 @@ export function AccountabilityAccountPanel({
       >
         <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
           {!workspaceFinance && expenseAction}
-          {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Для начала работы используйте выдачу средств над карточкой.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div data-money={workspaceFinance || undefined} className={accountabilityStyles.moneySummary}>
+          {!view.account.id ? <EmptyState title="Подотчёт пока не открыт" description={view.capabilities.canIssueFunding ? 'Выберите «Выдать», чтобы открыть счёт получателю.' : view.capabilities.canRecordExternalReceipt ? 'Для начала работы перейдите в «Движения» и укажите внешнее поступление.' : 'Обратитесь к пользователю с правом выдачи подотчётных средств.'} /> : <div data-money={workspaceFinance || undefined} className={accountabilityStyles.moneySummary}>
             <dl className={accountabilityStyles.moneyPrimary}>
               {overviewCards.map((card) => <div data-balance={workspaceFinance && card.label === 'Остаток на счёте' || undefined} key={card.label}><dt>{card.label}</dt><dd>{card.value}</dd></div>)}
             </dl>
@@ -376,18 +425,22 @@ export function AccountabilityAccountPanel({
           <details id={idPrefix + '-totals'} className={accountabilityStyles.accountabilitySecondaryTotals}
             hidden={workspaceFinance && !showTotals} open={workspaceFinance ? showTotals : undefined}>
             <summary hidden={workspaceFinance}>Как считаются суммы и другие итоги</summary>
-            {workspaceFinance && <div>{displayName} · {getUserSecondaryLabel(view.account.user)} · {getAccountabilityAccountStatusLabel(view.account.status)}</div>}
+            {workspaceFinance && <h3 className="ui-section-title">Как сложился остаток</h3>}
             {workspaceFinance && view.account.id && secondary}
-            {workspaceFinance && links}
-            {workspaceFinance && <p>Остаток учитывает подтверждённые операции. Прогноз включает расходы на проверке.</p>}
-            <p>Черновики не уменьшают прогноз. Выплаты учитываются после подтверждения или сверки. Начисления табеля не являются выплатой.</p>
-            <div className="ui-detail-grid">
-              <div className="ui-detail-field"><div className="ui-detail-label">Поступило всего</div><div className="ui-detail-value">{formatMoney(view.summary.totalFunding)}</div></div>
-              <div className="ui-detail-field"><div className="ui-detail-label">Всего учтено в расходах</div><div className="ui-detail-value">{formatMoney(view.summary.totalRecordedExpenses)}</div></div>
-              <div className="ui-detail-field"><div className="ui-detail-label">Подтверждено</div><div className="ui-detail-value">{formatMoney(view.summary.totalApprovedExpenses)}</div></div>
-              <div className="ui-detail-field"><div className="ui-detail-label">Отклонено</div><div className="ui-detail-value">{formatMoney(view.summary.totalRejectedExpenses)}</div></div>
-              <div className="ui-detail-field"><div className="ui-detail-label">Сверено</div><div className="ui-detail-value">{formatMoney(view.summary.totalReconciledExpenses)}</div></div>
-            </div>
+            {workspaceFinance && <>
+              <p>Черновики ({formatMoney(draftAmount)}) и отклонённые расходы не списываются.
+                В выплатах учтены только подтверждённые расходы, независимо от начислений табеля.</p>
+              {links}
+              <details>
+                <summary>Все итоги и реквизиты счёта</summary>
+                <div>{displayName} · {getUserSecondaryLabel(view.account.user)} · {getAccountabilityAccountStatusLabel(view.account.status)}</div>
+                {details}
+              </details>
+            </>}
+            {!workspaceFinance && <>
+              <p>Черновики не уменьшают прогноз. Выплаты учитываются после подтверждения или сверки. Начисления табеля не являются выплатой.</p>
+              {details}
+            </>}
           </details>
           {!workspaceFinance && reconcileAction}
         </Surface>
@@ -404,7 +457,7 @@ export function AccountabilityAccountPanel({
         hidden={activeSection !== 'movements'}
       >
         {movementContent}
-      {activeSection === 'movements' && (view.fundings.length > 0 || view.expenses.length > 0) ? (
+      {!selectedFunding && activeSection === 'movements' && (view.fundings.length > 0 || view.expenses.length > 0) ? (
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
           {!workspaceFinance && <>
             <div className="ui-section-title">Фильтры финансовой истории</div>
@@ -416,20 +469,16 @@ export function AccountabilityAccountPanel({
 
       {activeSection === 'movements' ? (
       <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
-        <div className="ui-section-header">
-          <div>
-            <div className="ui-section-title">Движения средств</div>
-            <div className="ui-section-subtitle">
-              Поступления, выдачи и сторно. Платёж по разовому заказу появляется здесь, если он зачислен именно в этот подотчёт.
-            </div>
-          </div>
+        <div className="ui-section-header" data-operation={selectedFunding || undefined}>
+          <div className="ui-section-title">{selectedFunding ? 'Движение' : 'Движения средств'}</div>
+          {selectedFunding && <Button variant="ghost" onClick={() => showAll('movements')}>← Все движения</Button>}
         </div>
 
-        {filteredFundings.length === 0 ? (
-          <div className="ui-text-muted">По выбранным фильтрам поступлений нет.</div>
+        {fundings.length === 0 ? (
+          <div className="ui-text-muted" role="status">{selectedFunding ? 'Операция недоступна на этом счёте.' : 'Движений по выбранным фильтрам нет.'}</div>
         ) : (
           <div className="record-list">
-            {filteredFundings.map((funding) => (
+            {fundings.map((funding) => (
               <Surface padding="sm" key={funding.id}>
                 <div className="ui-section-header" style={{ paddingBottom: 0 }}>
                   <div>
@@ -442,7 +491,7 @@ export function AccountabilityAccountPanel({
                     </div>
                   </div>
                   <div className="ui-text-muted">
-                    {new Date(funding.issuedAt).toLocaleString('ru-RU')}
+                    {ledgerTime(funding.issuedAt)}
                   </div>
                 </div>
                 <div className="ui-text-muted" style={{ marginTop: 6 }}>
@@ -471,14 +520,18 @@ export function AccountabilityAccountPanel({
                   <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                     {reversingFundingId === funding.id ? (
                       <>
-                        <textarea aria-label="Причина сторнирования" rows={2} value={fundingReversalReason} onChange={(event) => setFundingReversalReason(event.target.value)} maxLength={500} placeholder="Причина сторнирования (обязательно)" />
+                        <textarea disabled={actionPending} aria-label="Причина сторнирования" rows={2} value={fundingReversalReason} onChange={(event) => setFundingReversalReason(event.target.value)} maxLength={500} placeholder="Причина сторнирования (обязательно)" />
                         <div className="ui-inline">
-                          <Button disabled={!fundingReversalReason.trim()} onClick={() => void onReverseExternalReceipt(funding.id, fundingReversalReason.trim()).then(() => { setReversingFundingId(null); setFundingReversalReason(''); }).catch(() => undefined)}>Провести сторно</Button>
-                          <Button onClick={() => { setReversingFundingId(null); setFundingReversalReason(''); }}>Отмена</Button>
+                          <Button disabled={actionPending || !fundingReversalReason.trim()} onClick={() => void runAction(async () => {
+                            await onReverseExternalReceipt(funding.id, fundingReversalReason.trim());
+                            setReversingFundingId(null);
+                            setFundingReversalReason('');
+                          }).catch(() => undefined)}>Провести сторно</Button>
+                          <Button disabled={actionPending} onClick={() => { setReversingFundingId(null); setFundingReversalReason(''); }}>Отмена</Button>
                         </div>
                       </>
                     ) : (
-                      <div className="ui-inline"><Button onClick={() => setReversingFundingId(funding.id)}>Сторнировать поступление</Button></div>
+                      <div className="ui-inline"><Button disabled={actionPending || (reversingFundingId !== null && fundings.some(item => item.id === reversingFundingId))} onClick={() => { setFundingReversalReason(''); setReversingFundingId(funding.id); }}>Сторнировать поступление</Button></div>
                     )}
                   </div>
                 ) : null}
@@ -516,7 +569,7 @@ export function AccountabilityAccountPanel({
         />
       ) : null}
 
-      {(view.fundings.length > 0 || view.expenses.length > 0) ? (
+      {!selectedExpense && (view.fundings.length > 0 || view.expenses.length > 0) ? (
         <Surface as="section" padding="md" tone="subtle" className={accountabilityStyles.accountabilityLedgerFilters}>
           {!workspaceFinance && <>
             <div className="ui-section-title">Фильтры финансовой истории</div>
@@ -528,20 +581,16 @@ export function AccountabilityAccountPanel({
 
       {activeSection === 'expenses' ? (
       <Surface padding="md" style={{ display: 'grid', gap: 16 }}>
-        <div className="ui-section-header">
-          <div>
-            <div className="ui-section-title">Расходы</div>
-            <div className="ui-section-subtitle">
-              Черновик может изменить владелец. Отправленный расход ожидает решения проверяющего.
-            </div>
-          </div>
+        <div className="ui-section-header" data-operation={selectedExpense || undefined}>
+          <div className="ui-section-title">{selectedExpense ? 'Расход' : 'Расходы'}</div>
+          {selectedExpense && <Button variant="ghost" onClick={() => showAll('expenses')}>← Все расходы</Button>}
         </div>
 
-        {filteredExpenses.length === 0 ? (
-          <div className="ui-text-muted">По выбранным фильтрам расходов нет.</div>
+        {expenses.length === 0 ? (
+          <div className="ui-text-muted" role="status">{selectedExpense ? 'Операция недоступна на этом счёте.' : 'Расходов по выбранным фильтрам нет.'}</div>
         ) : (
           <div className="record-list">
-            {filteredExpenses.map((expense) => (
+            {expenses.map((expense) => (
               <Surface padding="sm" key={expense.id} style={{ display: 'grid', gap: 10 }}>
                 <div className="ui-section-header" style={{ paddingBottom: 0 }}>
                   <Stack gap="sm">
@@ -549,8 +598,8 @@ export function AccountabilityAccountPanel({
                     <div className="ui-text-muted">
                       {expense.expenseDate
                         ? new Date(`${expense.expenseDate}T00:00:00`).toLocaleDateString('ru-RU')
-                        : new Date(expense.createdAt).toLocaleString('ru-RU')}{' '}
-                      · {getAccountabilityExpenseCategoryLabel(expense.expenseCategory)} ·{' '}
+                        : ledgerTime(expense.createdAt)}{' '}
+                      {expense.expenseCategory && <>· {getAccountabilityExpenseCategoryLabel(expense.expenseCategory)} </>}·{' '}
                       {getUserDisplayName(expense.createdBy)}
                       {expense.oneTimeOrderId
                         ? ` · заказ ${expense.oneTimeOrderId.slice(0, 8)}`
@@ -560,7 +609,7 @@ export function AccountabilityAccountPanel({
                   <StatusBadge
                     status={expense.status}
                   >
-                    {getAccountabilityExpenseStatusLabel(expense.status)}
+                    {workspaceFinance && expense.status === 'submitted' ? 'На проверке' : getAccountabilityExpenseStatusLabel(expense.status)}
                   </StatusBadge>
                 </div>
 
@@ -577,11 +626,18 @@ export function AccountabilityAccountPanel({
                       </Link>
                     ) : null}
                     <span className="ui-text-muted">
-                      Статус выплаты: {getAccountabilityExpenseStatusLabel(expense.status)}
+                      Статус выплаты: {workspaceFinance && expense.status === 'submitted' ? 'На проверке' : getAccountabilityExpenseStatusLabel(expense.status)}
                     </span>
                   </div>
                 ) : null}
 
+                {workspaceFinance && (expense.approvedBy || expense.rejectedBy || expense.reconciledAt) && (
+                  <div className="ui-text-muted">
+                    {expense.approvedBy && <div>Подтвердил · {getUserDisplayName(expense.approvedBy)}{expense.approvedAt && ' · ' + ledgerTime(expense.approvedAt)}</div>}
+                    {expense.rejectedBy && <div>Отклонил · {getUserDisplayName(expense.rejectedBy)}{expense.rejectedAt && ' · ' + ledgerTime(expense.rejectedAt)}</div>}
+                    {expense.reconciledAt && <div>Сверено · {ledgerTime(expense.reconciledAt)}</div>}
+                  </div>
+                )}
                 {expense.rejectionComment ? (
                   <Surface padding="sm" style={{ background: 'var(--ui-danger-subtle)' }}>
                     Причина отклонения: {expense.rejectionComment}
@@ -606,9 +662,8 @@ export function AccountabilityAccountPanel({
 
                   {expense.capabilities.canSubmit ? (
                     <Button
-                      onClick={() => {
-                        void onSubmitExpense(expense.id);
-                      }}
+                      disabled={actionPending || rejectPending || rejectingVisible}
+                      onClick={() => void runAction(() => onSubmitExpense(expense.id))}
                     >
                       Отправить
                     </Button>
@@ -616,9 +671,8 @@ export function AccountabilityAccountPanel({
 
                   {expense.capabilities.canApprove ? (
                     <Button
-                      onClick={() => {
-                        void onApproveExpense(expense.id);
-                      }}
+                      disabled={actionPending || rejectPending || rejectingVisible}
+                      onClick={() => void runAction(() => onApproveExpense(expense.id))}
                     >
                       Подтвердить
                     </Button>
@@ -626,7 +680,7 @@ export function AccountabilityAccountPanel({
 
                   {expense.capabilities.canReject && rejectingExpenseId !== expense.id ? (
                     <Button
-                      disabled={rejectPending || rejectingExpenseId !== null}
+                      disabled={actionPending || rejectPending || rejectingVisible}
                       onClick={() => {
                         setRejectingExpenseId(expense.id);
                         setExpenseRejectComment('');
@@ -647,13 +701,13 @@ export function AccountabilityAccountPanel({
                       onChange={(event) =>
                         setExpenseRejectComment(event.target.value)
                       }
-                      placeholder="Укажите причину отклонения"
+                      aria-label="Причина отклонения" placeholder="Укажите причину отклонения"
                     />
                     <div className="ui-inline">
                       <Button
-                        disabled={rejectPending || accessBlocked || !expense.capabilities.canReject || !expenseRejectComment.trim()}
+                        disabled={actionPending || rejectPending || accessBlocked || !expense.capabilities.canReject || !expenseRejectComment.trim()}
                         onClick={() => {
-                          if (rejectionLock.current || accessBlocked || !expense.capabilities.canReject || !expenseRejectComment.trim()) return;
+                          if (actionLock.current || rejectionLock.current || accessBlocked || !expense.capabilities.canReject || !expenseRejectComment.trim()) return;
                           rejectionLock.current = true;
                           setRejectPending(true);
                           void onRejectExpense(expense.id, expenseRejectComment).then(
@@ -730,7 +784,7 @@ function ClosureCard({
       <div className="ui-section-header" style={{ paddingBottom: 0 }}>
         <div>
           <strong>
-            {new Date(closure.requestedAt).toLocaleString('ru-RU')}
+            {ledgerTime(closure.requestedAt)}
           </strong>
           <div className="ui-text-muted">
             Запросил: {getUserDisplayName(closure.requestedBy)}
@@ -764,18 +818,21 @@ function ClosureCard({
 
 
 function AccountHistory({ fundings, expenses, onSectionChange }: Pick<AccountabilityAccountView, 'fundings' | 'expenses'> & {
-  onSectionChange: (section: 'expenses' | 'movements') => void;
+  onSectionChange: (section: 'expenses' | 'movements', operation: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Все');
   const rows = useMemo(() => [
     ...fundings.map(item => ({
-      id: 'funding-' + item.id,
+      id: 'funding-' + item.id, operation: item.id,
       docs: item.attachments.length > 0,
       date: new Date(item.issuedAt),
       category: getAccountabilityFundingTypeLabel(item.fundingType),
-      detail: item.comment,
-      status: item.reversedByFundingId ? 'Сторнировано' : '',
+      detail: item.comment || item.source,
+      context: item.source,
+      actor: getUserDisplayName(item.recordedBy ?? item.issuedBy),
+      status: item.reversedByFundingId ? 'Сторнировано' : 'Проведено',
+      reversed: Boolean(item.reversedByFundingId),
       amount: formatMoney(item.amount),
       amountWithKopecks: formatMoney(item.amount, false),
       sign: item.entryDirection === 'debit' ? '−' : '+',
@@ -783,32 +840,35 @@ function AccountHistory({ fundings, expenses, onSectionChange }: Pick<Accountabi
       pending: false,
     })),
     ...expenses.map(item => ({
-      id: 'expense-' + item.id,
+      id: 'expense-' + item.id, operation: item.id,
       docs: item.attachments.length > 0,
-      date: new Date(item.expenseDate ? item.expenseDate + 'T00:00:00' : item.createdAt),
+      date: new Date(item.expenseDate ? item.expenseDate + 'T00:00:00+03:00' : item.createdAt),
       category: getAccountabilityExpenseCategoryLabel(item.expenseCategory),
       detail: item.description,
-      status: getAccountabilityExpenseStatusLabel(item.status),
+      context: item.employeeFullName,
+      actor: getUserDisplayName(item.createdBy),
+      status: item.status === 'submitted' ? 'На проверке' : getAccountabilityExpenseStatusLabel(item.status),
       amount: formatMoney(item.amount),
       amountWithKopecks: formatMoney(item.amount, false),
       sign: item.status === 'approved' || item.status === 'reconciled' ? '−' : '',
       expense: true,
+      reversed: false,
       pending: item.status === 'submitted',
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime()), [fundings, expenses]);
 
-  const needle = query.trim().toLowerCase().replace(/\s/g, '');
+  const needle = ledgerSearch(query);
   const visible = rows.filter(row => {
     if (filter === 'Документы' && !row.docs) return false;
     if (filter === 'Расходы' && !row.expense) return false;
     if (filter === 'Поступления' && row.sign !== '+') return false;
     if (filter === 'На проверке' && !row.pending) return false;
-    return [row.amount, row.amountWithKopecks, row.detail, row.category, row.status].some(value =>
-      value?.toLowerCase().replace(/\s/g, '').includes(needle));
+    return [row.amount, row.amountWithKopecks, row.detail, row.category, row.status, row.context, row.actor].some(value =>
+      value && ledgerSearch(value).includes(needle));
   });
   return (
     <section className="ledger-history" aria-label="История операций">
-      <label className="ledger-search"><SearchIcon size={18} /><input type="search" aria-label="Поиск по истории" placeholder="Сумма, описание или тип" value={query}
+      <label className="ledger-search"><SearchIcon size={18} /><input type="search" aria-label="Поиск по истории" placeholder="Сумма, описание или имя" value={query}
         onChange={event => setQuery(event.target.value)} /></label>
       <div role="group" aria-label="Фильтр истории">
         {['Все', 'Поступления', 'Расходы', 'Документы', 'На проверке'].map(item => (
@@ -821,14 +881,20 @@ function AccountHistory({ fundings, expenses, onSectionChange }: Pick<Accountabi
       {!visible.length && <p role="status">{rows.length ? 'Нет операций по этим условиям' : 'Операций пока нет'}</p>}
       {visible.map((row, i) => (
         <React.Fragment key={row.id}>
-          {visible[i - 1]?.date.toDateString() !== row.date.toDateString() &&
-            <h3>{row.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}</h3>}
-          <button type="button" className="ledger-entry" onClick={() => onSectionChange(row.expense ? 'expenses' : 'movements')}
-            title={row.expense ? 'К разделу расходов' : 'К движениям средств'}>
-            <ArrowRightIcon size={18} style={{ transform: row.sign === '+' ? 'rotate(135deg)' : 'rotate(-45deg)' }} />
-            <span><strong>{row.detail || row.category}</strong>{row.detail && <small>{row.category}</small>}</span>
+          {(!i || moscowDateKey(visible[i - 1]!.date) !== moscowDateKey(row.date)) &&
+            <h3>{row.date.toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', year: 'numeric' })}</h3>}
+          <button type="button" className="ledger-entry" onClick={() => onSectionChange(row.expense ? 'expenses' : 'movements', row.operation)}
+            title={row.expense ? 'Открыть расход' : 'Открыть движение'}>
+            {row.sign ? (
+              <ArrowRightIcon size={18} style={{ transform: row.sign === '+' ? 'rotate(135deg)' : 'rotate(-45deg)' }} />
+            ) : <span aria-hidden="true" className={accountabilityStyles.unposted}>·</span>}
+            <span>
+              <strong>{row.detail || row.category}</strong>
+              <small>{[row.detail && row.category !== 'Без категории' && row.category,
+                row.context !== row.detail && row.context, row.docs && 'С документами'].filter(Boolean).join(' · ')}</small>
+            </span>
             <small data-draft={row.status === 'Черновик' || undefined}>{row.status}</small>
-            <strong data-credit={row.sign === '+' || undefined}>{row.sign}{row.amount}</strong>
+            <strong data-credit={(row.sign === '+' && !row.reversed) || undefined}>{row.sign}{row.amount}</strong>
             <ChevronRightIcon size={16} />
           </button>
         </React.Fragment>

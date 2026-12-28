@@ -930,3 +930,14 @@ dialog.ledger-sheet [data-issue] > .ui-detail-grid .ui-detail-field:first-child 
   [data-module] [data-stock-card] .hero-card .ui-inline { gap: 8px; flex-wrap: wrap; }
   [data-module] [data-stock-card] .hero-card .ui-inline .ui-button { padding-inline: 10px; min-height: 44px; }
 }
+
+dialog.ledger-sheet:has(.accountability-receipt-retry, .ledger-check) {
+  min-height: 0;
+  height: fit-content;
+}
+dialog.ledger-sheet .accountability-receipt-retry {
+  display: grid;
+  gap: 12px;
+}
+dialog.ledger-sheet .accountability-receipt-retry ul { padding-inline-start: 20px; margin: 0; }
+dialog.ledger-sheet [role=alert] .ui-inline { margin-top: 8px; }
