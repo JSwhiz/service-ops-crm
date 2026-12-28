@@ -28,16 +28,18 @@ export async function verifyWorkspaceFinance(context, origin, { canIssue, canRev
     if (canIssue) {
       await button('Выдать').click();
       const form = page.locator('[data-issue]:visible');
-      await form.locator('input[type=number]').fill('0');
+      await form.locator('input[inputmode=decimal]').fill('0');
       const review = page.getByRole('dialog').getByRole('button', { name: 'Проверить' });
       assert(await review.isDisabled());
-      await form.locator('input[type=number]').fill('125.50');
+      await form.locator('input[inputmode=decimal]').fill('125.505');
+      assert(await review.isDisabled());
+      await form.locator('input[inputmode=decimal]').fill('125,50');
       await review.click();
       const confirmation = page.locator('.ledger-check');
       await confirmation.waitFor();
       assert.match(await confirmation.innerText(), /125,50/);
       await button('Изменить').click();
-      assert.equal(await form.locator('input[type=number]').inputValue(), '125.50');
+      assert.equal(await form.locator('input[inputmode=decimal]').inputValue(), '125,50');
       await button('Свернуть выбор счёта').click();
       await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     }
