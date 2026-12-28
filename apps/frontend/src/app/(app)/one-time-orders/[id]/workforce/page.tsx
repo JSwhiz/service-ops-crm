@@ -33,15 +33,9 @@ import { MonthPeriodPicker } from '@/shared/ui/month-period-picker/month-period-
 import { SearchableSelect, type SearchableSelectOption } from '@/shared/ui/searchable-select/searchable-select';
 
 import styles from './workforce.module.css';
+import { useConfirm } from '@/shared/ui/overlays';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
-
-function moscowMonth(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit',
-  }).formatToParts(new Date());
-  const get = (type: string): string => parts.find((part) => part.type === type)?.value ?? '';
-  return `${get('year')}-${get('month')}`;
-}
 
 function money(value: number | null): string {
   if (value === null) return '—';
@@ -76,13 +70,22 @@ export default function OneTimeOrderWorkforcePage({
   const [attendance, setAttendance] = useState<OneTimeAttendance | null>(null);
   const [coverage, setCoverage] = useState<OneTimeAttendanceCoverage | null>(null);
   const [timesheet, setTimesheet] = useState<OneTimeTimesheet | null>(null);
+  const [sheetError, setSheetError] = useState(false);
+  const [sheetRevision, refreshSheet] = React.useReducer((revision: number) => revision + 1, 0);
+  const [saveErrorMessage, setSaveErrorMessage] = useState('');
+  const [dayError, setDayError] = useState(false);
+  const [dayPending, setDayPending] = useState(false);
+  const [editingDate, setEditingDate] = useState(false);
+  const [pickerKey, resetPicker] = React.useReducer((key: number) => key + 1, 0);
+  const [confirm, confirmDialog] = useConfirm();
+  const dayRequest = useRef(0);
   const [addingEmployee, setAddingEmployee] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [employeeToAdd, setEmployeeToAdd] = useState('');
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, string>>({});
-  const [month, setMonth] = useState(moscowMonth());
+  const [month, setMonth] = useState(() => moscowDateKey().slice(0, 7));
   const [attendanceDate, setAttendanceDate] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
   const [exportEmployeeId, setExportEmployeeId] = useState('');
@@ -116,6 +119,7 @@ export default function OneTimeOrderWorkforcePage({
     if (!dirtyAttendance.current) setSelected(new Set(value.employees.filter((item) => item.present).map((item) => item.employeeId)));
   };
   useEffect(() => {
+    setDayError(false); setDayPending(false); setEditingDate(false);
     dirtyPayments.current.clear(); dirtyAttendance.current = false;
     setRosterSearch(''); setAttendanceSearch('');
     setPaymentDrafts({}); setSelected(new Set()); setCorrectionReason('');
@@ -144,21 +148,27 @@ export default function OneTimeOrderWorkforcePage({
     const current = (): boolean => !cancelled && isAccessGenerationCurrent(generation) &&
       live.current.params === origin.params && live.current.accessRevision === origin.revision && live.current.userId === origin.userId;
     setLoadedContext(null); setAccessError(null); setLoading(true);
+    ++dayRequest.current;
+    setSaveErrorMessage('');
+    setDayPending(false);
+    setDayError(false);
+    setEditingDate(false);
+    setTimesheet(null);
+    setSheetError(false);
     if (capabilitiesRefreshError) return () => { cancelled = true; };
     void params.then(async ({ id }) => {
       if (!current()) return;
       const nextOrder = await getOneTimeOrderById(id);
       if (!current()) return;
       const caps = nextOrder.capabilities;
-      const [nextWorkforce, nextAttendance, nextTimesheet, nextCoverage] = await Promise.all([
+      const [nextWorkforce, nextAttendance, nextCoverage] = await Promise.all([
         caps.canReadEmployees ? listOneTimeWorkforce(id) : Promise.resolve([]),
         caps.canReadAttendance ? getTodayOneTimeAttendance(id, attendanceDateRef.current || undefined) : Promise.resolve(null),
-        caps.canReadTimesheet ? getOneTimeTimesheet(id, month) : Promise.resolve(null),
         caps.canReadAttendance ? getOneTimeAttendanceCoverage(id) : Promise.resolve(null),
       ]);
       if (!current()) return;
       setOrderId(id); setOrder(nextOrder); setWorkforce(nextWorkforce);
-      acceptAttendance(nextAttendance); setTimesheet(nextTimesheet); setCoverage(nextCoverage);
+      acceptAttendance(nextAttendance); setCoverage(nextCoverage);
       setLoadedContext({ params, revision: accessRevision, userId: user?.id });
     }).catch((caught) => { if (current()) setAccessError(errorText(caught)); })
       .finally(() => { if (current()) setLoading(false); });
@@ -169,23 +179,67 @@ export default function OneTimeOrderWorkforcePage({
     if (!ready || !orderId || !order?.capabilities.canReadTimesheet) return;
     let cancelled = false;
     const current = captureAction('canReadTimesheet');
+    setTimesheet(null);
+    setSheetError(false);
     void getOneTimeTimesheet(orderId, month)
-      .then((value) => { if (!cancelled && current()) setTimesheet(value); })
-      .catch((caught) => { if (!cancelled && current()) setError(errorText(caught)); });
+      .then((value) => {
+        if (cancelled || !current()) return;
+        if (value.month !== month || value.oneTimeOrderId !== orderId) setSheetError(true);
+        else setTimesheet(value);
+      })
+      .catch(() => { if (!cancelled && current()) setSheetError(true); });
     return () => { cancelled = true; };
-  }, [month, orderId, accessRevision, ready]);
+  }, [month, orderId, accessRevision, ready, sheetRevision]);
+
+  const chooseDay = async (date: string) => {
+    const current = captureAction('canReadAttendance');
+    if (!current() || saving || dayPending) return;
+    if (date === attendanceDate && attendance) { setEditingDate(false); return; }
+    const request = ++dayRequest.current;
+    if (dirtyAttendance.current) {
+      const discard = await confirm({
+        title: 'Сменить дату выхода?',
+        consequence: 'Несохранённые отметки и причина исправления будут потеряны.',
+        confirmLabel: 'Сменить дату',
+      });
+      if (!current() || request !== dayRequest.current) return;
+      resetPicker();
+      if (!discard) { setEditingDate(false); return; }
+    }
+    dirtyAttendance.current = false;
+    setEditingDate(false);
+    setDayError(false);
+    setSaveErrorMessage('');
+    setAttendance(null);
+    setSelected(new Set());
+    setAttendanceSearch('');
+    setCorrectionReason('');
+    setAttendanceDate(date);
+    setError(null);
+    if (!date) return;
+    setDayPending(true);
+    try {
+      const next = await getTodayOneTimeAttendance(orderId, date);
+      if (!current() || request !== dayRequest.current) return;
+      if (next.operationDate.slice(0, 10) !== date) setDayError(true);
+      else acceptAttendance(next);
+    } catch {
+      if (current() && request === dayRequest.current) setDayError(true);
+    } finally {
+      if (current() && request === dayRequest.current) setDayPending(false);
+    }
+  };
 
   const reloadWorkforce = async (): Promise<void> => {
     const current = captureAction('canReadEmployees');
     if (!current() || !order) return;
-    const [value, today, sheet, days] = await Promise.all([
+    const [value, today, days] = await Promise.all([
       listOneTimeWorkforce(orderId),
       order.capabilities.canReadAttendance ? getTodayOneTimeAttendance(orderId, attendanceDate || undefined) : Promise.resolve(null),
-      order.capabilities.canReadTimesheet ? getOneTimeTimesheet(orderId, month) : Promise.resolve(null),
       order.capabilities.canReadAttendance ? getOneTimeAttendanceCoverage(orderId) : Promise.resolve(null),
     ]);
     if (!current()) return;
-    setWorkforce(value); acceptAttendance(today); setTimesheet(sheet); setCoverage(days);
+    setWorkforce(value); acceptAttendance(today); refreshSheet(); setCoverage(days);
   };
 
   const dayColumns = useMemo(() => {
@@ -214,8 +268,8 @@ export default function OneTimeOrderWorkforcePage({
 
   // The fragment can arrive before the permission snapshot mounts its target.
   useEffect(() => {
-    if (!workspaceOrders || !ready || window.location.hash !== '#attendance') return;
-    const frame = requestAnimationFrame(() => document.getElementById('attendance')?.scrollIntoView());
+    if (!workspaceOrders || !ready || !['#attendance', '#roster', '#coverage', '#timesheet'].includes(window.location.hash)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView());
     return () => cancelAnimationFrame(frame);
   }, [ready, orderId]);
 
@@ -223,7 +277,12 @@ export default function OneTimeOrderWorkforcePage({
     return [employee.fullName, employee.position].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   }
   const roster = activeWorkforce.filter(person => matches(person, rosterSearch));
-  const presentList = attendance?.employees ?? [];
+  const today = moscowDateKey();
+  const missing = (coverage?.missingDates ?? []).filter(date => date <= today);
+  const dateReady = attendance && !dayPending && !editingDate && attendanceDate === attendance.operationDate.slice(0, 10);
+  const presentList = dateReady ? attendance.employees : [];
+  const selectedIds = presentList.filter(person => selected.has(person.employeeId)).map(person => person.employeeId);
+  const sheetRows = timesheet?.rows.filter(row => !exportEmployeeId || row.employeeId === exportEmployeeId) ?? [];
   const visiblePeople = presentList.filter(person => matches(person, attendanceSearch));
 
   return (
@@ -231,6 +290,7 @@ export default function OneTimeOrderWorkforcePage({
       {workspaceOrders && ready && order ? null : <PageTitle title="Команда заказа" />}
       {!ready ? <Surface padding="md" role="status">{capabilitiesRefreshError || accessError || 'Проверяем доступ к команде заказа…'}</Surface> : null}
       <AccessSnapshotBoundary blocked={!ready}>
+      {confirmDialog}
       <div className={styles.toolbar}>
         <div className={styles.orderContext}>
           <BackLink href={orderId ? `/one-time-orders/${orderId}` : '/one-time-orders'}>К карточке заказа</BackLink>
@@ -264,7 +324,7 @@ export default function OneTimeOrderWorkforcePage({
             <div><h2>Состав команды{workspaceOrders && <span className={styles.count}> {activeWorkforce.length}</span>}</h2><p>Цикл {order?.workCycle ?? '—'}</p></div>
             {workspaceOrders ? order?.capabilities.canManageEmployees && (
               <Button variant="ghost" aria-expanded={addingEmployee} aria-controls="add-order-employee"
-                disabled={saving} onClick={() => setAddingEmployee(value => !value)}>
+                disabled={saving || dayPending} onClick={() => setAddingEmployee(value => !value)}>
                 {addingEmployee ? 'Свернуть' : '+ В состав'}
               </Button>
             ) : <span className={styles.count}>{activeWorkforce.length}</span>}
@@ -297,9 +357,12 @@ export default function OneTimeOrderWorkforcePage({
                     }))
                 }}
                 onChange={setEmployeeToAdd}
-                disabled={saving}
+                disabled={saving || dayPending}
               />
-              <Button variant="primary" disabled={!employeeToAdd || saving} pending={saving} pendingLabel="Добавляем…" onClick={async () => {
+              {workspaceOrders && employeeToAdd && <p className="ui-text-muted" role="status">
+                Перед назначением сверьте регулярные смены сотрудника. Календарь заказов проверяет занятость менеджера.
+              </p>}
+              <Button variant="primary" disabled={!employeeToAdd || saving || dayPending} pending={saving} pendingLabel="Добавляем…" onClick={async () => {
                 setSaving(true); setError(null);
                 try {
                   const current = captureAction('canManageEmployees');
@@ -348,7 +411,7 @@ export default function OneTimeOrderWorkforcePage({
                         />
                         <small>Отдельно от ставки за выход и табеля</small>
                       </label>
-                        <Button disabled={saving} onClick={async () => {
+                        <Button disabled={saving || dayPending} onClick={async () => {
                           const current = captureAction('canEditEmployeePayment');
                           if (!current()) return;
                           const raw = (paymentDrafts[employee.employeeId] ?? '').trim();
@@ -376,7 +439,7 @@ export default function OneTimeOrderWorkforcePage({
                         }}
                         >Сохранить сумму</Button></AccessSnapshotBoundary>
                       <AccessSnapshotBoundary blocked={!order?.capabilities.canManageEmployees}>
-                        <Button variant="ghost" disabled={saving} onClick={async () => {
+                        <Button variant="ghost" disabled={saving || dayPending} onClick={async () => {
                         setSaving(true); setError(null);
                         try { const current = captureAction('canManageEmployees'); if (!current()) return; await removeOneTimeWorkforceEmployee(orderId, employee.employeeId); if (current()) await reloadWorkforce(); }
                         catch (saveError) { setError(errorText(saveError)); }
@@ -393,40 +456,65 @@ export default function OneTimeOrderWorkforcePage({
 
         <AccessSnapshotBoundary blocked={!order?.capabilities.canReadAttendance}><section className={styles.card} id="attendance">
           <header className={styles.head}>
-            <div><h2>Отметить выход</h2><p>{attendance ? shortDate(attendance.operationDate) : 'Выберите дату'}{attendance?.workCycle ? ` · цикл ${attendance.workCycle}` : ''}</p></div>
+            <div><h2>Отметить выход</h2><p>{attendanceDate && !editingDate ? shortDate(attendanceDate) : 'Выберите дату'}{attendance?.workCycle ? ` · цикл ${attendance.workCycle}` : ''}</p></div>
             {attendance?.submittedAt ? <span className={styles.savedMark}>Сохранено</span> : null}
           </header>
           <div className={styles.body}>
-            <label className={styles.dateField}>
+            <div className={styles.dateField} onChange={event => {
+              if (event.target instanceof HTMLInputElement && !event.target.validity.valid) setEditingDate(true);
+            }}>
               <span>Дата выхода</span>
-              <DatePicker value={attendanceDate} max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(new Date())} onChange={(nextValue) => {
-                const current = captureAction('canReadAttendance');
-                if (!current()) return;
-                const nextDate = nextValue;
-                dirtyAttendance.current = false;
-                setAttendanceSearch('');
-                setAttendanceDate(nextDate);
-                setCorrectionReason('');
-                if (!nextDate || !orderId) return;
-                setSaving(true); setError(null);
-                void getTodayOneTimeAttendance(orderId, nextDate).then((value) => {
-                  if (!current()) return;
-                  setAttendance(value);
-                  setSelected(new Set(value.employees.filter((item) => item.present).map((item) => item.employeeId)));
-                }).catch((loadError) => setError(errorText(loadError))).finally(() => setSaving(false));
-              }} />
-            </label>
+              <DatePicker key={pickerKey} aria-label="Дата выхода" displayFormat="numeric"
+                value={attendanceDate} max={today} disabled={saving || dayPending}
+                onChange={value => void chooseDay(value)} />
+            </div>
+            {dayError && !editingDate ? <div role="alert">Не удалось загрузить отметки за выбранный день.
+              <Button variant="ghost" onClick={() => void chooseDay(attendanceDate)}>Повторить</Button>
+            </div> : dayPending ? <div role="status">Загружаем отметки…</div>
+              : !dateReady ? <div role="status">Выберите дату выхода.</div> : <>
             {!order?.capabilities.canEditAttendance ? <Alert tone="info">Отметки выхода доступны только для просмотра.</Alert> : null}
-            {attendance?.submittedAt ? <div className={styles.savedBy}>Отметил: {attendance.submittedBy?.fullName ?? 'пользователь'} · {new Date(attendance.submittedAt).toLocaleString('ru-RU')}</div> : null}
+            {attendance?.submittedAt ? <div className={styles.savedBy}>Отметил: {attendance.submittedBy?.fullName ?? 'пользователь'} · {new Date(attendance.submittedAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</div> : null}
+            {attendance?.submittedAt ? (
+              <AccessSnapshotBoundary blocked={!order?.capabilities.canEditAttendance}><label className={styles.dateField}>
+                <span>Причина изменения сохранённой отметки</span>
+                <textarea className={styles.input} rows={2} disabled={saving} maxLength={500} value={correctionReason} onChange={(event) => { dirtyAttendance.current = true; setCorrectionReason(event.target.value); }} placeholder="Укажите, почему корректируете отметку" />
+              </label></AccessSnapshotBoundary>
+            ) : null}
+            {saveErrorMessage && <div role="alert" className={styles.error}>{saveErrorMessage}</div>}
+            {order?.capabilities.canEditAttendance && !!presentList.length && (
+            <div className={styles.formActions} data-submit-day={workspaceOrders || undefined}>
+              {workspaceOrders && <span role="status">Выбрано {selectedIds.length} из {presentList.length}</span>}
+              <Button variant="primary" disabled={!dateReady || saving || !presentList.length || (Boolean(attendance?.submittedAt) && !correctionReason.trim())} pending={saving} pendingLabel="Сохраняем…" onClick={async () => {
+                const current = captureAction('canEditAttendance');
+                setSaving(true); setError(null); setSaveErrorMessage('');
+                try {
+                  if (!current() || !dateReady) return;
+                  const saved = await submitTodayOneTimeAttendance(orderId, selectedIds, attendanceDate, correctionReason.trim() || undefined);
+                  if (!current()) return;
+                  dirtyAttendance.current = false; acceptAttendance(saved); setCorrectionReason('');
+                  refreshSheet();
+                  setCoverage(null);
+                  try {
+                    const days = await getOneTimeAttendanceCoverage(orderId);
+                    if (current()) setCoverage(days);
+                  } catch {
+                    if (current()) setSaveErrorMessage('Выход сохранён. Обновите страницу для проверки пропущенных дат.');
+                  }
+                } catch (saveError) {
+                  if (current()) setSaveErrorMessage(errorText(saveError));
+                } finally { setSaving(false); }
+              }}>Сохранить отметку</Button>
+            </div>)}
             {workspaceOrders && presentList.length > 0 ? <>
-              <div className="order-check" role="status">Выбрано {presentList.filter(person => selected.has(person.employeeId)).length} из {presentList.length}</div>
+              {!order?.capabilities.canEditAttendance && <div className="order-check" role="status">Вышли {selectedIds.length} из {presentList.length}</div>}
+              {attendanceSearch.trim() && <div role="status" className="order-check">Найдено {visiblePeople.length}</div>}
               {presentList.length > 5 || attendanceSearch ? (
                 <input className="order-find" type="search" aria-label="Поиск для отметки" placeholder="Имя или должность" value={attendanceSearch} onChange={event => setAttendanceSearch(event.target.value)} />
               ) : null}
             </> : null}
             {presentList.length === 0 ? <div className={styles.empty}>Сначала добавьте сотрудников в состав заказа.</div> : visiblePeople.length === 0 ? <p role="status">Никого не нашли</p> : visiblePeople.map((employee) => (
               <label className={styles.attendanceRow} key={employee.employeeId}>
-                <input className={styles.checkbox} type="checkbox" checked={selected.has(employee.employeeId)} disabled={!order?.capabilities.canEditAttendance} onChange={(event) => {
+                <input className={styles.checkbox} type="checkbox" checked={selected.has(employee.employeeId)} disabled={saving || !order?.capabilities.canEditAttendance} onChange={(event) => {
                   if (!captureAction('canEditAttendance')()) return;
                   dirtyAttendance.current = true;
                   const next = new Set(selected);
@@ -437,30 +525,7 @@ export default function OneTimeOrderWorkforcePage({
                 <span className={styles.value}>{employee.finalValue === null ? money(employee.baseDailyRate) : money(employee.finalValue)}</span>
               </label>
             ))}
-            {attendance?.submittedAt ? (
-              <AccessSnapshotBoundary blocked={!order?.capabilities.canEditAttendance}><label className={styles.dateField}>
-                <span>Причина изменения сохранённой отметки</span>
-                <textarea className={styles.input} rows={2} maxLength={500} value={correctionReason} onChange={(event) => { dirtyAttendance.current = true; setCorrectionReason(event.target.value); }} placeholder="Укажите, почему корректируете отметку" />
-              </label></AccessSnapshotBoundary>
-            ) : null}
-            <AccessSnapshotBoundary blocked={!order?.capabilities.canEditAttendance}><div className={styles.formActions}>
-              <Button variant="primary" disabled={saving || (attendance?.employees.length ?? 0) === 0 || (Boolean(attendance?.submittedAt) && !correctionReason.trim())} pending={saving} pendingLabel="Сохраняем…" onClick={async () => {
-                setSaving(true); setError(null);
-                try {
-                  const current = captureAction('canEditAttendance');
-                  if (!current()) return;
-                  const saved = await submitTodayOneTimeAttendance(orderId, Array.from(selected), attendanceDate || undefined, correctionReason.trim() || undefined);
-                  if (!current()) return;
-                  dirtyAttendance.current = false; acceptAttendance(saved); setCorrectionReason('');
-                  const [sheet, days] = await Promise.all([
-                    order?.capabilities.canReadTimesheet ? getOneTimeTimesheet(orderId, month) : Promise.resolve(null),
-                    getOneTimeAttendanceCoverage(orderId),
-                  ]);
-                  if (!current()) return;
-                  setTimesheet(sheet); setCoverage(days);
-                } catch (saveError) { setError(errorText(saveError)); } finally { setSaving(false); }
-              }}>Сохранить отметку</Button>
-            </div></AccessSnapshotBoundary>
+            </>}
           </div>
         </section></AccessSnapshotBoundary>
       </div>
@@ -468,19 +533,24 @@ export default function OneTimeOrderWorkforcePage({
       <AccessSnapshotBoundary blocked={!order?.capabilities.canReadAttendance}><section className={styles.card} id="coverage">
         <header className={styles.head}>
           <div><h2>Контроль отметок</h2></div>
-          <span className={styles.count}>{coverage?.missingDates.length ?? 0} без отметки</span>
+          {coverage?.startDate && <span className={styles.count}>{missing.length} без отметки по {shortDate(today)}</span>}
         </header>
         <div className={styles.body}>
-          {!coverage?.startDate || !coverage.endDate ? (
+          {!coverage ? <div role="status">Нет актуальных данных о пропусках</div> : !coverage.startDate || !coverage.endDate ? (
             <div className={styles.empty}>Укажите период выполнения в карточке заказа, чтобы видеть даты без отметок.</div>
-          ) : coverage.missingDates.length === 0 ? (
-            <div className={styles.empty}>В периоде {shortDate(coverage.startDate)} — {shortDate(coverage.endDate)} отметки сохранены на все даты.</div>
+          ) : missing.length === 0 ? (
+            <div className={styles.empty}>{coverage.startDate > today ? 'Период выполнения ещё не начался.' : 'Нет пропущенных дат по сегодняшний день.'}</div>
           ) : (
-            <div className={styles.missingDates}>{coverage.missingDates.map((date) => <span key={date}>{shortDate(date)}</span>)}</div>
+            <div className={styles.missingDates}>{missing.map(date => (
+              <Button key={date} size="sm" disabled={saving || dayPending} onClick={() => {
+                void chooseDay(date);
+                document.getElementById('attendance')?.scrollIntoView();
+              }}>{shortDate(date)}</Button>
+            ))}</div>
           )}
           <details className={styles.details}>
             <summary>Как считаются даты без отметки</summary>
-            <p>Сравниваются только даты внутри периода выполнения заказа. Это не означает, что сотрудник должен был выходить каждый календарный день.</p>
+            <p>Сравниваются даты периода выполнения по сегодняшний день включительно. Это не означает, что сотрудник должен был выходить каждый календарный день.</p>
           </details>
           {coverage?.history.length ? (
             <details className={styles.correctionHistory}>
@@ -489,7 +559,7 @@ export default function OneTimeOrderWorkforcePage({
                 {coverage.history.map((entry, index) => (
                   <article key={`${entry.at}-${index}`}>
                     <strong>{shortDate(entry.operationDate)} · {entry.action.endsWith('corrected') ? 'Исправление' : 'Первичная отметка'}</strong>
-                    <span>{entry.actor} · {new Date(entry.at).toLocaleString('ru-RU')}</span>
+                    <span>{entry.actor} · {new Date(entry.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</span>
                     {entry.reason ? <span>Причина: {entry.reason}</span> : null}
                     {entry.previousPresentEmployees.length ? <span>Было: {entry.previousPresentEmployees.join(', ')}</span> : null}
                     <span>Стало: {entry.presentEmployees.length ? entry.presentEmployees.join(', ') : 'никто не отмечен'}</span>
@@ -508,7 +578,10 @@ export default function OneTimeOrderWorkforcePage({
             <MonthPeriodPicker
               year={Number(month.slice(0, 4))}
               month={Number(month.slice(5, 7))}
-              onChange={(year, nextMonth) => setMonth(`${year}-${String(nextMonth).padStart(2, '0')}`)}
+              onChange={(year, nextMonth) => {
+                const value = `${year}-${String(nextMonth).padStart(2, '0')}`;
+                if (month !== value) { setTimesheet(null); setSheetError(false); setMonth(value); }
+              }}
             />
             <SearchableSelect
               label="Сотрудник"
@@ -520,7 +593,7 @@ export default function OneTimeOrderWorkforcePage({
               clearable={false}
               onChange={setExportEmployeeId}
             />
-            <AccessSnapshotBoundary blocked={!order?.capabilities.canExportTimesheet}><Button disabled={exporting} pending={exporting} pendingLabel="Готовим Excel…" onClick={() => {
+            <AccessSnapshotBoundary blocked={!order?.capabilities.canExportTimesheet}><Button disabled={exporting || !timesheet} pending={exporting} pendingLabel="Готовим Excel…" onClick={() => {
               const current = captureAction('canExportTimesheet');
               if (!current()) return;
               setExporting(true); setError(null);
@@ -538,12 +611,16 @@ export default function OneTimeOrderWorkforcePage({
         </header>
         <div className={styles.body}>
           {!order?.capabilities.canExportTimesheet ? <Alert tone="info">Выгрузка табеля недоступна.</Alert> : null}
-          {(timesheet?.rows ?? []).length === 0 ? <div className={styles.empty}>За выбранный месяц сохранённых выходов пока нет.</div> : (
+          {sheetError ? <div role="alert">Не удалось загрузить табель.
+            <Button variant="ghost" onClick={refreshSheet}>Повторить</Button>
+          </div> : !timesheet ? <div role="status">Загружаем табель…</div>
+            : !sheetRows.length ? <div className={styles.empty}>{exportEmployeeId
+              ? 'У выбранного сотрудника нет записей за месяц.' : 'За выбранный месяц сохранённых выходов пока нет.'}</div> : (
             <div className={styles.timesheetWrap}>
               <table className={styles.table}>
                 <thead><tr><th>Сотрудник</th>{dayColumns.map((date) => <th key={date}>{date.slice(8, 10)}</th>)}<th>Начислено</th><th>Выплачено</th><th>Не подтверждено</th><th>Остаток</th></tr></thead>
                 <tbody>
-                  {timesheet?.rows.map((row) => {
+                  {sheetRows.map((row) => {
                     const byDate = new Map(row.days.map((day) => [day.operationDate.slice(0, 10), day]));
                     return <tr key={row.employeeId}><td>{row.fullName}</td>{dayColumns.map((date) => {
                       const day = byDate.get(date);
@@ -552,7 +629,7 @@ export default function OneTimeOrderWorkforcePage({
                       <td data-field="Начислено" className={styles.total}>{money(row.total)}</td>
                       <td data-field="Выплачено">{money(row.paidTotal)}</td>
                       <td data-field="Не подтверждено">{money(row.pendingPayoutTotal)}</td>
-                      <td data-field="Остаток">{row.paidTotal === null ? '—' : money(row.total - row.paidTotal)}</td>
+                      <td data-field="Остаток">{row.total == null || row.paidTotal == null ? '—' : money(row.total - row.paidTotal)}</td>
                     </tr>;
                   })}
                 </tbody>
