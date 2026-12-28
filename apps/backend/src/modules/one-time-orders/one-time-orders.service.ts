@@ -432,6 +432,7 @@ export class OneTimeOrdersService {
   async listOrders(
     currentUser: CurrentAuthUser,
     query: ListOneTimeOrdersQueryDto,
+    openOnly = false,
   ): Promise<OneTimeOrderListResponseDto> {
     if (hasModuleDeny(currentUser, 'one_time_orders.access'))
       throw new ForbiddenException('One-time order registry access denied');
@@ -448,6 +449,7 @@ export class OneTimeOrdersService {
       }),
     ];
 
+    if (openOnly) clauses.push({ status: { notIn: ['completed', 'cancelled'] } });
     if (query.status) clauses.push({ status: query.status });
     if (query.withoutDate) {
       clauses.push({

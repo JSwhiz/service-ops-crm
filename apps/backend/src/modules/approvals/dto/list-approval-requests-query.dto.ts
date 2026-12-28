@@ -16,6 +16,10 @@ export class ListApprovalRequestsQueryDto {
   @MaxLength(120)
   search?: string;
 
+  @IsOptional()
+  @IsIn(['mine'])
+  decision?: 'mine';
+
   @Transform(({ value }) =>
     value === undefined || value === '' ? undefined : Number(value),
   )

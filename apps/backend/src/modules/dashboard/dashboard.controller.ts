@@ -60,10 +60,11 @@ export class DashboardController {
   async getLeadership(
     @CurrentUser() user: CurrentAuthUser,
     @Query('expanded') expanded?: string,
+    @Query('fullQueue') fullQueue?: string,
   ): Promise<LeadershipDashboardResponse> {
     const result = await this.leadershipDashboardService.getDashboard(
       user,
-      expanded === 'true',
+      expanded === 'true', fullQueue === 'true',
     );
     const userAbsencesToday = await dashboardAbsenceCount(this.userAbsencesService,this.prisma,user,moscowDate());
     return {
@@ -79,20 +80,22 @@ export class DashboardController {
   @Get('manager')
   getManager(
     @CurrentUser() user: CurrentAuthUser,
+    @Query('fullQueue') fullQueue?: string,
   ): Promise<ManagerDashboardResponse> {
-    return this.managerDashboardService.getDashboard(user);
+    return this.managerDashboardService.getDashboard(user, fullQueue === 'true');
   }
 
   @Get('hr')
-  getHr(@CurrentUser() user: CurrentAuthUser): Promise<HrDashboardResponse> {
-    return this.hrDashboardService.getDashboard(user);
+  getHr(@CurrentUser() user: CurrentAuthUser, @Query('fullQueue') fullQueue?: string): Promise<HrDashboardResponse> {
+    return this.hrDashboardService.getDashboard(user, fullQueue === 'true');
   }
 
   // Transitional alias kept while old clients move to the assignment-driven manager dashboard.
   @Get('operation-manager')
   getOperationManager(
     @CurrentUser() user: CurrentAuthUser,
+    @Query('fullQueue') fullQueue?: string,
   ): Promise<OperationManagerDashboardResponse> {
-    return this.operationManagerDashboardService.getDashboard(user);
+    return this.operationManagerDashboardService.getDashboard(user, fullQueue === 'true');
   }
 }

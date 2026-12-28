@@ -145,7 +145,7 @@ export class ApprovalsService {
     const shouldPaginate =
       query.page !== undefined || query.limit !== undefined;
 
-    if (query.search) {
+    if (query.search || query.decision === "mine") {
       // Apply visibility and structured filters in the database first. Search
       // then runs over the complete authorized queue before pagination, never
       // over only the current page.
@@ -154,12 +154,17 @@ export class ApprovalsService {
         include: this.approvalInclude(),
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       })) as ApprovalRequestRecord[];
-      const normalizedSearch = query.search.toLocaleLowerCase("ru");
+      const normalizedSearch = query.search?.toLocaleLowerCase("ru");
       const matching = (
         await Promise.all(
           requests.map((request) => this.mapRequest(request, currentUser)),
         )
-      ).filter((request) => this.matchesSearch(request, normalizedSearch));
+      ).filter((request) => {
+        if (query.decision === "mine" && !request.capabilities.canApprove && !request.capabilities.canReject) {
+          return false;
+        }
+        return !normalizedSearch || this.matchesSearch(request, normalizedSearch);
+      });
 
       if (!shouldPaginate) return matching;
 

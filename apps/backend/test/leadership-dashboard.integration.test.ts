@@ -64,16 +64,29 @@ test('leadership dashboard is access-safe and returns bounded operational previe
   assert.equal(typeof payload.people.userAbsencesToday, 'number');
 
   const expandedResponse = await fetch(
-    `${baseUrl}/api/v1/dashboard/leadership?expanded=true`,
+    `${baseUrl}/api/v1/dashboard/leadership?expanded=true&fullQueue=true`,
     { headers: { Cookie: founderCookie } },
   );
   assert.equal(expandedResponse.status, 200);
   const expanded = (await expandedResponse.json()) as LeadershipDashboardPayload;
-  assert.ok(expanded.attention.items.length <= 14);
-  assert.ok(expanded.tasks.items.length <= 14);
+  assert.equal(expanded.attention.items.length, expanded.attention.total);
+  assert.equal(expanded.tasks.items.length, expanded.tasks.totalRelevant);
   assert.equal(expanded.attention.total, payload.attention.total);
   assert.equal(expanded.tasks.totalRelevant, payload.tasks.totalRelevant);
   assert.equal(expanded.people.userAbsencesAvailable, true);
+
+  const assigned = async (date: string) => fetch(
+    `${baseUrl}/api/v1/tasks?assignedToMe=true&openDueOn=${date}&page=1&limit=20`,
+    { headers: { Cookie: managerCookie } },
+  );
+  assert.equal((await assigned('2026-02-30')).status, 400);
+  const registry = await assigned('2026-12-28');
+  assert.equal(registry.status, 200);
+  const list = await registry.json() as { items: { dueAt: string; status: string }[] };
+  for (const row of list.items) {
+    assert.ok(row.dueAt >= '2026-12-27T21:00:00' && row.dueAt < '2026-12-28T21:00:00');
+    assert.ok(!['completed', 'cancelled'].includes(row.status));
+  }
 
   const forbidden = await fetch(`${baseUrl}/api/v1/dashboard/leadership`, {
     headers: { Cookie: managerCookie },

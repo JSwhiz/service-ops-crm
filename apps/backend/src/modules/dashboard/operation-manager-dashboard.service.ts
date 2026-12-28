@@ -1,3 +1,4 @@
+import { collectDashboardRows, taskDay, objectCount } from './dashboard-data';
 import { Injectable } from '@nestjs/common';
 
 import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
@@ -5,7 +6,7 @@ import { ObjectResponseDto } from '../objects/dto/object-response.dto';
 import { ObjectsService } from '../objects/objects.service';
 import { OneTimeOrdersService } from '../one-time-orders/one-time-orders.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { TaskListResponseDto, TaskResponseDto } from '../tasks/dto/task-response.dto';
+import { TaskResponseDto } from '../tasks/dto/task-response.dto';
 import { TasksService } from '../tasks/tasks.service';
 
 import type { AccessSubject } from '../users-access/types/access-policy.type';
@@ -133,18 +134,22 @@ export class OperationManagerDashboardService {
     private readonly oneTimeOrdersService: OneTimeOrdersService,
   ) {}
 
-  async getDashboard(user: CurrentAuthUser): Promise<OperationManagerDashboardResponse> {
+  async getDashboard(user: CurrentAuthUser, fullQueue = false): Promise<OperationManagerDashboardResponse> {
     assertDashboardAccess(user,'operations',roleCodes(user).includes(OPERATION_MANAGER_ROLE));
 
     const now = clock();
     const [objectsResult, tasksResult, ordersResult] = await Promise.all([
       dashboardSection(()=>this.objectsService.listObjects(user, { status: 'active' }), []),
-      dashboardSection(()=>this.tasksService.listTasks(user, { page: 1, limit: 100, sortBy: 'dueAt', sortDirection: 'asc' }), []),
-      dashboardSection(()=>this.oneTimeOrdersService.listOrders(user, { page: 1, limit: 60, sortBy: 'executionStartDate', sortDirection: 'asc' }),{items:[],total:0,page:1,limit:60,totalPages:0}),
+      dashboardSection(()=>collectDashboardRows(page => this.tasksService.listTasks(user, {
+        page, limit: 100, sortBy: 'dueAt', sortDirection: 'asc',
+      }, true)), []),
+      dashboardSection(()=>collectDashboardRows(page => this.oneTimeOrdersService.listOrders(user, {
+          page, limit: 100, sortBy: 'executionStartDate', sortDirection: 'asc',
+        })),[]),
     ]);
 
     const objects: ObjectResponseDto[] = Array.isArray(objectsResult) ? objectsResult : objectsResult.items;
-    const tasks = Array.isArray(tasksResult) ? tasksResult : (tasksResult as TaskListResponseDto).items;
+    const tasks = tasksResult;
     const signals = await this.loadSignals(objects, now,user);
     const mappedObjects = objects.map((object) => {
       const signal = signals.get(object.id);
@@ -164,7 +169,7 @@ export class OperationManagerDashboardService {
       .sort((a, b) => {
         const rank = (task: TaskResponseDto): number => {
           if (isMine(task, user.id) && task.isOverdue) return 0;
-          if (isMine(task, user.id) && dateKey(task.dueAt) === now.date) return 1;
+          if (isMine(task, user.id) && taskDay(task.dueAt) === now.date) return 1;
           if (isMine(task, user.id) && task.dueAt) return 2;
           if (isMine(task, user.id)) return 3;
           return task.isOverdue ? 4 : 5;
@@ -184,9 +189,9 @@ export class OperationManagerDashboardService {
       if (!count) return;
       attention.push({ id: `object-${code}`, kind: 'object_issue', objectIssueCode: code, badge, tone: 'warning', title, subtitle, meta: 'Сегодня' });
     };
-    addIssue(attendanceMissing, 'attendance_missing', 'Объекты', 'Нет отметки присутствия', `${attendanceMissing} объектов без отправленной отметки`);
-    addIssue(dailyReportMissing, 'daily_report_missing', 'Отчёт', 'Нет дневного отчёта', `${dailyReportMissing} объектов без отчёта после 17:00`);
-    addIssue(noEmployees, 'no_employees', 'Объекты', 'Нет сотрудников', `${noEmployees} объектов без сотрудников`);
+    addIssue(attendanceMissing, 'attendance_missing', 'Объекты', 'Нет отметки присутствия', `${objectCount(attendanceMissing)} без отправленной отметки`);
+    addIssue(dailyReportMissing, 'daily_report_missing', 'Отчёт', 'Нет дневного отчёта', `${objectCount(dailyReportMissing)} без отчёта после 17:00`);
+    addIssue(noEmployees, 'no_employees', 'Объекты', 'Нет сотрудников', `${objectCount(noEmployees)} без сотрудников`);
     attention.push(...overdueTasks.map((task) => ({
       id: `task-${task.id}`,
       kind: 'task' as const,
@@ -198,7 +203,7 @@ export class OperationManagerDashboardService {
       meta: task.dueAt ? `до ${shortDate(task.dueAt)}` : 'Просрочено',
     })));
 
-    const rankedOrders = [...ordersResult.items]
+    const rankedOrders = [...ordersResult]
       .filter((order) => !['completed', 'cancelled'].includes(order.status))
       .sort((a, b) => {
         const group = (value: string | null): number => {
@@ -215,7 +220,7 @@ export class OperationManagerDashboardService {
       timeZone: 'Europe/Moscow',
       attention: {
         total: attention.length,
-        items: attention.slice(0, PREVIEW_LIMIT),
+        items: fullQueue ? attention : attention.slice(0, 5),
         objectIssues: { noEmployees, attendanceMissing, dailyReportMissing },
         overdueTasks: overdueTasks.length,
       },
@@ -224,12 +229,12 @@ export class OperationManagerDashboardService {
         employeesOnObjects: uniqueEmployees.size,
         attendanceMissing,
         dailyReportMissing,
-        myTasksToday: tasks.filter((task) => isMine(task, user.id) && dateKey(task.dueAt) === now.date && !['completed', 'cancelled'].includes(task.status)).length,
+        myTasksToday: tasks.filter((task) => isMine(task, user.id) && taskDay(task.dueAt) === now.date && !['completed', 'cancelled'].includes(task.status)).length,
       },
       objects: { active: objects.length, problematic: problemObjects.length, items: objectItems },
       tasks: { totalRelevant: relevantTasks.length, items: relevantTasks.slice(0, PREVIEW_LIMIT) },
       orders: {
-        totalAccessible: ordersResult.total,
+        totalAccessible: ordersResult.length,
         items: rankedOrders.map((order) => ({
           id: order.id,
           title: order.title,

@@ -1,3 +1,4 @@
+import { moscowDayWindow } from '../objects/utils/object-season.util';
 import {
   BadRequestException,
   ConflictException,
@@ -214,8 +215,11 @@ export class TasksService {
   async listTasks(
     currentUser: CurrentAuthUser,
     query: ListTasksQueryDto,
+    openOnly = false,
   ): Promise<TaskResponseDto[] | TaskListResponseDto> {
-    const where = this.buildTaskListWhere(currentUser, query);
+    const base = this.buildTaskListWhere(currentUser, query);
+    const where: Prisma.TaskWhereInput = openOnly
+      ? { AND: [base, { status: { notIn: ['completed', 'cancelled'] } }] } : base;
     const sortBy = query.sortBy ?? 'createdAt';
     const sortDirection = query.sortDirection ?? 'desc';
     const isPaginated = query.page !== undefined || query.limit !== undefined;
@@ -2185,6 +2189,12 @@ export class TasksService {
             },
           },
         },
+      });
+    }
+    if (query.openDueOn) {
+      clauses.push({
+        dueAt: moscowDayWindow(new Date(query.openDueOn + 'T00:00:00+03:00')),
+        status: { notIn: ['completed', 'cancelled'] },
       });
     }
     if (query.overdue === 'true') {
