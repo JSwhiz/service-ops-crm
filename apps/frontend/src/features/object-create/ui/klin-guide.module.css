@@ -74,3 +74,14 @@
   .guide[data-step=name] .columns { gap: 23px; }
   .guide[data-step=name] .help { padding-top: 20px; }
 }
+
+.phases, .rotationDetails { margin-top: 12px; }
+.phase { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: center;
+  gap: 12px; font-size: 14px; padding-block: 10px; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.phase > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.rotationDetails summary { display: list-item; cursor: pointer; min-height: 44px; padding-block: 12px; color: var(--ui-accent-pressed); }
+.rotationDetails > div > strong { display: block; padding-block: 8px; overflow-wrap: anywhere; }
+
+.guide [data-schedule-preview] label { margin-bottom: 0; }
+.guide [data-schedule-preview] input[data-date-picker-input] { margin: 0; background: transparent; border: none; padding: 0 4px; min-height: 40px; }
+.guide [data-schedule-preview] button small { margin: 0; color: inherit; }

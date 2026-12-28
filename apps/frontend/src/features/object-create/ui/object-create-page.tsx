@@ -11,6 +11,7 @@ import { createObject } from '@/entities/object/api/object-client';
 import { WindowCleaningFields } from '@/entities/object/ui/window-cleaning-fields';
 import { windowCleaningDraft, windowCleaningPayload, windowCleaningValidation, type WindowCleaningDraft } from '@/entities/object/lib/window-cleaning';
 import { listEmployees } from '@/entities/employee/api/employee-client';
+import { money } from '@/features/object-scheduling/model/schedule-context';
 import { KlinGuide } from './klin-guide';
 import { PositionsEditor } from '@/features/object-scheduling/ui/positions-editor';
 import { previewNewObjectSchedule } from '@/entities/object/api/object-scheduling-client';
@@ -718,6 +719,14 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
       {exitDialog}
       {workspaceObjectDetail && <div hidden={!guided}>
         <KlinGuide name={form.name} address={form.address}
+          defaultPay={createCaps?.base && createCaps.rates ? automaticSeasons
+            ? 'Ставка зависит от сезона'
+            : form.paymentType==='monthly'
+              ? (Number(form.monthlySalary)>0?money(Number(form.monthlySalary))+' в месяц':'Оклад не указан')
+              : (Number(form.dailyRate)>0?money(Number(form.dailyRate))+' за выход':'Ставка не указана')
+            : undefined}
+          payLabels={new Map(createCaps?.base && createCaps.contours && createCaps.selectPayConditions && createCaps.rates ?
+            payContours.map(item=>['draft:'+item.code,draftPayLabel(item)]) : [])}
           status={STATUS_OPTIONS.find(option => option.value === form.status)?.label ?? form.status}
           update={patch => setForm(prev => ({ ...prev, ...patch }))} close={() => void requestClose()}
           responsible={responsibleOptions.find(item => item.value === responsibleUserId)?.label}
@@ -1006,7 +1015,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           <AccessSnapshotBoundary blocked={!createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}>
           <p className={styles.helperText}>Добавьте штатную позицию, чтобы задать график выходов сотрудников.</p>
           <PositionsEditor value={positions} onChange={setPositions} disabled={isSubmitting || !createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}
-            contours={createCaps?.contours ? payContours.map((contour) => ({ value: `draft:${contour.code}`, label: contour.name || 'Новые условия оплаты' })) : []} canSelectPayConditions={createCaps?.selectPayConditions ?? false}
+            contours={createCaps?.contours ? payContours.map((contour) => ({ value: `draft:${contour.code}`, label: createCaps.rates ? draftPayLabel(contour) : contour.name || 'Новые условия оплаты' })) : []} canSelectPayConditions={createCaps?.selectPayConditions ?? false}
             onPreview={createCaps?.preview ? (position, from, to) => previewNewObjectSchedule({ from, to, draft: positionPayload(position) }) : undefined}
             canAssignEmployees={allowEmployees}
             employeeAccessMessage="Кадровый реестр недоступен. Создайте объект без сотрудников; доступный состав можно выбрать позднее в «Команде»."
@@ -1130,4 +1139,11 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
       </div>
     </div>
   );
+}
+
+function draftPayLabel(item:ContourDraft){
+  const title=item.name.trim()||'Новые условия оплаты';
+  const base=Number(item.dailyRate);
+  if(!item.dailyRate.trim()||!Number.isInteger(base)||base<0)return title+' · проверьте ставку';
+  return title+' · '+ money(base)+' за выход'+(item.summerDailyRate||item.winterDailyRate?' · есть сезонные условия':'');
 }

@@ -8,6 +8,7 @@ import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { SchedulePreviewPanel } from '@/features/object-scheduling/ui/schedule-preview';
 import { previewNewObjectSchedule } from '@/entities/object/api/object-scheduling-client';
+import { dayLabel, addDays } from '@/features/object-scheduling/model/schedule-context';
 import { shiftOverlaps } from '@/features/object-scheduling/model/shift-overlaps';
 import styles from './klin-guide.module.css';
 
@@ -66,7 +67,9 @@ type Step = keyof typeof prompts;
 const path: Step[] = ['name', 'address', 'hub', 'role', 'pattern', 'size', 'date', 'time', 'confirm'];
 const label = (id: string) => schedulePresets.find(item => item.value === id)?.label ?? id;
 
-export function KlinGuide({ name, address, status, update, positions, add, schedule, preview, responsible, edit, submit, save, dirty, busy, ready, notice, sections, close }: {
+export function KlinGuide({ defaultPay, payLabels, name, address, status, update, positions, add, schedule, preview, responsible, edit, submit, save, dirty, busy, ready, notice, sections, close }: {
+  defaultPay?:string;
+  payLabels:Map<string,string>;
   name: string; address: string; status: string;
   update: (patch: Partial<{ name: string; address: string }>) => void;
   positions: PositionDraft[]; add: (value: PositionDraft) => void; schedule: boolean;
@@ -76,6 +79,7 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
 }) {
   const [step, setStep] = useState<Step>(name.trim() ? address.trim() ? 'hub' : 'address' : 'name');
   const [error, setError] = useState('');
+  const [candidate,setCandidate]=useState<PositionDraft|null>(null);
   const [job, setJob] = useState(emptyJob);
   const [sourceKey, setSourceKey] = useState('');
   const source = schedule && sourceKey ? positions.find(item => item.key === sourceKey) : undefined;
@@ -118,12 +122,13 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
     if (step === 'size' && (!Number.isInteger(Number(job.need)) || Number(job.need) < 1 || Number(job.need) > 10000)) return setError('Укажите целое число от 1 до 10 000.');
     if (step === 'date' && (!job.from || (!weekly && !job.anchor))) return setError('Укажите даты начала графика и цикла.');
     if (step === 'time' && (!job.start || !job.end || (job.overnight ? job.end > job.start : job.end <= job.start))) return setError('Проверьте время и признак окончания на следующий день.');
-    if (step === 'confirm') {
+    if (step === 'time') {
       const blank = newPositionDraft();
       const interval = { ...blank.intervals[0]!, start: job.start, end: job.end, nextDay: job.overnight };
       const position = applyPreset({ ...blank, groups: [], name: job.role.trim(), effectiveDate: job.from,
         requiredPerShift: job.need, anchorDate: weekly ? '' : job.anchor, intervals: [interval] }, job.pattern === 'custom' ? 'weekly' : job.pattern);
       if (source && job.pattern === source.preset) {
+        position.preset=source.preset;
         position.weekdays = [...source.weekdays];
         position.cycle = [...source.cycle];
         position.exceptions = source.exceptions.map(item => ({ ...item }));
@@ -137,7 +142,14 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
         position.cycle = job.cycle;
       }
       try { positionPayload(position); } catch (e) { return setError(e instanceof Error ? e.message : 'Проверьте график.'); }
-      add(position);
+      setCandidate(position);
+      go('confirm');
+      return;
+    }
+    if(step==='confirm') {
+      if(!candidate || candidate.effectiveDate<moscowDateKey()) return setError('Вернитесь к датам и проверьте начало графика.');
+      add(candidate);
+      setCandidate(null);
       setJob(emptyJob);
       setSourceKey('');
       go('hub');
@@ -167,7 +179,7 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
         <div className={styles.intro}><KlinMark /><strong>Клин<small>{planning ? 'Команда и графики' : hub || review ? 'Проверка объекта' : 'Создание объекта'}</small></strong></div>
         <h1 tabIndex={-1} ref={title}>{hub && positions.length ? 'План объекта' : prompts[step]}</h1>
         {step === 'name' && <p>Это название увидят сотрудники в списке объектов.</p>}
-        {hub && <p>Заполните нужные разделы или сразу проверьте объект.</p>}
+        {hub && !positions.length && <p>Сначала добавьте смены или перейдите к проверке объекта.</p>}
         {planning && !schedule && <Button onClick={() => go('hub')}>Вернуться к плану</Button>}
         {plan ? <>
           {schedule && preview && positions.length ? <DraftPlan key={JSON.stringify(positions)} positions={positions} /> : <p>Проверка графика недоступна.</p>}
@@ -187,6 +199,18 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
                 {!!positions.length && preview && action('Весь график объекта', 'Проверить выходы, нехватку людей и пересечения', () => go('plan'), <CalendarIcon size={16} />)}
                 {positions.map(item => <React.Fragment key={item.key}>{action(item.name || 'Позиция без названия',
                   [item.preset === 'weekly' && item.weekdays.join() !== '1,2,3,4,5' ? 'Дни недели · ' + item.weekdays.join(', ') : label(item.preset), 'На смене ' + (item.requiredPerShift || '—'), 'Групп ' + item.groups.length].join(' · '), () => edit('staffing'))}</React.Fragment>)}
+                {!!positions.length && <details className={styles.rotationDetails} open={review || undefined}>
+                  <summary>Группы и условия оплаты</summary>
+                  {positions.map(item=><div key={item.key}><strong>{item.name}</strong>
+                    {item.groups.map(group=><div className={styles.phase} key={group.key}>
+                      <div>{group.name}<small>Назначений · {group.assignments.length}</small></div>
+                      <div>{group.intervals.map(t=><div key={t.key}>{t.start}–{t.end}{t.nextDay?' +1 д.':''}
+                        <small>{t.contourId ? payLabels.get(t.contourId)??'Условия недоступны': defaultPay??'По условиям сотрудника или объекта'}</small>
+                      </div>)}</div>
+                    </div>)}
+                  </div>)}
+                  {defaultPay && <Button variant="ghost" onClick={()=>edit('payment')}>К условиям оплаты</Button>}
+                </details>}
                 {hub && action(job.role || sourceKey ? 'Продолжить настройку позиции' : positions.length ? 'Добавить ещё одну позицию' : 'Добавить позицию', job.role || (positions.length ? 'Другая смена или должность со своей численностью' : 'Должность, график и время работы'), () => go('role'), <CalendarIcon size={16} />)}
                 {hub && !!positions.length && !job.role && !sourceKey && <details>
                   <summary>Добавить смену по образцу</summary>
@@ -233,17 +257,25 @@ export function KlinGuide({ name, address, status, update, positions, add, sched
               <label>Окончание<input type="time" value={job.end} onChange={e => patch({ end: e.target.value })} /></label>
               <label><input type="checkbox" checked={job.overnight} onChange={e => patch({ overnight: e.target.checked })} /> Смена заканчивается на следующий день</label>
             </>}
-            {step === 'confirm' && <>
+            {step === 'confirm' && candidate && schedule && <>
               <h2>{job.role} · {source && weekly ? 'По дням недели' : label(job.pattern)}</h2>
-              <p>С {job.from} · {job.start}–{job.end}{job.overnight && ' следующего дня'} · На смене {job.need}</p>
+              <p>С {dayLabel(job.from)} · {job.start}–{job.end}{job.overnight && ' следующего дня'} · На смене {job.need}</p>
               {job.pattern === 'custom' && <p>{(source?.cycle ?? job.cycle).map(day => day ? 'Работа' : 'Выходной').join(' · ')}</p>}
               {source && weekly && <p>Дни недели · {source.weekdays.join(', ')}</p>}
               {source && <p>Групп · {source.groups.length}. Исключений · {source.exceptions.length}</p>}
-              {!weekly && <p>Начало цикла первой группы — {job.anchor}</p>}
-              <p>Назначения, количество мест и оплата задаются отдельно в форме.</p>
+              <div className={styles.phases}>
+                {candidate.groups.map(group=><div key={group.key} className={styles.phase}>
+                  <strong>{group.name}</strong>
+                  <span>{weekly?'По дням недели':'Сдвиг · '+group.offset+' дн.'}
+                    {!weekly && <small>Начало цикла · {dayLabel(addDays(job.anchor,Number(group.offset)))}</small>}
+                  </span>
+                </div>)}
+              </div>
+              {defaultPay && <p>Базовые условия · <strong>{defaultPay}</strong></p>}
+              <p>Сотрудники пока не назначены. Число мест и оплату можно уточнить в форме.</p>
             </>}
             {error && <p className={styles.error} role="alert">{error}</p>}
-            {planning && <small>Позиция войдёт в черновик после подтверждения графика.</small>}
+            {planning && step!=='confirm' && <small>Позиция войдёт в черновик после подтверждения графика.</small>}
             <div className={styles.actions}>
               {step !== 'name' && <Button variant="ghost" onClick={() => go(review ? 'hub' : sourceKey && step === 'size' ? 'role' : path[path.indexOf(step) - 1] ?? 'hub')}>← Назад</Button>}
               <Button variant="primary" type="submit" disabled={review && !ready || planning && !schedule}>
@@ -284,7 +316,7 @@ function DraftPlan({ positions }: { positions: PositionDraft[] }) {
   const names = new Map(positions.flatMap(position => position.groups.flatMap(group =>
     group.assignments.map(a => [a.employeeId, a.employeeName] as const))));
   return <SchedulePreviewPanel draftKey={JSON.stringify(positions)} employeeNames={names}
-    initialDate={positions.map(p => p.effectiveDate).filter(Boolean).sort()[0]}
+    initialDays={7} initialDate={positions.map(p => p.effectiveDate).filter(Boolean).sort()[0]}
     onPreview={async (from, to) => {
       const drafts = positions.map(positionPayload);
       const results = [];
