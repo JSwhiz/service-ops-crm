@@ -16,3 +16,20 @@
 .field [role='dialog'] {
   max-width: 100%;
 }
+
+.compact {
+  display: grid;
+  grid-template-columns: minmax(98px, 30%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.compact span { color: var(--ui-text-secondary); font-size: 13px; }
+.compact strong { font-weight: 600; }
+.compact strong[data-overdue] { color: var(--ui-danger); }
+.compact button { min-height: 44px; }
+@media (max-width: 760px) {
+  .compact { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+  .compact button { grid-column: 2; grid-row: 1 / span 2; }
+}

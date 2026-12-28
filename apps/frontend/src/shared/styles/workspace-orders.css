@@ -537,3 +537,35 @@
   [data-orders=registry] td[data-label="Статус"] .ui-badge { white-space: normal; overflow-wrap: anywhere; }
   [data-orders=registry] td[data-label="Менеджеры"] { grid-row: 3; }
 }
+
+[data-orders=calendar] #calendar-options[hidden] { display: none; }
+[data-orders=calendar] .orders-agenda .order-overlap { color: var(--ui-danger); font-weight: 600; }
+@media (max-width: 760px) {
+  [data-orders=calendar] .filter-panel > div:has(> [aria-controls="calendar-options"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+  }
+  [data-orders=calendar] [aria-controls="calendar-options"] { min-height: 44px; }
+  [data-orders=registry] td[data-label="Даты"] > span { display: block; }
+  [data-orders=card] .one-time-order-summary__actions { flex-wrap: wrap; }
+}
+
+[data-orders=card] .order-context > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ui-text-secondary);
+}
+@media (max-width: 760px) {
+  [data-orders=registry] table tbody td[data-label="Даты"] {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+    gap: 2px;
+    align-items: flex-end;
+  }
+}

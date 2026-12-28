@@ -756,7 +756,7 @@ export default function OneTimeOrderDetailPage({
             </section>
             {formerWorkforce.length ? (
               <details>
-                <summary className={orderStyles.orderTeamFormerSummary}>Сотрудники, снятые с состава ({formerWorkforce.length})</summary>
+                <summary className={orderStyles.orderTeamFormerSummary}>Сотрудники, снятые из состава ({formerWorkforce.length})</summary>
                 <ul className="ui-plain-list">
                   {formerWorkforce.map((employee) => <li key={employee.employeeId}>{employee.fullName}{employee.position ? ` · ${employee.position}` : ''}{employee.removedAt ? ` · снят ${new Date(employee.removedAt).toLocaleDateString('ru-RU')}` : ''}</li>)}
                 </ul>
@@ -797,16 +797,18 @@ export default function OneTimeOrderDetailPage({
             {workspaceOrders && !isEditing && <div>
               <h2 className="ui-section-title">Проведение работ</h2>
               <OrderFacts item={item} />
+              {canRead('canReadDeadline') ? <OneTimeOrderDeadlinePanel compact status={item.status} key={`${item.id}:${user?.accessVersion ?? 0}`} orderId={item.id} onChanged={() => loadAll(item.id)} /> : null}
               {item.description && <p className={styles.longText}>{item.description}</p>}
               <nav className="ws-work-progress" aria-label="Ход работ">
                 {canRead('canReadSpecification') && <Button variant="ghost" onClick={() => void showExecution('one-time-order-specification')}>Техническое задание</Button>}
-                {sections.some(s => s.value === 'team') && <Button variant="ghost" onClick={() => void selectSection('team')}>Команда</Button>}
+                {sections.some(s => s.value === 'team') && <Button variant="ghost" onClick={() => void selectSection('team')}>Команда{canRead('canReadEmployees') && activeWorkforce.length > 0 ? ' · ' + activeWorkforce.length : ''}</Button>}
                 {item.capabilities.canReadAttendance === true && <ButtonLink href={`/one-time-orders/${item.id}/workforce#attendance`}>Присутствие</ButtonLink>}
+                {item.capabilities.canReadTimesheet === true && <ButtonLink href={`/one-time-orders/${item.id}/workforce#timesheet`}>Табель выходов</ButtonLink>}
                 {canRead('canReadReports') && <Button variant="ghost" onClick={() => void showExecution('one-time-order-daily-report')}>Отчёт за день</Button>}
               </nav>
             </div>}
             <div className="ui-stack">
-          {canRead('canReadDeadline') ? <OneTimeOrderDeadlinePanel key={`${item.id}:${user?.accessVersion ?? 0}`} orderId={item.id} onChanged={() => loadAll(item.id)} /> : null}
+          {(!workspaceOrders || isEditing) && canRead('canReadDeadline') ? <OneTimeOrderDeadlinePanel key={`${item.id}:${user?.accessVersion ?? 0}`} orderId={item.id} onChanged={() => loadAll(item.id)} /> : null}
           {item.capabilities.canChangeStatus ? (
             <Surface padding="md">
               <div className="ui-section-header">
@@ -1250,6 +1252,7 @@ export default function OneTimeOrderDetailPage({
             <nav className="work-links" aria-label="Выполнение заказа">
               {canRead('canReadSpecification') ? <a href="#one-time-order-specification">ТЗ</a> : null}
               {canRead('canReadServiceLines') ? <a href="#order-services">Услуги</a> : null}
+              {item.capabilities.canReadAttendance === true && <ButtonLink href={`/one-time-orders/${item.id}/workforce#attendance`}>Выходы</ButtonLink>}
               {canRead('canReadReports') ? <a href="#one-time-order-daily-report">Отчёт</a> : null}
               {canRead('canReadTasks') ? <a href="#one-time-order-tasks">Задачи</a> : null}
             </nav>

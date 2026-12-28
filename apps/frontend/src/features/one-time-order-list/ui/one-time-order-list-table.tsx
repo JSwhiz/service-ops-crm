@@ -8,6 +8,7 @@ import type { OneTimeOrderListItem } from '@/entities/one-time-order/model/one-t
 import { workspaceOrders } from '@/shared/config/workspace';
 import { PeopleList } from '@/shared/ui/person-presentation/person-presentation';
 import { getOneTimeOrderStatusLabel } from '@/shared/lib/one-time-order-presentation';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import { DataTable } from '@/shared/ui/data-table/data-table';
 import { OneTimeOrderPreviewDrawer } from './one-time-order-preview-drawer';
 import { StatusBadge } from '@/shared/ui/foundation';
@@ -33,6 +34,7 @@ export function OneTimeOrderListTable({
     return <div className="ui-empty-state">Разовые заказы не найдены.</div>;
   }
 
+  const currentYear = Number(moscowDateKey().slice(0, 4));
   return (
     <>
       <DataTable
@@ -60,6 +62,7 @@ export function OneTimeOrderListTable({
               item.executionStartDate,
               item.executionEndDate,
               item.durationDays,
+              currentYear,
             );
 
             return (
@@ -202,12 +205,13 @@ function getExecutionDateMeta(
   startDate: string | null,
   endDate: string | null,
   durationDays: number | null,
+  currentYear: number,
 ): string {
   const years = startDate
     ? (() => {
         const startYear = parseBusinessDate(startDate).year;
         const endYear = endDate ? parseBusinessDate(endDate).year : startYear;
-        if (startYear === new Date().getFullYear() && endYear === startYear) return '';
+        if (startYear === currentYear && endYear === startYear) return '';
         return startYear === endYear ? String(startYear) : `${startYear}–${endYear}`;
       })()
     : '';

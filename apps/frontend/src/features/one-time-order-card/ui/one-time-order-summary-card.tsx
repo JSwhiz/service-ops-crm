@@ -50,26 +50,32 @@ export function OneTimeOrderSummaryCard({
             {onReopen && item.capabilities.canReopen ? (
               <Button variant="primary" onClick={onReopen}>Возобновить работу</Button>
             ) : null}
-            {onEdit && item.capabilities.canEditOperationalFields ? (
+            {onEdit && item.capabilities.canEditOperationalFields && (!workspaceOrders || isEditing) ? (
               <Button onClick={onEdit}>{isEditing ? 'Закрыть редактирование' : 'Редактировать'}</Button>
             ) : null}
-            {item.capabilities.canCopy ? (
+            {item.capabilities.canCopy || (workspaceOrders && !isEditing && onEdit && item.capabilities.canEditOperationalFields) ? (
               <OverflowMenu
                 triggerLabel="Действия с заказом"
-                items={[{
+                items={[
+                  ...(workspaceOrders && !isEditing && onEdit && item.capabilities.canEditOperationalFields
+                    ? [{ key: 'edit', label: 'Редактировать', onSelect: onEdit }] : []),
+                  ...(item.capabilities.canCopy ? [{
                   key: 'copy',
                   label: 'Скопировать заказ',
                   onSelect: () => {
                     const destination = `/one-time-orders/new?copyFrom=${encodeURIComponent(item.id)}`;
                     if (!createNavigation.open(destination)) router.push(destination);
                   },
-                }]}
+                }] : []),
+                ]}
               />
             ) : null}
           </div>
         )}
       />
-      {!overview && <OrderFacts item={item} />}
+      {!overview && (workspaceOrders && !isEditing
+        ? <details className="order-context"><summary>Период и контакт</summary><OrderFacts item={item} /></details>
+        : <OrderFacts item={item} />)}
     </Surface>
   );
 }

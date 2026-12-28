@@ -1,4 +1,5 @@
 "use client";
+import { formatOrderDeadline } from "@/entities/one-time-order/model/order-deadline";
 import React, { useEffect, useState } from "react";
 import {
   getOrderDeadline,
@@ -18,9 +19,13 @@ const moscowInput = (timestamp: string | null) =>
     : "";
 export function OneTimeOrderDeadlinePanel({
   orderId,
+  compact,
+  status,
   onChanged,
 }: {
   orderId: string;
+  compact?: boolean;
+  status?: string;
   onChanged: () => Promise<void>;
 }): React.JSX.Element {
   const [data, setData] = useState<OrderDeadline | null>(null);
@@ -61,6 +66,21 @@ export function OneTimeOrderDeadlinePanel({
       active = false;
     };
   }, [orderId]);
+  if (compact && !isEditing && !error && !needsRefresh && !refreshed) {
+    const overdue = data?.deadlineAt && status !== 'completed' && status !== 'cancelled'
+      && Date.parse(data.deadlineAt) < Date.now();
+    return (
+      <div className={styles.compact}>
+        <span>Срок, МСК</span>
+        <strong data-overdue={overdue || undefined}>
+          {isReading ? 'Загрузка…' : data?.deadlineAt
+            ? (overdue ? 'Просрочен · ' : '') + formatOrderDeadline(data.deadlineAt, new Date().toISOString())
+            : 'Не задан'}
+        </strong>
+        {data?.canEdit && <Button size="sm" variant="ghost" onClick={() => setIsEditing(true)}>Изменить срок</Button>}
+      </div>
+    );
+  }
   return (
     <Surface as="section" padding="md">
       <Stack gap="md">
