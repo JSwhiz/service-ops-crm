@@ -277,6 +277,11 @@ a.listTitle:hover {
   gap: var(--ui-space-2);
 }
 
+@media (max-width: 480px) {
+  .legend { column-gap: var(--ui-space-2); }
+  .legend li { column-gap: var(--ui-space-1); }
+}
+
 .swatch {
   display: inline-block;
   width: 10px;
@@ -1048,4 +1053,9 @@ a.listTitle:hover {
 :global([data-people=edit]) .formActions :global(.ui-button) { min-height: 44px; border-radius: 24px; }
 @media (max-width: 760px) {
   :global([data-dock] [data-people=edit]) .formActions { bottom: var(--ws-dock-height); }
+}
+
+.calendarLine {
+  display: block;
+  overflow-wrap: anywhere;
 }

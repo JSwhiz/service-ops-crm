@@ -1,12 +1,17 @@
-/** Client calendar helpers. All boundaries use the browser's local business day. */
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
+
+// The grid uses plain calendar numbers. Only actual timestamps need a timezone.
+export function moscowInstant(value: string): string {
+  return new Date(value + '+03:00').toISOString();
+}
 
 export const WEEKDAY_LABELS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
 
 const monthFormatter = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const dayFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', weekday: 'short' });
-const dateFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', year: 'numeric' });
 const dateTimeFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 export interface MonthCursor {
@@ -31,8 +36,8 @@ export function toDateKey(date: Date): string {
 }
 
 export function currentMonth(): MonthCursor {
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  const current = moscowDateKey();
+  return { year: Number(current.slice(0, 4)), month: Number(current.slice(5, 7)) };
 }
 
 export function shiftMonth(cursor: MonthCursor, delta: number): MonthCursor {
@@ -55,7 +60,7 @@ export function buildMonthGrid(cursor: MonthCursor): CalendarDay[] {
   const leading = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(cursor.year, cursor.month, 0).getDate();
   const total = Math.ceil((leading + daysInMonth) / 7) * 7;
-  const todayKey = toDateKey(new Date());
+  const todayKey = moscowDateKey();
 
   return Array.from({ length: total }, (_unused, index) => {
     const date = new Date(cursor.year, cursor.month - 1, 1 - leading + index);
@@ -64,9 +69,9 @@ export function buildMonthGrid(cursor: MonthCursor): CalendarDay[] {
   });
 }
 
-/** True when [start, end] (end inclusive, open when null) touches the given local day. */
+/** True when [start, end] (end inclusive, open when null) touches the given Moscow day. */
 export function coversDay(startIso: string, endIso: string | null, day: Date): boolean {
-  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const dayStart = Date.parse(toDateKey(day) + 'T00:00:00+03:00');
   const dayEnd = dayStart + 24 * 60 * 60 * 1000;
   const start = new Date(startIso).getTime();
   const end = endIso ? new Date(endIso).getTime() : Number.POSITIVE_INFINITY;
@@ -77,7 +82,8 @@ export function formatPeriod(startIso: string, endIso: string | null, withTime: 
   const format = (value: string): string =>
     (withTime ? dateTimeFormatter : dateFormatter).format(new Date(value));
   const start = format(startIso);
-  if (!endIso) return `с ${start}, без даты окончания`;
+  const zone = withTime ? '\u00a0МСК' : '';
+  if (!endIso) return `с ${start}${zone}, без даты окончания`;
   const end = format(endIso);
-  return start === end ? start : `${start} — ${end}`;
+  return (start === end ? start : `${start} — ${end}`) + zone;
 }

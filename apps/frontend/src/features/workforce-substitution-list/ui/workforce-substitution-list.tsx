@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { listWorkforceSubstitutions, type WorkforceSubstitutionPage } from '@/entities/workforce-substitution/api/workforce-substitution-client';
 import { ApiError } from '@/shared/api/fetcher';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
-import { formatUiDate } from '@/shared/lib/format-date';
+import { formatPeriod } from '@/features/employee-workspace/ui/employee-calendar';
 import { Alert, Badge, Button, EmptyState, Field, LoadingState, PageHeader, Surface } from '@/shared/ui/foundation';
 import { RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
@@ -25,6 +25,7 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [retry, setRetry] = useState(0);
@@ -55,10 +56,16 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
   }
 
   return <div className={styles.page} data-people={workspacePeople ? "cover" : undefined}>
-    <PageHeader title="Кадровые подмены" description="Сотрудники, периоды и объекты в доступной вам области. Только просмотр." />
-    <RegistryToolbar layout={workspacePeople ? 'workspace' : 'default'} searchValue={q} searchLabel="Поиск кадровых подмен" searchPlaceholder="ФИО сотрудника или название объекта"
+    <PageHeader title="Кадровые подмены" description={workspacePeople ? undefined : "Сотрудники, периоды и объекты в доступной вам области. Только просмотр."} />
+    <RegistryToolbar layout={workspacePeople ? 'workspace' : 'default'} searchValue={q} searchLabel="Поиск кадровых подмен" searchPlaceholder="Сотрудник или объект"
       onSearchChange={(value) => { setQ(value); setPage(1); }} activeFilters={[]} availableFilters={[]} />
-    <Surface padding="md">
+    {workspacePeople && <div className={styles.filterToggle}>
+      <Button variant="ghost" aria-expanded={filtersOpen} aria-controls="cover-filters" onClick={() => setFiltersOpen(value => !value)}>
+        {filtersOpen ? 'Скрыть фильтры' : 'Период и размер страницы'}
+      </Button>
+      <span>Только просмотр</span>
+    </div>}
+    <div id="cover-filters" className={styles.filterPanel} data-open={filtersOpen || undefined}>
       <div className={styles.filters}>
         <Field label="Период с"><DatePicker value={from} max={to || undefined} onChange={(value) => { setFrom(value); setPage(1); }} /></Field>
         <Field label="Период по"><DatePicker value={to} min={from || undefined} onChange={(value) => { setTo(value); setPage(1); }} /></Field>
@@ -66,8 +73,13 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
           <option value="25">25</option><option value="50">50</option>
         </Select></Field>
       </div>
-      {objectId ? <p>Показаны подмены выбранного объекта.</p> : null}
-    </Surface>
+    </div>
+    {objectId ? <p>Показаны подмены выбранного объекта.</p> : null}
+    {(from || to) && <div>
+      <Button variant="ghost" onClick={() => { setFrom(''); setTo(''); setPage(1); }}>
+        {[from && 'С ' + from.split('-').reverse().join('.'), to && 'по ' + to.split('-').reverse().join('.')].filter(Boolean).join(' ')} ×
+      </Button>
+    </div>}
     {!current ? <LoadingState label="Загрузка кадровых подмен…" /> : current.error ? <Alert tone="warning" role="alert">
       <p>{current.error}</p><Button onClick={() => setRetry((value) => value + 1)}>Проверить доступ и повторить</Button>
     </Alert> : current.data ? <>
@@ -79,7 +91,7 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
               <Badge>{statuses[item.status] || 'Статус не определён'}</Badge>
             </div>
             <div className={styles.details}>
-              <span>{formatUiDate(item.startDate, { timeZone: 'Europe/Moscow' })} — {item.endDate ? formatUiDate(item.endDate, { timeZone: 'Europe/Moscow' }) : 'Без окончания'}</span>
+              <span>{formatPeriod(item.startDate, item.endDate, true)}</span>
               {item.object.canView ? <Link href={`/objects/${item.object.id}`}>{item.object.name}</Link> : <span>{item.object.name}</span>}
             </div>
           </Surface>

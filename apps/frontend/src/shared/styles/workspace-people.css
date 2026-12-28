@@ -65,7 +65,7 @@
   border: 0;
   border-radius: 0;
 }
-.person-event:is(:hover,:focus-visible,[aria-pressed=true]) {
+[data-people=profile] button.person-event:is(:hover,:focus-visible,[aria-pressed=true]) {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ui-accent);
 }
@@ -501,8 +501,8 @@
   [data-person] details [data-contacts] a { min-height: 44px; }
   .people-mobile-info { padding-left: 42px; color: var(--ui-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
   [data-person] details { grid-column: 1/-1; }
-  [data-person] details:not([open]) { position: absolute; top: 0; right: 0; }
-  [data-person] details:not([open]) > :not(summary) { display: none; }
+  [data-person] > details:not([open]) { position: absolute; top: 0; right: 0; }
+  [data-person] > details:not([open]) > :not(summary) { display: none; }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
   .people-mobile-count, [data-people=directory] [data-person] {

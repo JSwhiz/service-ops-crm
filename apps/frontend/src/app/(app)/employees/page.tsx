@@ -515,7 +515,7 @@ export default function EmployeesPage(): React.JSX.Element {
             </tbody>
           </DataTable>
 
-          {workspacePeople && <div className="people-mobile-count"><span>Сотрудник · {result.total}</span><span>Объекты</span></div>}
+          {workspacePeople && <div className="people-mobile-count"><span>Сотрудники · {result.total}</span><span>Объекты</span></div>}
           <ul className={styles.mobileList} aria-label="Сотрудники">
             {result.items.map((item) => {
               const contacts = (
