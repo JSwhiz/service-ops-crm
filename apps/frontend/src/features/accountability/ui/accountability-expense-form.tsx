@@ -1,5 +1,6 @@
 'use client';
 
+import { invalidMoney, readMoney } from '@/features/accountability/model/ledger-display';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 
@@ -74,12 +75,13 @@ export function AccountabilityExpenseForm({
     setPendingFiles([]);
   }, [initialExpense]);
 
+  const incomplete = readMoney(amount) === null || !description.trim();
   const handleSave = async (submitAfterSave: boolean): Promise<void> => {
     if (!canSave || (submitAfterSave && !canSubmit) || saveLock.current) return;
-    const normalizedAmount = Number(amount);
+    const normalizedAmount = readMoney(amount);
     const normalizedDescription = description.trim();
 
-    if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+    if (normalizedAmount === null) {
       return;
     }
 
@@ -158,7 +160,7 @@ export function AccountabilityExpenseForm({
                 type="submit"
                 name="intent"
                 value="draft"
-                disabled={isSubmitting || !canSave}
+                disabled={isSubmitting || !canSave || incomplete}
               >
                 {isSubmitting ? 'Сохраняем...' : 'Сохранить черновик'}
               </Button>
@@ -168,7 +170,7 @@ export function AccountabilityExpenseForm({
                 name="intent"
                 value="submit"
                 variant="primary"
-                disabled={isSubmitting || !canSave || !canSubmit}
+                disabled={isSubmitting || !canSave || !canSubmit || incomplete}
               >
                 {isSubmitting ? 'Отправляем...' : 'Отправить'}
               </Button>
@@ -201,12 +203,10 @@ export function AccountabilityExpenseForm({
 
               )}
               <div className={styles.expenseFormGrid}>
-                <Field label="Сумма, ₽" required>
+                <Field label="Сумма, ₽" required error={amount && readMoney(amount) === null ? invalidMoney : undefined}>
                   <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
+                    type="text" inputMode="decimal"
+                    aria-invalid={Boolean(amount) && readMoney(amount) === null}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                     placeholder="0.00"
