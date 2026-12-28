@@ -69,6 +69,7 @@ export async function verifyObjectDetail(context, origin, objectId, { editor = f
     await viewport(390);
     if (editor) {
       await page.goto(origin + '/objects/new');
+      await page.getByRole('region', { name: 'Клин', exact: true }).getByRole('button', { name: 'В форму', exact: true }).click();
       await page.locator('#new-object-name').fill('Рабочая проверка');
       await page.locator('#new-object-address').fill('Тестовый адрес');
       for (const w of [390,768,1130,1280,1600]) {
@@ -112,6 +113,8 @@ export async function verifyObjectDetail(context, origin, objectId, { editor = f
       await page.locator('a[href="#edit-rates"]:visible').click();
       await page.waitForURL(/#edit-rates$/);
       assert.equal(await page.locator('#edit-rates:visible').count(), 1);
+      await page.getByText('Перейти к разделу').click();
+      await page.locator('a[href="#edit-main"]:visible').click();
       const name = page.locator('#edit-main input').first();
       await name.fill('Контроль редактирования');
       await button('Сохранить карточку').click();
@@ -127,7 +130,7 @@ export async function verifyObjectDetail(context, origin, objectId, { editor = f
     await tab('team');
     const roster = page.locator('#team input[type=search]').first();
     await roster.fill('180');
-    await page.getByText('Сотрудник 180', { exact: true }).first().waitFor();
+    await page.locator('#team li').filter({ hasText: 'Сотрудник 180' }).first().waitFor();
     assert.equal(positions, 0);
     assert.equal(await page.locator('a[href$="/edit"]').count(), 0);
     await button('Графики').click();
@@ -159,14 +162,15 @@ export async function verifyObjectDetail(context, origin, objectId, { editor = f
     await page.reload();
     await button('Назначить подмену').click();
     await button('Сохранить подмену').waitFor();
-    await button('Отчёт').click();
+    await page.getByRole('group', { name: 'Действия на сегодня' }).getByRole('link', { name: 'Отчёт', exact: true }).click();
     await page.getByRole('textbox', { name: 'Что сделано за день' }).fill('Рабочий черновик');
-    await page.locator('nav a[href="#team"]:visible').click();
+    await page.locator('nav[aria-label="Разделы объекта"] a[href="#team"]:visible').click();
     await page.goBack();
     await page.locator('#today[data-active]').waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Что сделано за день' }).inputValue(), 'Рабочий черновик');
     console.log('replacement and report return OK');
     plan = true;
+    await page.getByRole('group', { name: 'Действия на сегодня' }).getByRole('link', { name: 'Смены', exact: true }).click();
     await page.reload();
     const shiftSearch = page.getByRole('searchbox', { name: 'Поиск по сменам' });
     await shiftSearch.fill('180');
