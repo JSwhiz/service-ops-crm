@@ -128,15 +128,30 @@ export class ChatRealtimeService implements OnModuleInit, OnModuleDestroy {
     request: IncomingMessage,
     socket: Socket,
   ): Promise<void> {
+    // A denied upgrade is still an HTTP request. Dropping the socket here
+    // turns a normal sign-in failure into a reverse proxy 502.
+    socket.once('error', () => socket.destroy());
+    const key = request.headers['sec-websocket-key'];
+    if (!key || Array.isArray(key)) {
+      this.rejectUpgrade(socket, '400 Bad Request');
+      return;
+    }
+
+    let user: { id: string };
     try {
-      const user = await this.authenticateRequest(request);
-      const key = request.headers['sec-websocket-key'];
-
-      if (!key || Array.isArray(key)) {
-        socket.destroy();
-        return;
+      user = await this.authenticateRequest(request);
+    } catch (error) {
+      if (error instanceof UnauthorizedException || error instanceof URIError) {
+        this.rejectUpgrade(socket, '401 Unauthorized');
+      } else {
+        this.logger.warn('Chat realtime authentication unavailable');
+        this.rejectUpgrade(socket, '503 Service Unavailable');
       }
+      return;
+    }
 
+    if (socket.destroyed || !socket.writable) return;
+    try {
       const accept = createHash('sha1')
         .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
         .digest('base64');
@@ -173,14 +188,15 @@ export class ChatRealtimeService implements OnModuleInit, OnModuleDestroy {
       });
       socket.on('close', () => this.clients.delete(client));
       socket.on('error', () => this.clients.delete(client));
-    } catch (error) {
-      if (!(error instanceof UnauthorizedException)) {
-        this.logger.warn(
-          `Chat realtime upgrade failed: ${error instanceof Error ? error.message : 'unknown error'}`,
-        );
-      }
+    } catch {
+      this.logger.warn('Chat realtime connection failed after upgrade');
       socket.destroy();
     }
+  }
+
+  private rejectUpgrade(socket: Socket, status: '400 Bad Request' | '401 Unauthorized' | '503 Service Unavailable'): void {
+    if (socket.destroyed || !socket.writable) return;
+    socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: 0\r\n\r\n`);
   }
 
   private async authenticateRequest(request: IncomingMessage): Promise<{
@@ -201,7 +217,15 @@ export class ChatRealtimeService implements OnModuleInit, OnModuleDestroy {
       throw new UnauthorizedException('Missing realtime auth token');
     }
 
-    const payload = await this.jwtService.verifyAsync<{ sub: string }>(token);
+    let payload: { sub: string };
+    try {
+      payload = await this.jwtService.verifyAsync<{ sub: string }>(token);
+    } catch (error) {
+      if (error instanceof Error && ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) {
+        throw new UnauthorizedException('Invalid realtime auth token');
+      }
+      throw error;
+    }
     const user = await this.loadRealtimeActor(payload.sub);
 
     if (!user) {

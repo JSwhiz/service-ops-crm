@@ -1,3 +1,4 @@
+import { collectDashboardRows, taskDay } from './dashboard-data';
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
@@ -13,7 +14,6 @@ import {
 } from "../one-time-orders/utils/one-time-order-attendance-signals";
 import { PrismaService } from "../prisma/prisma.service";
 import {
-  TaskListResponseDto,
   TaskResponseDto,
 } from "../tasks/dto/task-response.dto";
 import { TasksService } from "../tasks/tasks.service";
@@ -146,7 +146,7 @@ export class ManagerDashboardService {
     private readonly oneTimeOrdersService: OneTimeOrdersService,
   ) {}
 
-  async getDashboard(user: CurrentAuthUser): Promise<ManagerDashboardResponse> {
+  async getDashboard(user: CurrentAuthUser, fullQueue = false): Promise<ManagerDashboardResponse> {
     assertDashboardAccess(
       user,
       "manager",
@@ -188,34 +188,25 @@ export class ManagerDashboardService {
       ),
       dashboardSection(
         () =>
-          this.tasksService.listTasks(user, {
-            page: 1,
-            limit: 100,
-            sortBy: "dueAt",
-            sortDirection: "asc",
-          }),
+          collectDashboardRows(page => this.tasksService.listTasks(user, {
+        page, limit: 100, sortBy: 'dueAt', sortDirection: 'asc',
+      }, true)),
         [],
       ),
       dashboardSection(
         () =>
-          this.oneTimeOrdersService.listOrders(user, {
-            page: 1,
-            limit: 100,
-            managerUserId: user.id,
-            sortBy: "executionStartDate",
-            sortDirection: "asc",
-          }),
-        { items: [], total: 0, page: 1, limit: 100, totalPages: 0 },
+          collectDashboardRows(page => this.oneTimeOrdersService.listOrders(user, {
+          page, limit: 100, managerUserId: user.id, sortBy: 'executionStartDate', sortDirection: 'asc',
+        }, true)),
+        [],
       ),
     ]);
 
     const objects: ObjectResponseDto[] = Array.isArray(objectsResult)
       ? objectsResult
       : objectsResult.items;
-    const tasks = Array.isArray(tasksResult)
-      ? tasksResult
-      : (tasksResult as TaskListResponseDto).items;
-    const openOrders = ordersResult.items.filter(
+    const tasks = tasksResult;
+    const openOrders = ordersResult.filter(
       (order) => !["completed", "cancelled"].includes(order.status),
     );
     const todayOrders = openOrders.filter((order) =>
@@ -272,7 +263,7 @@ export class ManagerDashboardService {
       .sort((a, b) => {
         const rank = (task: TaskResponseDto): number => {
           if (isMine(task, user.id) && task.isOverdue) return 0;
-          if (isMine(task, user.id) && dateKey(task.dueAt) === now.date)
+          if (isMine(task, user.id) && taskDay(task.dueAt) === now.date)
             return 1;
           if (isMine(task, user.id) && task.dueAt) return 2;
           if (isMine(task, user.id)) return 3;
@@ -347,12 +338,12 @@ export class ManagerDashboardService {
           item.issues.includes("order_attendance_missing"),
         ).length,
         myTasksToday: relevantTasks.filter(
-          (task) => isMine(task, user.id) && dateKey(task.dueAt) === now.date,
+          (task) => isMine(task, user.id) && taskDay(task.dueAt) === now.date,
         ).length,
       },
       attention: {
         total: attention.length,
-        items: attention.slice(0, PREVIEW_LIMIT),
+        items: fullQueue ? attention : attention.slice(0, 5),
       },
       objects: {
         total: mappedObjects.length,

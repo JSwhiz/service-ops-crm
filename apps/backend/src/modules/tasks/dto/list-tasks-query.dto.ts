@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import {
   IsIn,
+  IsDateString,
+  Matches,
   IsInt,
   IsOptional,
   IsString,
@@ -11,6 +13,11 @@ import {
 import { TASK_STATUSES } from '../types/task-status.type';
 
 export class ListTasksQueryDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  openDueOn?: string;
+
   @IsOptional()
   @IsString()
   q?: string;

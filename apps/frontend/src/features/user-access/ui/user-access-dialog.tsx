@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getUserAccess, previewUserAccess, saveUserAccess } from '@/entities/user-access/api/user-access-client';
@@ -217,12 +218,13 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
       description={detail ? `${detail.user.login} · ${detail.user.isActive ? 'Активен' : 'Неактивен'} · ${detail.user.roleCodes.map(getUserRoleLabel).join(', ')}` : 'Загрузка данных пользователя…'}
       onOpenChange={(open) => { if (!open) void allowExit().then((allowed) => { if (allowed) onClose(); }); }}
       footer={<div className={styles.footer}>
-        <span className="ui-text-muted">{Object.keys(changes).length ? `Правил в черновике: ${Object.keys(changes).length}` : 'Несохранённых правил нет'}</span>
+        {workspaceSystem && detail && <strong className="access-recipient">{detail.user.fullName || detail.user.login}</strong>}
+        {(!workspaceSystem || dirty) && <span className="ui-text-muted">{Object.keys(changes).length ? `Правил в черновике: ${Object.keys(changes).length}` : 'Несохранённых правил нет'}</span>}
         <Button variant="ghost" disabled={busy} onClick={() => { void allowExit().then((allowed) => { if (allowed) onClose(); }); }}>Закрыть</Button>
-        {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
+        {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length || !Object.keys(changes).length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
       </div>}
     >
-      <div className={`${styles.stack} ${styles.dialogBody}`} ref={bodyRef}>
+      <div data-access-editor={workspaceSystem || undefined} className={`${styles.stack} ${styles.dialogBody}`} ref={bodyRef}>
         {error ? <div ref={errorRef} tabIndex={-1}><Alert tone="danger" role="alert" action={conflict || !detail ? <Button disabled={busy || loading} onClick={reloadDetail}>Обновить данные для сравнения</Button> : undefined}>{error}</Alert></div> : null}
         {notice ? <Alert tone="info" role="status">{notice}</Alert> : null}
         {capabilitiesRefreshError ? <Alert tone="warning" role="status" action={<Button disabled={busy} onClick={() => { void refreshUser({ force: true }).catch(() => undefined); }}>Обновить права сессии</Button>}>{capabilitiesRefreshError}</Alert> : null}
@@ -245,7 +247,7 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
                 try { await refreshUser({ force: true }); }
                 catch { setNotice('Запрет снят на сервере. Повторите обновление прав сессии; снимать запрет повторно не требуется.'); }
               }} /> : null}
-            <Alert tone="info">Каталог зарегистрирован в серверной политике. Это не подтверждает подключение всех действий и каналов. Персональное правило не отменяет согласования, ограничения статуса и денежные правила.</Alert>
+            <details><summary>Как действуют правила доступа</summary><Alert tone="info">Каталог зарегистрирован в серверной политике. Это не подтверждает подключение всех действий и каналов. Персональное правило не отменяет согласования, ограничения статуса и денежные правила.</Alert></details>
             <div className={styles.filters}>
               <SearchField label="Поиск права в полном каталоге" placeholder="Название права или действия…" value={query} onChange={setQuery} />
               <Select aria-label="Фильтр действующих прав" value={filter} onChange={(event) => setFilter(event.target.value)}>

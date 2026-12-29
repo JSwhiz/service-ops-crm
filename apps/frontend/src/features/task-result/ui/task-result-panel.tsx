@@ -120,7 +120,7 @@ export function TaskResultPanel({
 
   return (
     <AccessSnapshotBoundary blocked={concealPanel}>
-    <Surface as="section" padding="md" className={taskStyles.taskCompletionPanel}>
+    <Surface as="section" id="task-result" tabIndex={-1} padding="md" className={taskStyles.taskCompletionPanel}>
       {confirmDialog}
       <div className="ui-section-header">
         <div>

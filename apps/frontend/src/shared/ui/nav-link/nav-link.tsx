@@ -10,11 +10,14 @@ import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boun
 
 interface NavLinkProps {
   href: string;
+  active?: boolean;
   label: string;
+  accessibleName?: string;
   icon?: React.ReactNode;
   className?: string;
-  onNavigate?: () => void;
+  onNavigate?: (sameSection: boolean) => void;
   showTooltip?: boolean;
+  replace?: boolean;
 }
 
 interface TooltipPosition {
@@ -26,11 +29,14 @@ const TOOLTIP_DELAY_MS = 320;
 
 export function NavLink({
   href,
+  active,
   label,
+  accessibleName,
   icon,
   className,
   onNavigate,
   showTooltip = true,
+  replace,
 }: NavLinkProps): React.JSX.Element {
   const pathname = usePathname();
   const blocked = useContext(AccessSnapshotBlockedContext);
@@ -40,7 +46,7 @@ export function NavLink({
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tooltipId = useId();
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
-  const isActive = pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
+  const isActive = active ?? (pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`)));
 
   const clearTooltipTimer = (): void => {
     if (tooltipTimerRef.current) {
@@ -90,8 +96,15 @@ export function NavLink({
       <Link
         ref={linkRef}
         href={href}
-        onNavigate={onNavigate}
-        aria-label={label}
+        replace={replace}
+        onNavigate={event => {
+          if (!onNavigate) return;
+          // Re-selecting this section dismisses the drawer without clearing filters.
+          const sameSection = Boolean(replace && pathname === href);
+          if (sameSection) event.preventDefault();
+          onNavigate(sameSection);
+        }}
+        aria-label={accessibleName ?? label}
         aria-current={isActive ? 'page' : undefined}
         aria-describedby={tooltipPosition && !blocked ? tooltipId : undefined}
         className={cn(

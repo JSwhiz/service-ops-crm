@@ -1,5 +1,9 @@
 'use client';
 
+import { formatUiDate } from '@/shared/lib/format-date';
+import { inventoryPeriod } from '@/shared/lib/inventory-presentation';
+
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -97,6 +101,9 @@ export default function InventoryItemDetailPage({
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [movementFor, setMovementFor] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const filterCount = [movementType, movementStatus, selectedObjectId, selectedOrderId, dateFrom, dateTo].filter(Boolean).length;
   const [movementPage, setMovementPage] = useState(1);
   const [movementTotal, setMovementTotal] = useState(0);
   const [movementTotalPages, setMovementTotalPages] = useState(0);
@@ -152,7 +159,9 @@ export default function InventoryItemDetailPage({
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(
-            getErrorMessage(loadError, 'Не удалось загрузить карточку расходника.'),
+            loadError instanceof ApiError && [403, 404].includes(loadError.statusCode)
+              ? 'Позиция не найдена или недоступна.'
+              : 'Не удалось загрузить карточку расходника.',
           );
         }
       })
@@ -230,8 +239,7 @@ export default function InventoryItemDetailPage({
       ...(movementStatus ? { status: movementStatus } : {}),
       ...(selectedObjectId ? { objectId: selectedObjectId } : {}),
       ...(selectedOrderId ? { oneTimeOrderId: selectedOrderId } : {}),
-      ...(dateFrom ? { dateFrom } : {}),
-      ...(dateTo ? { dateTo } : {}),
+      ...inventoryPeriod(dateFrom, dateTo),
       page: movementPage,
       limit: 20,
     })
@@ -371,130 +379,7 @@ export default function InventoryItemDetailPage({
     </div>
   );
 
-  return (
-    <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-      <BackLink href="/inventory">Расходники</BackLink>
-      {visiblePhotoAcknowledgement ? <Alert tone="success" role="status" title="Фото прикреплено">Повторная загрузка не требуется.</Alert> : null}
-      {loadedAccessRevision !== accessRevision && !error ? <LoadingState label="Проверка доступа к расходнику…" /> : null}
-      {error ? <Alert tone="danger" action={<Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert> : null}
-      <AccessSnapshotBoundary blocked={Boolean(error) || loadedAccessRevision !== accessRevision}>
-
-      {isLoading ? (
-        <LoadingState label="Загружаем позицию…" />
-      ) : item ? (
-        <div className="ui-stack ui-stack--lg">
-          <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
-            <div className="ui-section-header">
-              <div>
-                <div className="hero-title">{item.name}</div>
-                <div className="hero-meta">
-                  {item.category} · {item.unit} · версия {item.version}
-                </div>
-              </div>
-              <div className="ui-inline">
-                <StatusBadge
-                  status={item.isActive ? 'active' : 'archived'}
-                >
-                  {item.isActive ? 'Активна' : 'Удалена'}
-                </StatusBadge>
-                {item.capabilities.canEditCatalog && item.isActive ? (
-                  <Button
-                    onClick={() => setIsEditing((value) => !value)}
-                  >
-                    {isEditing ? 'Закрыть редактор' : 'Редактировать'}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="ui-detail-grid">
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Текущий остаток</div>
-                <div className="ui-detail-value">
-                  {formatInventoryQuantity(item.currentStock, item.unit)}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Максимальная цена поставки</div>
-                <div className="ui-detail-value">
-                  {item.currentUnitPrice === null
-                    ? 'Нет применённых приходов'
-                    : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Оценка остатка</div>
-                <div className="ui-detail-value">
-                  {item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Создал</div>
-                <div className="ui-detail-value">
-                  {getUserDisplayName(item.createdBy)}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Создано</div>
-                <div className="ui-detail-value">
-                  {new Date(item.createdAt).toLocaleString('ru-RU')}
-                </div>
-              </div>
-              <div className="ui-detail-field">
-                <div className="ui-detail-label">Изменено</div>
-                <div className="ui-detail-value">
-                  {new Date(item.updatedAt).toLocaleString('ru-RU')}
-                </div>
-              </div>
-            </div>
-
-            {item.summary ? <FactStrip
-              aria-label="Движения по позиции"
-              items={[
-                { key: 'all', label: 'Все движения', value: item.summary.movementsCount },
-                { key: 'receipts', label: 'Приходы', value: item.summary.receiptsCount },
-                { key: 'issues', label: 'Выдачи', value: item.summary.issuesCount },
-                { key: 'returns', label: 'Возвраты', value: item.summary.returnsCount },
-                { key: 'writeoffs', label: 'Списания', value: item.summary.writeoffsCount },
-                { key: 'adjustments', label: 'Корректировки', value: item.summary.adjustmentsCount },
-              ]}
-            /> : null}
-
-            <div className="ui-detail-field">
-              <div className="ui-detail-label">Примечание</div>
-              <div className="ui-detail-value">{item.notes || 'Не указано'}</div>
-            </div>
-          </Surface>
-
-          {directEdit && !isEditing && item.isActive && !item.capabilities.canEditCatalog ? (
-            <Alert tone="warning" role="status">У вас нет права редактировать позицию.</Alert>
-          ) : null}
-
-          {confirmation?.action === 'delete' && !item.capabilities.canDelete ? (
-            <Alert tone="warning" role="status">У вас больше нет права удалить эту позицию.</Alert>
-          ) : null}
-          {confirmation?.action === 'restore' && !(item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
-            <Alert tone="warning" role="status">У вас больше нет права восстановить эту позицию.</Alert>
-          ) : null}
-
-          {isEditing && item.isActive ? (
-            <InventoryItemEditor
-              key={`${item.id}:${item.version}`}
-              item={item}
-              canSave={item.capabilities.canEditCatalog && loadedAccessRevision === accessRevision && !error}
-              onSaved={(updated) => {
-                if (isSavedWithoutAccess(updated)) {
-                  showSavedCatalogAction('Изменения сохранены');
-                  return;
-                }
-                setItem(updated);
-                setItemActionError(null);
-              }}
-              onClose={() => setIsEditing(false)}
-            />
-          ) : null}
-
-          {item.capabilities.canEditCatalog || item.capabilities.canDelete || (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
+  const management = item && (item.capabilities.canEditCatalog || item.capabilities.canDelete || (item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
             <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
               <div className="ui-section-header">
                 <div>
@@ -597,11 +482,156 @@ export default function InventoryItemDetailPage({
                 </div>
               ) : null}
             </Surface>
+          ) : null);
+
+  const stockMetadata = item && (
+    <>
+      {workspaceResources && <div className="ui-detail-field"><div className="ui-detail-label">Версия</div><div className="ui-detail-value">{item.version}</div></div>}
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Создал</div>
+        <div className="ui-detail-value">
+          {getUserDisplayName(item.createdBy)}
+        </div>
+      </div>
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Создано</div>
+        <div className="ui-detail-value">
+          {formatUiDate(item.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
+        </div>
+      </div>
+      <div className="ui-detail-field">
+        <div className="ui-detail-label">Изменено</div>
+        <div className="ui-detail-value">
+          {formatUiDate(item.updatedAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
+      {(!workspaceResources || isLoading || error || loadedAccessRevision !== accessRevision || !item) && <BackLink href="/inventory">Расходники</BackLink>}
+      {visiblePhotoAcknowledgement ? <Alert tone="success" role="status" title="Фото прикреплено">Повторная загрузка не требуется.</Alert> : null}
+      {loadedAccessRevision !== accessRevision && !error ? <LoadingState label="Проверка доступа к расходнику…" /> : null}
+      {error ? <Alert tone="danger" action={<Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert> : null}
+      <AccessSnapshotBoundary blocked={Boolean(error) || loadedAccessRevision !== accessRevision}>
+
+      {isLoading ? (
+        <LoadingState label="Загружаем позицию…" />
+      ) : item ? (
+        <div className="ui-stack ui-stack--lg" data-stock-card={workspaceResources || undefined}>
+          <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
+            <div className="ui-section-header">
+              <div>
+                {workspaceResources ? <div className="resource-title">
+                  <BackLink href="/inventory" aria-label="Расходники" title="Расходники">Расходники</BackLink>
+                  <h1 className="hero-title">{item.name}</h1>
+                </div> : <div className="hero-title">{item.name}</div>}
+                <div className="hero-meta">
+                  {item.category} · {item.unit} {!workspaceResources && <>· версия {item.version}</>}
+                </div>
+              </div>
+              <div className="ui-inline">
+                <StatusBadge
+                  status={item.isActive ? 'active' : 'archived'}
+                >
+                  {item.isActive ? 'Активна' : 'Удалена'}
+                </StatusBadge>
+                {item.capabilities.canEditCatalog && item.isActive ? (
+                  <Button
+                    onClick={() => setIsEditing((value) => !value)}
+                  >
+                    {isEditing ? 'Закрыть редактор' : 'Редактировать'}
+                  </Button>
+                ) : null}
+                {workspaceResources && item.isActive && item.capabilities.canCreateMovement && (
+                  <Button variant="primary" aria-expanded={movementFor === item.id} aria-controls="stock-movement"
+                    onClick={() => setMovementFor(current => current === item.id ? null : item.id)}>
+                    {movementFor === item.id ? 'Свернуть движение' : 'Движение'}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="ui-detail-grid">
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Текущий остаток</div>
+                <div className="ui-detail-value">
+                  {formatInventoryQuantity(item.currentStock, item.unit)}
+                </div>
+              </div>
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Цена последнего прихода</div>
+                <div className="ui-detail-value">
+                  {item.currentUnitPrice === null
+                    ? 'Нет применённых приходов'
+                    : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
+                </div>
+              </div>
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Оценка остатка</div>
+                <div className="ui-detail-value">
+                  {item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽
+                </div>
+              </div>
+              {!workspaceResources && stockMetadata}
+            </div>
+
+            <StockDetails>
+              {workspaceResources && <div className="ui-detail-grid">{stockMetadata}</div>}
+              {item.summary ? <FactStrip
+                aria-label="Движения по позиции"
+                items={[
+                  { key: 'all', label: 'Все движения', value: item.summary.movementsCount },
+                  { key: 'receipts', label: 'Приходы', value: item.summary.receiptsCount },
+                  { key: 'issues', label: 'Выдачи', value: item.summary.issuesCount },
+                  { key: 'returns', label: 'Возвраты', value: item.summary.returnsCount },
+                  { key: 'writeoffs', label: 'Списания', value: item.summary.writeoffsCount },
+                  { key: 'adjustments', label: 'Корректировки', value: item.summary.adjustmentsCount },
+                ]}
+              /> : null}
+            </StockDetails>
+            {(!workspaceResources || item.notes) && (
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Примечание</div>
+                <div className="ui-detail-value">{item.notes || 'Не указано'}</div>
+              </div>
+            )}
+          </Surface>
+
+          {directEdit && !isEditing && item.isActive && !item.capabilities.canEditCatalog ? (
+            <Alert tone="warning" role="status">У вас нет права редактировать позицию.</Alert>
           ) : null}
 
+          {confirmation?.action === 'delete' && !item.capabilities.canDelete ? (
+            <Alert tone="warning" role="status">У вас больше нет права удалить эту позицию.</Alert>
+          ) : null}
+          {confirmation?.action === 'restore' && !(item.capabilities.canRestore ?? item.capabilities.canDelete) ? (
+            <Alert tone="warning" role="status">У вас больше нет права восстановить эту позицию.</Alert>
+          ) : null}
+
+          {isEditing && item.isActive ? (
+            <InventoryItemEditor
+              key={`${item.id}:${item.version}`}
+              item={item}
+              canSave={item.capabilities.canEditCatalog && loadedAccessRevision === accessRevision && !error}
+              onSaved={(updated) => {
+                if (isSavedWithoutAccess(updated)) {
+                  showSavedCatalogAction('Изменения сохранены');
+                  return;
+                }
+                setItem(updated);
+                setItemActionError(null);
+              }}
+              onClose={() => setIsEditing(false)}
+            />
+          ) : null}
+
+          {!workspaceResources && management}
           {referencesError ? <Alert tone="warning" role="alert">Списки объектов и заказов не загрузились. Обновите страницу перед выбором назначения движения.</Alert> : null}
 
           {item.isActive ? <AccessSnapshotBoundary blocked={!item.capabilities.canCreateMovement}>
+            <MovementArea open={movementFor === item.id}>
             <InventoryMovementForm
               key={item.id}
               items={[item]}
@@ -634,6 +664,7 @@ export default function InventoryItemDetailPage({
                 setMovementReloadKey((value) => value + 1);
               }}
             />
+            </MovementArea>
           </AccessSnapshotBoundary> : null}
 
           {canViewMovementHistory ? (
@@ -642,10 +673,16 @@ export default function InventoryItemDetailPage({
                 <div className="ui-section-header">
                   <div>
                     <div className="ui-section-title">История движений</div>
-                    <div className="ui-text-muted">{isMovementsLoading ? 'Обновляем историю…' : `Найдено записей: ${movementTotal}`}</div>
+                    <div className="ui-text-muted">{isMovementsLoading ? 'Обновляем историю…' : movementError ? null : `Найдено записей: ${movementTotal}`}</div>
                   </div>
+                  {workspaceResources && (
+                    <Button variant="ghost" aria-expanded={showFilters} aria-controls="movement-filters"
+                      onClick={() => setShowFilters(value => !value)}>
+                      Фильтры{filterCount ? ` · ${filterCount}` : ''}
+                    </Button>
+                  )}
                 </div>
-                <div className="ui-detail-grid">
+                <div className="ui-detail-grid" id="movement-filters" hidden={workspaceResources && !showFilters}>
                   <label>
                     <div className="ui-detail-label">Тип</div>
                     <Select
@@ -753,6 +790,12 @@ export default function InventoryItemDetailPage({
                 onPageChange={setMovementPage} /> : null}
             </>
           ) : null}
+          {workspaceResources && management && (item.isActive && !confirmation && !itemActionError ? (
+            <details className="ws-remove">
+              <summary>Управление карточкой</summary>
+              {management}
+            </details>
+          ) : management)}
         </div>
       ) : (
         <Surface padding="md">Расходник не найден.</Surface>
@@ -760,4 +803,21 @@ export default function InventoryItemDetailPage({
       </AccessSnapshotBoundary>
     </div>
   );
+}
+
+
+function StockDetails({ children }: { children: React.ReactNode }) {
+  if (!workspaceResources) return <>{children}</>;
+  return (
+    <details className="ws-stock-details">
+      <summary>Сведения и статистика движений</summary>
+      {children}
+    </details>
+  );
+}
+
+function MovementArea({ open, children }: { open: boolean; children: React.ReactNode }) {
+  if (!workspaceResources) return <>{children}</>;
+  // Keep the authorized form mounted so collapsing it preserves its draft and attachments.
+  return <div id="stock-movement" hidden={!open}>{children}</div>;
 }

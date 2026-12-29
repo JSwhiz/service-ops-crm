@@ -1,12 +1,13 @@
 'use client';
 
+import { formatUiDate } from '@/shared/lib/format-date';
 import React from 'react';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 
 import type { InventoryMovement, InventoryItem } from '@/entities/inventory/model/inventory.types';
 import { getUserDisplayName } from '@/shared/lib/display-name';
 import {
-  formatInventoryQuantity,
+  formatInventoryQuantity, inventoryPostingLabel,
   getInventoryMovementTypeLabel,
 } from '@/shared/lib/inventory-presentation';
 import { AttachmentPreviewList } from '@/shared/ui/media-entry/attachment-preview-list';
@@ -67,7 +68,7 @@ export function OneTimeOrderInventoryPanel({
                       movement.quantity,
                       movement.inventoryItem.unit,
                     )}
-                    {' · '}{movement.status === 'applied' ? 'Проведено' : movement.status === 'cancelled' ? 'Отменено' : 'Не проведено'}
+                    {' · '}{inventoryPostingLabel(movement.status)}
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
@@ -75,7 +76,7 @@ export function OneTimeOrderInventoryPanel({
                     {movement.totalAmountSnapshot.toLocaleString('ru-RU')} ₽
                   </strong>
                   <div className="ui-text-muted">
-                    {new Date(movement.createdAt).toLocaleString('ru-RU')}
+                    {formatUiDate(movement.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'}
                   </div>
                 </div>
               </div>

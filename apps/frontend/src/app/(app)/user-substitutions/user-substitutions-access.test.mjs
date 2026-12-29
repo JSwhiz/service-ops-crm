@@ -11,8 +11,9 @@ test('create discovery is server-projected and fails closed during revision refr
   assert.match(page, /loadedScope === scope && !loading && !error/);
   assert.match(page, /list\?\.capabilities\?\.canCreate === true/);
   assert.match(page, /actions=\{canCreate \?/);
-  assert.match(page, /accessCurrent && list\?\.items\.map/);
-  assert.match(page, /accessCurrent && list \? <TablePagination/);
+  assert.match(page, /const records = accessCurrent \? list\?\.items\.filter/);
+  assert.match(page, /accessCurrent && records\?\.map/);
+  assert.match(page, /accessCurrent && list && \(!workspaceSystem \|\| list\.total > 0\) \? <TablePagination/);
   assert.doesNotMatch(page, /roleCodes|permissionCodes/);
   assert.match(page, /list\?\.capabilities\?\.canCreateForOthers === true/);
 });

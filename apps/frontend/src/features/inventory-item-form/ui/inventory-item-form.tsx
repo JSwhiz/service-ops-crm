@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 
@@ -123,9 +124,9 @@ export function InventoryItemForm({
   };
 
   return (
-    <FormDialog
+    <FormDialog requiredHint={canCreateInventoryItem && !didCreate} workspace={workspaceResources}
       open
-      title="Новая номенклатура"
+      title={workspaceResources ? 'Новый расходник' : 'Новая номенклатура'}
       size="regular"
       busy={isSaving}
       dirty={draft.dirty}
@@ -156,8 +157,8 @@ export function InventoryItemForm({
           Позиция создана.{createdHref ? <> <a href={createdHref}>Открыть карточку</a></> : ' Доступ к карточке изменился.'}
         </Alert>
       ) : canCreateInventoryItem ? (
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
-          <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>
+        <form data-workspace-form={workspaceResources || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
+          {!workspaceResources && <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>}
           <div className={styles.fields}>
             <Field label="Название" required className={styles.fullWidth}>
               <input

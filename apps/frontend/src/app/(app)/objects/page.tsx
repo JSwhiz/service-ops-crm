@@ -15,7 +15,9 @@ import type { ServiceObject } from '@/entities/object/model/object.types';
 import { classifyObjectRegistrySignal, objectRegistryCutoffs } from '@/entities/object/lib/object-registry-signal';
 import { objectArchiveCounts, parseObjectArchiveState } from '@/entities/object/lib/object-registry-archive';
 import { WorkspaceTabs } from '@/shared/ui/workspace-tabs/workspace-tabs';
-import { ObjectListTable } from '@/features/object-list/ui/object-list-table';
+import { workspaceRegistry, useRegistryPhone } from '@/features/object-list/ui/workspace';
+import { Drawer } from '@/shared/ui/overlays';
+import { ObjectListTable, ObjectSort } from '@/features/object-list/ui/object-list-table';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { RegistryToolbar, type ActiveRegistryFilter, type AvailableRegistryFilter } from '@/shared/ui/registry-filters/registry-toolbar';
@@ -23,8 +25,8 @@ import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 
 import styles from './objects-registry.module.css';
-import { Alert, Button } from '@/shared/ui/foundation';
-import { PlusIcon } from '@/shared/ui/icons/icons';
+import { Alert, Button, IconButton } from '@/shared/ui/foundation';
+import { FilterIcon, PlusIcon } from '@/shared/ui/icons/icons';
 import { CreateNavigationLink } from '@/shared/create-navigation';
 
 const PAGE_LIMIT = 20;
@@ -123,6 +125,7 @@ async function filterByOperationalIssue(items: ServiceObject[], issue: ObjectIss
 }
 
 export default function ObjectsPage(): React.JSX.Element {
+  const phone = useRegistryPhone();
   const { user } = useAuth();
   const accessRevision = useAccessRevision();
   const router = useRouter();
@@ -139,6 +142,7 @@ export default function ObjectsPage(): React.JSX.Element {
   const sortBy = parseSortBy(searchParams.get('sortBy'));
   const sortDirection = searchParams.get('sortDirection') === 'asc' ? 'asc' : 'desc';
 
+  const [compact, setCompact] = useState(false);
   const [searchInput, setSearchInput] = useState(query);
   const [result, setResult] = useState<ObjectListPage>({ items: [], page: 1, limit: pageSize, total: 0, totalPages: 0 });
   const [signalSnapshot, setSignalSnapshot] = useState<{
@@ -155,14 +159,18 @@ export default function ObjectsPage(): React.JSX.Element {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const allowCreateObject = user?.capabilities?.canCreateObject ?? false;
 
-  const replaceQuery = (updates: Record<string, string | null>): void => {
+  const queryHref = (updates: Record<string, string | null>): string => {
     const next = new URLSearchParams(searchParams.toString());
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     const serialized = next.toString();
-    router.replace(serialized ? `${pathname}?${serialized}` : pathname, { scroll: false });
+    return serialized ? `${pathname}?${serialized}` : pathname;
+  };
+
+  const replaceQuery = (updates: Record<string, string | null>): void => {
+    router.replace(queryHref(updates), { scroll: false });
   };
 
   useEffect(() => setSearchInput(query), [query]);
@@ -174,7 +182,7 @@ export default function ObjectsPage(): React.JSX.Element {
       replaceQuery({ q: nextQuery || null, page: null });
     }, 300);
     return () => window.clearTimeout(timeout);
-  }, [searchInput, query]);
+  }, [searchInput, query, searchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,24 +286,53 @@ export default function ObjectsPage(): React.JSX.Element {
     }] : []),
   ];
 
+  const sort = (field: ObjectSortField, direction: 'asc' | 'desc') =>
+    replaceQuery({ sortBy: field, sortDirection: direction, page: null });
+  const createAction = allowCreateObject ? (
+    <CreateNavigationLink title="Создать объект" className="ui-button ui-button--primary" href="/objects/new">
+      <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span><span className={workspaceRegistry ? styles.createLabel : undefined}>Создать объект</span>
+    </CreateNavigationLink>
+  ) : null;
+  const filtersOpen = workspaceRegistry && searchParams.get('filters') === 'open';
+  const filterOrigin = React.useRef(false);
+  const closeFilters = () => {
+    if (filterOrigin.current) router.back();
+    else replaceQuery({ filters: null });
+  };
+  const filterCount = activeFilters.length;
+  const counts = resultScope === searchScope && !error ? result.archiveCounts : undefined;
+  const toolbar = (
+    <RegistryToolbar
+      layout={workspaceRegistry ? 'workspace' : 'default'}
+      searchValue={searchInput}
+      searchLabel="Поиск по объектам"
+      searchPlaceholder={workspaceRegistry ? 'Название, адрес или имя' : 'Найти объект по названию, адресу, ответственному или менеджеру'}
+      onSearchChange={setSearchInput}
+      activeFilters={phone ? [] : activeFilters}
+      availableFilters={phone ? [] : availableFilters}
+      actions={phone ? (
+        <IconButton title="Фильтры" aria-label={`Фильтры, выбрано: ${filterCount}`} aria-haspopup="dialog"
+          aria-expanded={filtersOpen} onClick={() => {
+            filterOrigin.current = true;
+            router.push(queryHref({ filters: 'open', q: searchInput.trim() || null, ...(query === searchInput.trim() ? {} : { page: null }) }), { scroll: false });
+          }}>
+          <FilterIcon size={20} />
+        </IconButton>
+      ) : !workspaceRegistry ? createAction : undefined}
+    />
+  );
+  const pending = isLoading || (!error && resultScope !== searchScope);
+  const reset = () => {
+    setSearchInput('');
+    replaceQuery({ q: null, issue: null, status: null, page: null });
+  };
+
   return (
-    <div className={`ui-page object-registry ${styles.page}`}>
-      <h1 className={styles.pageTitle}>Объекты</h1>
-      <RegistryToolbar
-        searchValue={searchInput}
-        searchLabel="Поиск по объектам"
-        searchPlaceholder="Найти объект по названию, адресу, ответственному или менеджеру"
-        onSearchChange={setSearchInput}
-        activeFilters={activeFilters}
-        availableFilters={availableFilters}
-        actions={
-          allowCreateObject ? (
-            <CreateNavigationLink className="ui-button ui-button--primary" href="/objects/new">
-              <span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Создать объект
-            </CreateNavigationLink>
-          ) : null
-        }
-      />
+    <div className={`ui-page object-registry ${styles.page}`} data-pilot={workspaceRegistry || undefined} data-compact={workspaceRegistry && compact || undefined}>
+      <h1 className={styles.pageTitle}>
+        Объекты{workspaceRegistry && !pending && !error && <span aria-label={`Найдено: ${result.total}`}>{result.total}</span>}
+      </h1>
+      {!workspaceRegistry && toolbar}
       <div className={styles.viewBar}>
         <div className={styles.tabs}>
           <WorkspaceTabs
@@ -303,8 +340,8 @@ export default function ObjectsPage(): React.JSX.Element {
             label="Состояние объектов"
             value={archiveState}
             items={[
-              { value: 'active', label: `Действующие (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.active : '…'})` },
-              { value: 'archived', label: `Архив (${resultScope === searchScope && result.archiveCounts ? result.archiveCounts.archived : '…'})` },
+              { value: 'active', label: `Действующие (${counts?.active ?? '…'})` },
+              { value: 'archived', label: `Архив (${counts?.archived ?? '…'})` },
             ]}
             onChange={value => replaceQuery({ archiveState: value === 'archived' ? value : null, status: null, page: null })}
           />
@@ -316,8 +353,39 @@ export default function ObjectsPage(): React.JSX.Element {
           </Button>
         ) : null}
       </div>
-      <section role="tabpanel" id={`object-registry-panel-${archiveState}`} aria-labelledby={`object-registry-tab-${archiveState}`} className={styles.panel}>
-      {isLoading || (!error && resultScope !== searchScope) ? (
+      {workspaceRegistry && createAction && <div className={styles.create}>{createAction}</div>}
+      {workspaceRegistry && (
+        <div className={styles.tools}>
+          {toolbar}
+          <div className={styles.order}>
+            <ObjectSort sortBy={sortBy} sortDirection={sortDirection} onSortChange={sort} />
+          </div>
+          <IconButton title="Компактные строки" aria-label="Компактные строки" aria-pressed={compact}
+            onClick={() => setCompact(value => !value)}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d={compact ? 'M2 4h16M2 8h16M2 12h16M2 16h16' : 'M2 4h16M2 10h16M2 16h16'} />
+            </svg>
+          </IconButton>
+          {(filterCount > 0 || query) && <div className={styles.refine}>
+            {phone && activeFilters.map(filter => (
+              <Button key={filter.id} size="sm" variant="ghost" aria-label={`Удалить фильтр «${filter.label}»`} onClick={filter.onRemove}>
+                {filter.options.find(option => option.value === filter.value)?.label} ×
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={reset}>Сбросить</Button>
+          </div>}
+        </div>
+      )}
+      {filtersOpen && (
+        <RegistrySheet status={archiveState === 'active' ? status : null} issue={issue}
+          onDismiss={closeFilters}
+          onApply={(nextStatus, nextIssue) => {
+            if (nextStatus === status && nextIssue === issue) return closeFilters();
+            replaceQuery({ filters: null, status: nextStatus || null, issue: nextIssue || null, page: null });
+          }} />
+      )}
+      <section role="tabpanel" data-single-page={workspaceRegistry && result.totalPages <= 1 || undefined} id={`object-registry-panel-${archiveState}`} aria-labelledby={`object-registry-tab-${archiveState}`} className={styles.panel}>
+      {pending ? (
         <div className="ui-empty-state" aria-live="polite">Загрузка списка объектов...</div>
       ) : error ? (
         <Alert
@@ -335,7 +403,7 @@ export default function ObjectsPage(): React.JSX.Element {
             </Alert>
           ) : null}
           <ObjectListTable items={result.items} signals={currentSignals?.signals ?? undefined} signalState={currentSignals ? currentSignals.signals ? 'ready' : 'error' : 'loading'} sortBy={sortBy} sortDirection={sortDirection} onSort={handleSort}
-            onSortChange={(field, direction) => replaceQuery({ sortBy: field, sortDirection: direction, page: null })}
+            onSortChange={sort}
             registryKey={searchParams.toString()} />
           <TablePagination
             page={result.page}
@@ -351,5 +419,35 @@ export default function ObjectsPage(): React.JSX.Element {
       )}
       </section>
     </div>
+  );
+}
+
+function RegistrySheet({ status, issue, onApply, onDismiss }: {
+  status: string | null;
+  issue: ObjectIssueFilter;
+  onApply: (status: string, issue: string) => void;
+  onDismiss: () => void;
+}) {
+  const [nextStatus, setStatus] = useState(status ?? '');
+  const [nextIssue, setIssue] = useState<string>(issue);
+  return (
+    <Drawer open title="Фильтры" className={styles.sheet} onOpenChange={open => { if (!open) onDismiss(); }}
+      footer={<>
+        <Button variant="ghost" onClick={() => { setStatus(''); setIssue(''); }}>Сбросить</Button>
+        <Button variant="primary" onClick={() => onApply(nextStatus, nextIssue)}>Применить</Button>
+      </>}>
+      {status !== null && <fieldset className={styles.choices}>
+        <legend>Статус</legend>
+        {[{ value: '', label: 'Любой' }, ...STATUS_OPTIONS].map(({ value, label }) => (
+          <label key={value}><input type="radio" name="status" checked={nextStatus === value} onChange={() => setStatus(value)} />{label}</label>
+        ))}
+      </fieldset>}
+      <fieldset className={styles.choices}>
+        <legend>Операционный сигнал</legend>
+        {[{ value: '', label: 'Любой' }, ...ISSUE_OPTIONS].map(({ value, label }) => (
+          <label key={value}><input type="radio" name="issue" checked={nextIssue === value} onChange={() => setIssue(value)} />{label}</label>
+        ))}
+      </fieldset>
+    </Drawer>
   );
 }

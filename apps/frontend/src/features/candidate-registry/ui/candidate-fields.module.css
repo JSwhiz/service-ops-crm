@@ -206,3 +206,15 @@
 .awaiting_response {
   color: var(--ui-text-secondary);
 }
+
+:global([data-prospects]) .assignment {
+  gap: 3px 8px;
+  border: 0;
+  padding: 5px 0 0;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  line-height: 1.35;
+}
+:global([data-prospects]) .assignment + .assignment { border-top: 1px solid var(--ui-border); margin-top: 6px; }
+:global([data-prospects]) .phones { font-variant-numeric: tabular-nums; color: var(--ui-text-secondary); font-size: 13px; }
+:global([data-directory=true]) td .assignment { padding-block: 6px; }

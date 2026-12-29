@@ -127,3 +127,10 @@
     min-height: 44px;
   }
 }
+
+:global([data-ops]) .pagination { border: 0; border-radius: 0; padding-inline: 0; color: var(--ui-text-secondary); }
+:global([data-ops]) .pagination[data-single] .navigation > :is(button,.pageNumber) { display: none; }
+@media (max-width: 620px) {
+  :global([data-ops]) .pagination[data-single] { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px; }
+  :global([data-ops]) .pagination[data-single] .navigation { width: auto; }
+}

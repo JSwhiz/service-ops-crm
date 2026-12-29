@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useContext, useEffect, useRef, useState } from 'react';
 
 import type { ObjectArrivalPhoto } from '@/entities/object/model/object-operations.types';
@@ -104,7 +106,7 @@ export function ObjectArrivalPanel({ objectId, item, canSave, onSave }: ObjectAr
       <div className={styles.panelHeader}>
         <div>
           <div className="ui-section-title">Фото прибытия</div>
-          {item?.photoType ? <div className={styles.panelMeta}>{getMediaCategoryLabel(item.photoType)}</div> : null}
+          {item?.photoType ? <div className={styles.panelMeta}>{workspaceObjectDetail && item.photoType === 'arrival' ? 'Прибытие' : getMediaCategoryLabel(item.photoType)}</div> : null}
         </div>
         <span className={styles.panelState} data-ready={item ? 'true' : 'false'}>
           {item ? 'Загружено' : 'Не загружено'}

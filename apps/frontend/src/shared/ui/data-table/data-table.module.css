@@ -150,3 +150,19 @@
 .sortIndicator[data-direction='desc'] .sortChevron[data-part='up'] {
   opacity: 0;
 }
+
+:global([data-workspace-content]) .frame {
+  border-inline: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+:global([data-workspace-content]) .table thead th {
+  background: var(--ui-canvas);
+  padding-block: 9px;
+  font-weight: 550;
+}
+:global([data-workspace-content]) .table th:has(.sortButton) { padding-block: 0; }
+:global([data-workspace-content]) .table .sortButton { min-width: 32px; min-height: 38px; }
+@media (any-pointer:coarse) {
+  :global([data-workspace-content]) .table .sortButton { min-height: 44px; }
+}

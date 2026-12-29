@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -139,6 +141,8 @@ const sectionLabels = {
 
 type ObjectSection = keyof typeof sectionLabels;
 const primarySections: ObjectSection[] = ['overview', 'today', 'team'];
+const dockSections: ObjectSection[] = [...primarySections, 'tasks'];
+const workspaceShortcuts: ObjectSection[] = [...dockSections, 'reports', 'history'];
 const secondarySections: Array<{ label: string; links: ObjectSection[] }> = [
   { label: 'Работа', links: ['contacts', 'reports', 'tasks'] },
   { label: 'Ресурсы', links: ['inventory', 'equipment', 'rubber-mats'] },
@@ -172,6 +176,8 @@ function subscribeToSection(onChange: () => void): () => void {
 
 function getObjectSection(): ObjectSection {
   const section = window.location.hash.slice(1);
+  if (workspaceObjectDetail && section === 'object-day-comments') return 'today';
+  if (workspaceObjectDetail && section === 'object-schedule') return 'team';
   if (section === 'compensation-versions') return 'planning';
   if (Object.values(objectDayFocusIds).includes(section as typeof objectDayFocusIds[keyof typeof objectDayFocusIds])) return 'today';
   return Object.hasOwn(sectionLabels, section) ? section as ObjectSection : 'overview';
@@ -181,6 +187,15 @@ function moveToDayBlock(id: string): void {
   const target = document.getElementById(id);
   target?.scrollIntoView({ block: 'start' });
   target?.focus({ preventScroll: true });
+}
+
+function DayIcon({ kind }: { kind: string }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+    <path d={kind === 'shifts' ? 'M4 21a8 8 0 0 1 16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+      : kind === 'arrival' ? 'M2 7h5l2-3h6l2 3h5v13H2ZM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+      : kind === 'comments' ? 'M3 4h18v13H10l-6 4v-4H3ZM7 9h10M7 13h7'
+      : 'M5 4h14v17H5ZM9 2h6v4H9ZM9 11h6M9 15h6'} />
+  </svg>;
 }
 
 function WorkspaceSection({
@@ -218,7 +233,9 @@ export default function ObjectDetailPage({
   const accessRevision = useAccessRevision();
   const searchParams = useSearchParams();
   const activeSection = useSyncExternalStore(subscribeToSection, getObjectSection, () => 'overview' as ObjectSection);
-  const dayFocus = readObjectDayFocus(searchParams.get('focus'));
+  const anchor = useSyncExternalStore(subscribeToSection, () => window.location.hash.slice(1), () => '');
+  const target = Object.entries(objectDayFocusIds).find(([, id]) => id === anchor);
+  const dayFocus = readObjectDayFocus(workspaceObjectDetail && anchor && anchor !== 'today' ? target?.[0] ?? null : searchParams.get('focus'));
   const loadSection = useRef<((section: ObjectSection) => void) | null>(null);
   const surfaceMounted = useRef(true);
   useEffect(() => { surfaceMounted.current = true; return () => { surfaceMounted.current = false; }; }, []);
@@ -258,9 +275,17 @@ export default function ObjectDetailPage({
     // once their anchors exist (including links from budget notifications).
     if (!capabilitiesRefreshError && !coreLoading && !coreError && loadedAccessRevision === accessRevision && loadedParams === params &&
         window.location.hash && getObjectSection() === visibleSection && !(visibleSection === 'today' && dayFocus)) {
+      if (workspaceObjectDetail && window.location.hash === '#object-schedule' && schedulePanel.current) {
+        schedulePanel.current.open = true;
+        setScheduleOpenedFor(objectId);
+      }
+      if (workspaceObjectDetail && window.location.hash === '#overview') {
+        document.querySelector('[data-object-view]')?.scrollIntoView({block:'start'});
+        return;
+      }
       (document.getElementById(window.location.hash.slice(1)) ?? document.getElementById(visibleSection))?.scrollIntoView({ block: 'start' });
     }
-  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError, dayFocus, visibleSection]);
+  }, [coreLoading, coreError, objectId, loadedAccessRevision, accessRevision, loadedParams, params, capabilitiesRefreshError, dayFocus, visibleSection, anchor]);
 
   const [responsibleCandidates, setResponsibleCandidates] = useState<SystemUserOption[]>([]);
   const [managerCandidates, setManagerCandidates] = useState<SystemUserOption[]>([]);
@@ -271,11 +296,14 @@ export default function ObjectDetailPage({
   const [assignedEmployeesLoading, setAssignedEmployeesLoading] = useState(true);
   const [assignedEmployeesError, setAssignedEmployeesError] = useState<string | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const schedulePanel = useRef<HTMLDetailsElement>(null);
   const [scheduleOpenedFor, setScheduleOpenedFor] = useState<string | null>(null);
   const [directoryEmployees, setDirectoryEmployees] = useState<ObjectEmployeeOption[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
 
+  const [sourceDate, setSourceDate] = useState<string | null>(null);
+  const [suggestedAttendance, setSuggestedAttendance] = useState<string[]>([]);
   const [attendanceEmployeeIds, setAttendanceEmployeeIds] = useState<string[]>([]);
   const [attendancePolicy, setAttendancePolicy] = useState<Pick<ObjectAttendanceToday, 'attendanceMode' | 'needsAttendanceReconciliation'> | null>(null);
   const [attendanceEmployeeFacts, setAttendanceEmployeeFacts] = useState<ObjectAttendanceToday['employeeFacts']>([]);
@@ -472,7 +500,11 @@ export default function ObjectDetailPage({
       const response = await getTodayObjectAttendance(id);
       if (!isCancelled()) {
         setAttendancePolicy({ attendanceMode: response.attendanceMode, needsAttendanceReconciliation: response.needsAttendanceReconciliation });
-        setAttendanceEmployeeIds(response.attendanceMode === 'scheduled' || response.submittedAt || response.employeeIds?.length ? response.employeeIds ?? [] : response.suggestedEmployeeIds ?? []);
+        // A proposed roster is not evidence that anyone has arrived.
+        setSourceDate(response.prefillSourceDate ?? null);
+        setSuggestedAttendance(response.attendanceMode !== 'scheduled' && !response.submittedAt &&
+          !response.employeeIds?.length && !response.employeeFacts?.length ? response.suggestedEmployeeIds ?? [] : []);
+        setAttendanceEmployeeIds(response.employeeIds ?? []);
         setAttendanceEmployeeFacts(response.employeeFacts ?? []);
         setAttendanceEmployees(Array.isArray(response.employees) ? response.employees : []);
       }
@@ -608,8 +640,18 @@ export default function ObjectDetailPage({
     return <div className="ui-page"><Alert tone="success" role="status">Изменение сохранено. Подробности сейчас недоступны.</Alert><Link href="/objects">К объектам</Link></div>;
   }
 
+  const dayPanel = anchor === 'object-day-comments' ? 'comments'
+    : dayFocus === 'report' && item?.capabilities.canViewReportsHistory ? 'report'
+    : dayFocus === 'arrival' ? 'arrival' : 'shifts';
+  const dayLinks = [
+    { id: 'shifts', href: objectDayFocusIds.shifts, label: 'Смена', short: 'Смены' },
+    ...(item?.capabilities.canViewReportsHistory && !reportError?.denied
+      ? [{ id: 'report', href: objectDayFocusIds.report, label: 'Дневной отчёт', short: 'Отчёт' }] : []),
+    { id: 'arrival', href: objectDayFocusIds.arrival, label: 'Фото прибытия', short: 'Фото' },
+    { id: 'comments', href: 'object-day-comments', label: 'Комментарии', short: 'Комментарии' },
+  ];
   const renderSectionLinks = (sections: ObjectSection[]) => sections.map(section => (
-    <a key={section} href={`#${section}`} aria-current={section === visibleSection ? 'location' : undefined}
+    <a key={section} href={`#${section}`} data-shortcut={workspaceObjectDetail && workspaceShortcuts.includes(section) || undefined} aria-current={section === visibleSection ? 'location' : undefined}
       onClick={event => {
         const menu = event.currentTarget.closest('details');
         if (menu) {
@@ -617,6 +659,14 @@ export default function ObjectDetailPage({
           menu.querySelector('summary')?.focus({ preventScroll: true });
         }
       }}>
+      {workspaceObjectDetail && dockSections.includes(section) && (
+        <svg className={styles.tabIcon} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d={section === 'overview' ? 'M4 20V7l8-4 8 4v13H4ZM9 20v-6h6v6M9 10h1m4 0h1'
+            : section === 'tasks' ? 'M4 3h16v18H4ZM8 12l3 3 6-7'
+            : section === 'team' ? 'M15 20a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6'
+            : 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-14 5 3 3 6-6'} />
+        </svg>
+      )}
       {section === 'history' && !item?.capabilities.canViewOperationalSections ? 'Журнал изменений' : sectionLabels[section]}
     </a>
   ));
@@ -660,14 +710,26 @@ export default function ObjectDetailPage({
       <AccessSnapshotBoundary blocked={(writeAcknowledged?.objectId === objectId && writeAcknowledged.actorId === user?.id) || !!capabilitiesRefreshError || coreLoading || !!coreError || loadedAccessRevision !== accessRevision || loadedParams !== params}>
       {item ? (
         <ObjectSectionContext.Provider value={visibleSection}>
-        <div key={item.id} className={styles.workspace}>
+        <div key={item.id} className={styles.workspace} data-object-view={workspaceObjectDetail ? visibleSection : undefined} data-day-panel={workspaceObjectDetail ? dayPanel : undefined}>
           <ObjectSummaryCard item={item} />
           <div className={styles.sectionDock}>
           <nav className={styles.navigation} aria-label="Разделы объекта">
-            <div className={styles.sectionLinks}>{renderSectionLinks(visibleSections)}</div>
-            <div className={styles.primarySections}>{renderSectionLinks(primarySections.filter(section => visibleSections.includes(section)))}</div>
-            <details className={styles.sectionMenu}>
-              <summary aria-label="Другие разделы объекта" data-current={!primarySections.includes(visibleSection)}>Ещё</summary>
+            <div className={styles.sectionLinks}>{renderSectionLinks(workspaceObjectDetail
+              ? workspaceShortcuts.filter(section => visibleSections.includes(section)) : visibleSections)}</div>
+            <div className={styles.primarySections}>{renderSectionLinks((workspaceObjectDetail ? dockSections : primarySections).filter(section => visibleSections.includes(section)))}</div>
+            <details className={styles.sectionMenu} onKeyDown={event => {
+              if (workspaceObjectDetail && event.key === 'Escape') {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }} onBlur={event => {
+              if (workspaceObjectDetail && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}>
+              <summary aria-label="Другие разделы объекта" data-current={!(workspaceObjectDetail ? dockSections : primarySections).includes(visibleSection)}>
+                {workspaceObjectDetail && <svg className={styles.tabIcon} width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg>}{workspaceObjectDetail && !dockSections.includes(visibleSection)
+                ? <><span className={styles.activeLabel}>{sectionLabels[visibleSection]}</span>
+                    {workspaceShortcuts.includes(visibleSection) && <span className={styles.moreLabel}>Ещё</span>}</>
+                : 'Ещё'}</summary>
               <div>{secondarySections.map(({ label, links }) => {
                 const allowed = links.filter(section => visibleSections.includes(section));
                 return allowed.length ? <div className={styles.sectionGroup} key={label}>
@@ -677,6 +739,11 @@ export default function ObjectDetailPage({
             </details>
           </nav>
           {visibleSection === 'today' ? <div className={styles.dayActions} role="group" aria-label="Действия на сегодня">
+            {workspaceObjectDetail ? dayLinks.map(link => (
+              <a key={link.id} href={'#' + link.href} aria-current={dayPanel === link.id ? 'location' : undefined}>
+                {link.short}
+              </a>
+            )) : <>
             <Button size="sm" onClick={() => moveToDayBlock(scheduledAttendance || attendanceLoading ? objectDayFocusIds.shifts : objectDayFocusIds.attendance)}>
               {scheduledAttendance || attendanceLoading ? 'Смены' : 'Отметить присутствие'}
             </Button>
@@ -684,10 +751,22 @@ export default function ObjectDetailPage({
               {reportLoading || reportError || !item.capabilities.canEditDailyReport ? 'Отчёт' : !report ? 'Заполнить отчёт' : report.publicationState === 'submitted' ? 'Отчёт отправлен' : 'Продолжить отчёт'}
             </Button> : null}
             <Button size="sm" onClick={() => moveToDayBlock(objectDayFocusIds.arrival)}>Фото прибытия</Button>
+            </>}
           </div> : null}
           </div>
 
           <WorkspaceSection id="overview" title="Обзор">
+            {workspaceObjectDetail && item.capabilities.canViewOperationalSections && (
+              <div className={styles.overviewLinks}>
+                <nav aria-label="Сегодня на объекте">
+                  <h2 className="ui-section-title">Сегодня</h2>
+                  {dayLinks.map(link => <a key={link.id} href={'#' + link.href}><DayIcon kind={link.id} />{link.label}<span aria-hidden="true">›</span></a>)}
+                </nav>
+                <nav aria-label="Связанные разделы">
+                  {renderSectionLinks((['contacts', 'files', 'team', 'tasks'] as ObjectSection[]).filter(section => visibleSections.includes(section)))}
+                </nav>
+              </div>
+            )}
             <ObjectSummaryDetails item={item} />
             {item.capabilities.canViewOperationalSections ? (
               <Surface padding="md" className={`${styles.quickAction}`}>
@@ -773,6 +852,19 @@ export default function ObjectDetailPage({
 
           {item.capabilities.canViewOperationalSections ? (
             <WorkspaceSection id="today" title="Сегодня">
+              {workspaceObjectDetail && <aside className={styles.shiftIndex}>
+                <h2 className="ui-section-title">За смену</h2>
+                {dayLinks.map(link => <a key={link.id} href={'#' + link.href} aria-current={dayPanel === link.id ? 'location' : undefined}>
+                  <DayIcon kind={link.id} />{link.label}<span>{link.id === 'report' && !reportLoading && !reportError
+                    ? (report ? report.publicationState === 'submitted' ? 'Отправлен' : 'Черновик' : 'Нет отчёта')
+                    : link.id === 'arrival' && !arrivalLoading && !arrivalError && arrival ? 'Загружено' : '›'}</span>
+                </a>)}
+                {visibleSections.includes('team') && (
+                  <a href="#team"><DayIcon kind="shifts" />Состав и график
+                    <span>{assignedEmployeesLoading || assignedEmployeesError ? '›' : assignedEmployees.length}</span>
+                  </a>
+                )}
+              </aside>}
               <div className={styles.todayGrid}>
               <div className={styles.todayColumn}>
               <TodayShiftsPanel key={objectId} objectId={objectId} employees={assignedEmployees}
@@ -790,6 +882,8 @@ export default function ObjectDetailPage({
                   objectId={objectId}
                   onSubstitutionSaved={async () => { await Promise.all([loadAttendance(objectId), loadAssignedEmployees(objectId)]); }}
                   employees={attendanceEmployees}
+                  suggestionDate={sourceDate}
+                  suggestedEmployeeIds={currentShiftDay?.owned ? undefined : suggestedAttendance}
                   initialEmployeeIds={currentShiftDay?.owned ? [...new Set([...attendanceEmployeeFacts.map((fact) => fact.employeeId), ...currentShiftDay.confirmedEmployeeIds])] : attendanceEmployeeIds}
                   initialEmployeeFacts={attendanceEmployeeFacts}
                   scheduledAttendanceHref={scheduledAttendance ? '#object-today-shifts' : undefined}
@@ -873,6 +967,7 @@ export default function ObjectDetailPage({
               </div>
               </div>
 
+              <div id="object-day-comments" className={styles.dayTarget} tabIndex={-1}>
               {commentsLoading ? <ObjectPanelLoading title="Оперативный комментарий" /> : null}
               {commentsError ? (
                 <ObjectPanelError title="Оперативный комментарий" message={commentsError} action={<Button size="sm" onClick={() => void loadComments(objectId)}>Повторить</Button>} />
@@ -902,6 +997,7 @@ export default function ObjectDetailPage({
                   return operation.current();
                 }} />
               </AccessSnapshotBoundary>
+              </div>
             </WorkspaceSection>
           ) : null}
 
@@ -913,6 +1009,13 @@ export default function ObjectDetailPage({
             ) : null}
             <AccessSnapshotBoundary blocked={assignedEmployeesLoading || !!assignedEmployeesError}>
               <ObjectStaffingPanel
+                onOpenSchedule={workspaceObjectDetail && item.capabilities.canViewOperationalSections ? () => {
+                  const panel = schedulePanel.current;
+                  if (!panel) return;
+                  panel.open = true;
+                  panel.querySelector('summary')?.focus({ preventScroll: true });
+                  panel.scrollIntoView({ block: 'start' });
+                } : undefined}
                 object={item}
                 assignedEmployees={assignedEmployees}
                 directoryEmployees={directoryEmployees}
@@ -942,7 +1045,7 @@ export default function ObjectDetailPage({
               />
             </AccessSnapshotBoundary>
             </>}
-            {item.capabilities.canViewOperationalSections ? <details className={styles.disclosure} onToggle={event => {
+            {item.capabilities.canViewOperationalSections ? <details id="object-schedule" ref={schedulePanel} className={styles.disclosure} onToggle={event => {
               if (event.currentTarget.open) setScheduleOpenedFor(objectId);
             }}>
               <summary>Штатные позиции и графики</summary>

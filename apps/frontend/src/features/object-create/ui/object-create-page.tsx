@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -9,6 +11,8 @@ import { createObject } from '@/entities/object/api/object-client';
 import { WindowCleaningFields } from '@/entities/object/ui/window-cleaning-fields';
 import { windowCleaningDraft, windowCleaningPayload, windowCleaningValidation, type WindowCleaningDraft } from '@/entities/object/lib/window-cleaning';
 import { listEmployees } from '@/entities/employee/api/employee-client';
+import { money } from '@/features/object-scheduling/model/schedule-context';
+import { KlinGuide } from './klin-guide';
 import { PositionsEditor } from '@/features/object-scheduling/ui/positions-editor';
 import { previewNewObjectSchedule } from '@/entities/object/api/object-scheduling-client';
 import { PayContourEditor } from '@/features/object-scheduling/ui/pay-contour-editor';
@@ -280,6 +284,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const [draftError, setDraftError] = useState<string | null>(null);
   const [budgetValidationRequested, setBudgetValidationRequested] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const [guided, setGuided] = useState(workspaceObjectDetail);
   const [activeSection, setActiveSection] = useState('basic');
   const [createdWithoutAccess, setCreatedWithoutAccess] = useState(false);
   const fallbackSearch = navigation.getTargetSearchParams().toString();
@@ -522,6 +527,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (isSubmitting || submitLock.current) return;
+    setGuided(false);
     setError(null);
 
     const windowError = windowCleaningValidation(form);
@@ -708,14 +714,47 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
   const addressIssue = visibleNativeIssues.find(issue => issue.control.id === 'new-object-address');
 
   return (
-    <div className={`ui-page object-create-page ${styles.page}`} data-basic={activeSection === 'basic'}>
+    <div className={`ui-page object-create-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'create' : undefined} data-basic={activeSection === 'basic'}>
       {omissionDialog}
       {exitDialog}
+      {workspaceObjectDetail && <div hidden={!guided}>
+        <KlinGuide name={form.name} address={form.address}
+          defaultPay={createCaps?.base && createCaps.rates ? automaticSeasons
+            ? 'Ставка зависит от сезона'
+            : form.paymentType==='monthly'
+              ? (Number(form.monthlySalary)>0?money(Number(form.monthlySalary))+' в месяц':'Оклад не указан')
+              : (Number(form.dailyRate)>0?money(Number(form.dailyRate))+' за выход':'Ставка не указана')
+            : undefined}
+          payLabels={new Map(createCaps?.base && createCaps.contours && createCaps.selectPayConditions && createCaps.rates ?
+            payContours.map(item=>['draft:'+item.code,draftPayLabel(item)]) : [])}
+          status={STATUS_OPTIONS.find(option => option.value === form.status)?.label ?? form.status}
+          update={patch => setForm(prev => ({ ...prev, ...patch }))} close={() => void requestClose()}
+          responsible={responsibleOptions.find(item => item.value === responsibleUserId)?.label}
+          sections={OBJECT_CREATE_SECTIONS.map(item => ({ id: item.id, label: sectionName(item) }))}
+          preview={!!createCaps?.base && !!createCaps.preview && guided}
+          schedule={!!createCaps?.base && !!createCaps.schedule && employeeIds.every(id => createCaps.employees[id])}
+          positions={createCaps?.base && createCaps.schedule && employeeIds.every(id => createCaps.employees[id]) ? positions : []}
+          add={item => setPositions(prev => [...prev, item])}
+          edit={section => { setGuided(false); changeSection(section); }}
+          submit={() => formRef.current?.requestSubmit()}
+          save={persistDraft} dirty={dirty && !!createCaps?.base} busy={isSubmitting}
+          ready={!!createCaps?.base && referencesReady}
+          notice={<>
+            {projectionError ? <Alert tone="danger" action={<Button onClick={() => setProjectionRetry(v => v + 1)}>Повторить</Button>}>{projectionError}</Alert>
+              : !createCaps ? <p role="status">Проверяем права создания…</p> : !createCaps.base ? <Alert tone="warning">Создание объекта недоступно.</Alert>
+              : !referencesReady ? <p role="status">Уточните доступ к команде в форме.</p> : null}
+            {draftError && <Alert tone="warning">{draftError}</Alert>}
+            {draftNotice && <p role="status">{draftNotice}</p>}
+          </>}
+        />
+      </div>}
+      <div hidden={guided} style={{ display: guided ? 'none' : 'contents' }}>
       <div className={styles.pageHead}>
+        {workspaceObjectDetail && <Button disabled={isSubmitting} onClick={() => { setGuided(true); window.scrollTo(0, 0); }}>К Клину</Button>}
         <button className={styles.returnLink} type="button" onClick={() => void requestClose()} disabled={isSubmitting}>
           ← К объектам
         </button>
-        <PageHeader title="Новый объект" description="Для создания нужны название и адрес. Остальное можно заполнить позже." />
+        <PageHeader title="Новый объект" description={workspaceObjectDetail ? undefined : "Для создания нужны название и адрес. Остальное можно заполнить позже."} />
       </div>
       <div className={styles.workspace}>
         <nav className={styles.sectionMenu} aria-label="Разделы создания объекта">
@@ -728,18 +767,27 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
                 aria-invalid={invalidSections.has(section.id) || undefined}
                 onClick={() => changeSection(section.id)}
               >
-                <span>{section.label}</span>
+                <span>{workspaceObjectDetail && <span className="object-step" aria-hidden="true">{index + 1}</span>}{section.label}</span>
                 {sectionState(section.id) ? <small>{sectionState(section.id)}</small> : null}
               </button>
             </React.Fragment>
           ))}
         </nav>
         <div className={styles.mobileSections}>
-          <SelectField label="Раздел формы" value={activeSection} clearable={false} searchable={false}
+          <SelectField label={workspaceObjectDetail ? `Раздел ${OBJECT_CREATE_SECTIONS.findIndex(section => section.id === activeSection) + 1} из ${OBJECT_CREATE_SECTIONS.length}` : "Раздел формы"} value={activeSection} clearable={false} searchable={false}
             options={OBJECT_CREATE_SECTIONS.map(section => ({ value: section.id, label: sectionName(section) }))}
             onChange={changeSection} />
         </div>
         <Surface className={styles.editorPanel} padding="md">
+          {workspaceObjectDetail && createCaps?.base && <h2 className="object-question">
+            {({
+              basic: 'Как называется объект и где он находится?',
+              contract: 'С кем заключён договор?',
+              staffing: 'Кто будет работать на объекте?',
+              payment: 'Какие условия оплаты действуют?',
+              instructions: 'Что нужно знать команде?',
+            } as Record<string, string>)[activeSection]}
+          </h2>}
       {projectionError ? <Alert tone="danger" action={<Button onClick={() => setProjectionRetry(value => value + 1)}>Повторить</Button>}>{projectionError}</Alert> : !createCaps ? <Alert tone="info">Проверяем права создания…</Alert> : null}
       {draftError ? <Alert tone="warning" role="alert">{draftError}</Alert> : null}
       {draftNotice ? (
@@ -967,7 +1015,7 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           <AccessSnapshotBoundary blocked={!createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}>
           <p className={styles.helperText}>Добавьте штатную позицию, чтобы задать график выходов сотрудников.</p>
           <PositionsEditor value={positions} onChange={setPositions} disabled={isSubmitting || !createCaps?.schedule || employeeIds.some(id => !createCaps.employees[id])}
-            contours={createCaps?.contours ? payContours.map((contour) => ({ value: `draft:${contour.code}`, label: contour.name || 'Новые условия оплаты' })) : []} canSelectPayConditions={createCaps?.selectPayConditions ?? false}
+            contours={createCaps?.contours ? payContours.map((contour) => ({ value: `draft:${contour.code}`, label: createCaps.rates ? draftPayLabel(contour) : contour.name || 'Новые условия оплаты' })) : []} canSelectPayConditions={createCaps?.selectPayConditions ?? false}
             onPreview={createCaps?.preview ? (position, from, to) => previewNewObjectSchedule({ from, to, draft: positionPayload(position) }) : undefined}
             canAssignEmployees={allowEmployees}
             employeeAccessMessage="Кадровый реестр недоступен. Создайте объект без сотрудников; доступный состав можно выбрать позднее в «Команде»."
@@ -1051,7 +1099,32 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
       </form>
       </DateInputDraftContext.Provider>
         </Surface>
+      {workspaceObjectDetail && createCaps?.base && <aside className="object-review" aria-label="План объекта">
+        <h2 className="ui-section-title">Карточка объекта</h2>
+        <strong>{form.name.trim() || 'Укажите название'}</strong>
+        <p>{form.address.trim() || 'Укажите адрес'}</p>
+        {OBJECT_CREATE_SECTIONS.map(section => (
+          <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
+            {sectionName(section)} <span aria-hidden="true">→</span>
+          </button>
+        ))}
+        {createCaps.schedule && positions.map(position => (
+          <p key={position.key}>
+            {position.name || 'Позиция без названия'} · {position.preset === 'weekly' ? 'По дням недели' : position.preset === 'custom' ? 'Свой цикл' : position.preset}
+            {' · На смену '}{position.requiredPerShift || '—'} · Групп {position.groups.length}
+          </p>
+        ))}
+      </aside>}
       </div>
+      {workspaceObjectDetail ? <nav className="object-steps" aria-label="Переход между разделами формы">
+        {OBJECT_CREATE_SECTIONS.map((section, index) => {
+          const offset = index - OBJECT_CREATE_SECTIONS.findIndex(entry => entry.id === activeSection);
+          if (Math.abs(offset) !== 1) return null;
+          return <button type="button" key={section.id} disabled={isSubmitting} onClick={() => changeSection(section.id)}>
+            {offset < 0 ? '← Назад' : section.label + ' →'}
+          </button>;
+        })}
+      </nav> : null}
       <div className={styles.actionBar}>
         <div className={styles.actions}>
           <span className={styles.saveState} role="status">
@@ -1063,6 +1136,14 @@ function ObjectCreateFormPage({ userId, savedDraft }: {
           </Button>
         </div>
       </div>
+      </div>
     </div>
   );
+}
+
+function draftPayLabel(item:ContourDraft){
+  const title=item.name.trim()||'Новые условия оплаты';
+  const base=Number(item.dailyRate);
+  if(!item.dailyRate.trim()||!Number.isInteger(base)||base<0)return title+' · проверьте ставку';
+  return title+' · '+ money(base)+' за выход'+(item.summerDailyRate||item.winterDailyRate?' · есть сезонные условия':'');
 }

@@ -37,6 +37,7 @@ export interface ApprovalRequestItem {
 }
 
 export interface ListApprovalRequestsParams {
+  decision?: 'mine';
   search?: string;
   status?: string;
   approvalType?: string;

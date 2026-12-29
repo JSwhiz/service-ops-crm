@@ -1,8 +1,11 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 
+import { PreviewIcon } from '@/shared/ui/icons/icons';
+import { ApiError } from '@/shared/api/fetcher';
 import { useAuth } from '@/shared/auth/use-auth';
 
 import styles from './login-form.module.css';
@@ -10,6 +13,7 @@ import styles from './login-form.module.css';
 export function LoginForm(): React.JSX.Element {
   const router = useRouter();
   const { login } = useAuth();
+  const pending = React.useRef(false);
   const passwordInputId = React.useId();
 
   const [form, setForm] = useState({
@@ -24,22 +28,27 @@ export function LoginForm(): React.JSX.Element {
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> => {
     event.preventDefault();
+    if (pending.current) return;
+    pending.current = true;
     setError(null);
     setIsSubmitting(true);
 
     try {
       await login(form);
-      router.push('/dashboard');
-    } catch {
-      setError('Не удалось войти. Проверьте логин и пароль.');
+      router.replace('/dashboard');
+    } catch (cause) {
+      setError(cause instanceof ApiError && cause.statusCode === 401
+        ? 'Не удалось войти. Проверьте логин и пароль.'
+        : 'Не удалось завершить вход. Повторите попытку через минуту.');
     } finally {
+      pending.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit}>
-      <h1 className={styles.title}>Вход</h1>
+    <form className={styles.form} data-workspace={workspaceSystem || undefined} onSubmit={handleSubmit} onChange={() => setError(null)} aria-busy={isSubmitting}>
+      <h1 className={styles.title}>{workspaceSystem ? 'Вход в CRM' : 'Вход'}</h1>
 
       <div className={styles.fields}>
         <label className={styles.field}>
@@ -75,11 +84,11 @@ export function LoginForm(): React.JSX.Element {
             />
             <button
               type="button"
-              className={styles.passwordToggle}
+              className={styles.passwordToggle} aria-pressed={showPassword}
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
             >
-              {showPassword ? 'Скрыть' : 'Показать'}
+              {workspaceSystem ? <PreviewIcon size={18} /> : showPassword ? 'Скрыть' : 'Показать'}
             </button>
           </span>
         </div>

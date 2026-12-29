@@ -425,3 +425,149 @@
     justify-content: flex-start;
   }
 }
+
+.workspace[data-pilot] .desktopTable {
+  border-radius: 0;
+  border: none;
+  scrollbar-gutter: auto;
+}
+
+.workspace[data-pilot] .table :is(th, td) {
+  padding: 8px;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-sm);
+  letter-spacing: normal;
+  font-weight: 450;
+}
+
+.workspace[data-pilot] .table td { font-size: 13px; padding-block: 6px; }
+.workspace[data-pilot] .table th {
+  background: var(--ui-canvas);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.workspace[data-pilot] .table th button { min-height: 24px; }
+.workspace[data-pilot] .table td button { min-height: 24px; overflow-wrap: anywhere; }
+.workspace[data-pilot] .table .previewCell { padding-inline: 2px; }
+.workspace[data-pilot] :is(.previewCell, .mobileTopline) button {
+  flex-shrink: 0;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ui-text-secondary);
+  border: none;
+  background: transparent;
+}
+
+.workspace[data-pilot] :is(.previewCell, .mobileTopline) button:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: var(--ui-accent);
+  background: var(--ui-accent-subtle);
+}
+
+.workspace[data-pilot] .objectLink {
+  width: fit-content;
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.workspace[data-pilot] .objectLink:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ui-accent);
+}
+
+.workspace[data-pilot] .primaryMeta { margin-top: 2px; }
+.workspace[data-pilot] :is(.internalName, .addressText, .secondary) {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+}
+
+.workspace[data-pilot] .status {
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+  font-size: 12px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.workspace[data-pilot] .statusDot { border-radius: 50%; }
+.workspace[data-pilot] .signals {
+  border-left: 3px solid var(--ui-border);
+  padding-left: var(--ui-space-2);
+}
+.workspace[data-pilot] .signals[data-state='due'] { border-color: var(--ui-warning); }
+.workspace[data-pilot] .signals[data-state='done'] { border-color: var(--ui-success); }
+.workspace[data-pilot] .updatedCell { white-space: normal; }
+.workspace[data-pilot] .todaySignal { font-size: 12px; }
+
+@container registry-table (min-width: 991px) {
+  .workspace[data-pilot] .table th:nth-child(3) { width: 11%; }
+  .workspace[data-pilot] .table th:nth-child(4) { width: 13%; }
+  .workspace[data-pilot] .table th:nth-child(5) { width: 8%; }
+  .workspace[data-pilot] .table th:nth-child(6) { width: 15%; }
+  .workspace[data-pilot] .table th:nth-child(7) { width: 112px; }
+}
+
+@container registry-table (min-width: 570px) and (max-width: 990px) {
+  .workspace[data-pilot] .teamCell { display: table-cell; }
+  .workspace[data-pilot] .table th:nth-child(1) { width: 33%; }
+  .workspace[data-pilot] .table th:nth-child(2) { width: 29%; }
+  .workspace[data-pilot] .table th:nth-child(5) { width: 80px; }
+}
+
+.workspace[data-pilot] .mobileList { border-top: 1px solid var(--ui-border); }
+.workspace[data-pilot] .mobileItem { padding-block: 9px; gap: 4px; }
+.workspace[data-pilot] .mobileTopline { flex-direction: row; align-items: flex-start; }
+.workspace[data-pilot] .mobileIdentity { overflow-wrap: anywhere; }
+.workspace[data-pilot] .mobileIdentity > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.workspace[data-pilot] .mobileIdentity .objectLink { font-size: 15px; font-weight: 600; }
+.workspace[data-pilot] .mobileFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-3);
+  align-items: baseline;
+}
+.workspace[data-pilot] .mobileFacts > .status { display: inline-flex; align-items: center; gap: 6px; }
+.workspace[data-pilot] .mobileFacts > span:not(.status) { display: inline-flex; align-items: baseline; flex-wrap: wrap; }
+.workspace[data-pilot] .mobileFacts strong { font-weight: 500; font-size: 12px; }
+.workspace[data-pilot] .mobileFacts > .responsible {
+  order: 1;
+  flex-basis: 100%;
+}
+.workspace[data-pilot] .mobileFacts > .responsible > span { color: var(--ui-text-secondary); font-size: 12px; }
+.workspace[data-pilot] .mobileFacts > span:not(.status, .responsible) > span:first-child {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.workspace[data-pilot] .mobileFacts > span:has(.signals) { order: 2; flex-basis: 100%; }
+.workspace[data-pilot] .mobileFacts .signals {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.workspace[data-pilot] .mobileFacts .todaySignal + .todaySignal { border-left: 1px solid var(--ui-border); padding-left: var(--ui-space-2); }
+@media (pointer: coarse) {
+  .workspace[data-pilot] .table :is(td, th) button { min-height: 44px; }
+}
+
+:global(.object-registry[data-compact]) .workspace[data-pilot] .table td {
+  padding-block: 4px;
+  height: 42px;
+}
+:global(.object-registry[data-compact]) .workspace[data-pilot] .mobileItem { padding-block: 6px; gap: 2px; }
+
+@container registry-table (min-width: 570px) and (max-width: 800px) {
+  .workspace[data-pilot] .table :is(th,td) { padding-inline: 8px; }
+  .workspace[data-pilot] .table td { line-height: 1.4; padding-block: 8px; }
+  .workspace[data-pilot] .table .previewCell { padding-inline: 0; }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React, { useEffect, useId, useState } from 'react';
 
@@ -85,8 +86,9 @@ export function EmployeeAssignmentsSection({
       <Surface className={`${styles.section} ${styles.sectionFlush}`} aria-labelledby="employee-current-objects">
         <div className={styles.sectionHeader}>
           <div>
-            <h2 id="employee-current-objects" className={styles.sectionTitle}>Текущие объекты</h2>
+            <h2 id="employee-current-objects" className={styles.sectionTitle}>Текущие объекты{workspacePeople && ` · ${item.currentObjectAssignments.length}`}</h2>
           </div>
+          {workspacePeople && canManage && <Button variant="ghost" onClick={() => onAssignOpenChange(true)}>Назначить на объект</Button>}
         </div>
         {item.currentObjectAssignments.length === 0 ? (
           <p className={styles.listEmpty}>Сотрудник сейчас не закреплён ни за одним объектом{canManage ? ' — назначьте его кнопкой «Назначить на объект» вверху' : ''}.</p>
@@ -111,6 +113,7 @@ export function EmployeeAssignmentsSection({
                 <li key={assignment.assignmentId} className={styles.listRow}>
                   <div className={styles.listMain}>
                     <ObjectName objectId={assignment.objectId} objectName={assignment.objectName} canOpen={assignment.canOpenObjectCard} />
+                    {workspacePeople && assignment.canOpenObjectCard ? <Link className="person-today" href={`/objects/${assignment.objectId}#today`}>Сегодня →</Link> : null}
                     <span className={styles.listMeta}>С {formatDate(assignment.startDate)}</span>
                     {assignment.compensation ? (
                       <span className={assignment.compensation.amount ? styles.listMeta : styles.warningText}>
@@ -279,6 +282,7 @@ function AssignDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={(next) => { if (!next) close(); else onOpenChange(true); }}
       title="Назначить на объект"

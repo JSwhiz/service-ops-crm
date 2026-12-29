@@ -1,6 +1,9 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import Link from 'next/link';
+import { objectDesignation } from '@/entities/object/lib/object-designation';
 import React from 'react';
 
 import type { ServiceObject } from '@/entities/object/model/object.types';
@@ -10,6 +13,7 @@ import {
   getUserSecondaryLabel,
 } from '@/shared/lib/display-name';
 import { ButtonLink, StatusBadge, Surface } from '@/shared/ui/foundation';
+import { PencilIcon } from '@/shared/ui/icons/icons';
 import styles from './object-summary-card.module.css';
 
 interface ObjectSummaryCardProps {
@@ -35,17 +39,24 @@ function getSeasonLabel(seasonMode: string | null): string {
 }
 
 export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.Element {
+  const editLabel = item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты';
   const allowEdit = item.capabilities.canEdit || item.capabilities.canManageCompensationRates === true;
 
   return (
     <Surface padding="md" className={`hero-card object-summary ${styles.summary}`}>
+      {workspaceObjectDetail && (
+        <svg aria-hidden="true" className="object-summary__mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 20V7l8-4 8 4v13M8 20v-5h8v5M8 9h.01M12 9h.01M16 9h.01M8 12h.01M12 12h.01M16 12h.01" />
+        </svg>
+      )}
       <div className="object-summary__top">
         <div className="object-summary__identity">
           <div className="object-summary__title-row">
             <h1 className="hero-title">{item.name}</h1>
+            {workspaceObjectDetail && objectDesignation(item) ? <span className="object-code" title="Краткое обозначение">{item.internalName}</span> : null}
             <StatusBadge status={item.status}>{getStatusLabel(item.status)}</StatusBadge>
           </div>
-          {item.internalName ? (
+          {!workspaceObjectDetail && objectDesignation(item) ? (
             <div className="object-summary__internal-name">
               <span>Краткое обозначение</span>
               <strong>{item.internalName}</strong>
@@ -55,10 +66,14 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
 
         <div className="ui-inline object-summary__actions">
           {allowEdit ? (
-            <ButtonLink href={`/objects/${item.id}/edit`}>{item.capabilities.canEdit ? 'Редактировать' : 'Условия оплаты'}</ButtonLink>
+            <ButtonLink href={`/objects/${item.id}/edit`} title={editLabel} aria-label={editLabel}>
+              {workspaceObjectDetail && item.capabilities.canEdit ? (
+                <><PencilIcon aria-hidden="true" /><span>{editLabel}</span></>
+              ) : editLabel}
+            </ButtonLink>
           ) : null}
-          {item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
-          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>Журнал изменений</ButtonLink>
+          {!workspaceObjectDetail && item.capabilities.canViewOperationalSections ? <ButtonLink variant="ghost" href="#today">К работе на сегодня</ButtonLink> : null}
+          <ButtonLink variant="ghost" href={`/objects/${item.id}/history`}>{workspaceObjectDetail ? 'Журнал' : 'Журнал изменений'}</ButtonLink>
         </div>
       </div>
 

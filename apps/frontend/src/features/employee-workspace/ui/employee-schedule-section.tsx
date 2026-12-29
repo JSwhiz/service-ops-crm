@@ -1,6 +1,8 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
@@ -39,7 +41,7 @@ import {
   formatMonth,
   formatPeriod,
   shiftMonth,
-  toDateKey,
+  moscowInstant,
   type MonthCursor,
 } from './employee-calendar';
 import styles from './employee-workspace.module.css';
@@ -82,14 +84,27 @@ function windowIsOngoing(windowItem: AvailabilityWindow, now: number): boolean {
 }
 
 export function EmployeeScheduleSection({
+  cursor, setCursor, selectedDay, chooseDay,
   item,
   onItemChange,
 }: {
+  cursor: MonthCursor;
+  selectedDay: string;
+  chooseDay: (day: string) => void;
+  setCursor: React.Dispatch<React.SetStateAction<MonthCursor>>;
   item: EmployeeDetail;
   onItemChange: (employee: EmployeeDetail) => void;
 }): React.JSX.Element {
   const accessRevision = useAccessRevision();
-  const [cursor, setCursor] = useState<MonthCursor>(currentMonth);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (!workspacePeople) return;
+    const media = window.matchMedia('(min-width: 1001px)');
+    const sync = () => setWide(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   const attendanceScope = `${item.id}:${cursor.year}:${cursor.month}:${accessRevision}`;
   const [loadedAttendanceScope, setLoadedAttendanceScope] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<EmployeeAttendanceMonth | null>(null);
@@ -113,7 +128,12 @@ export function EmployeeScheduleSection({
     setIsAttendanceLoading(true);
     setAttendanceError(null);
     void getEmployeeAttendance(item.id, cursor.year, cursor.month)
-      .then((response) => { if (request === requestRef.current) { setAttendance(response); setLoadedAttendanceScope(attendanceScope); } })
+      .then((response) => {
+        if (request !== requestRef.current) return;
+        if (response.year !== cursor.year || response.month !== cursor.month) throw new Error('Получены выходы за другой месяц.');
+        setAttendance(response);
+        setLoadedAttendanceScope(attendanceScope);
+      })
       .catch((error) => {
         if (request === requestRef.current) {
           setAttendance(null);
@@ -153,24 +173,20 @@ export function EmployeeScheduleSection({
         .forEach((windowItem) => events.push({
           key: `u-${windowItem.id}`,
           kind: 'unavailable',
-          label: windowItem.comment?.trim() || 'Недоступна',
-          title: `Недоступна${windowItem.comment ? `: ${windowItem.comment}` : ''}`,
+          label: windowItem.comment?.trim() || 'Недоступность',
+          title: `Недоступность${windowItem.comment ? `: ${windowItem.comment}` : ''}`,
         }));
-      const seen = new Set<string>();
       substitutions
         .filter((substitution) => substitution.status !== 'cancelled' &&
           coversDay(substitution.startDate, substitutionEnd(substitution), day.date))
         .forEach((substitution) => {
-          const dedupe = `${substitution.role}-${substitution.counterpartEmployeeId}`;
-          if (seen.has(dedupe)) return;
-          seen.add(dedupe);
           const shortName = getEmployeeShortName(substitution.counterpartEmployeeName);
           events.push({
             key: `s-${substitution.id}`,
             kind: 'substitution',
-            label: substitution.role === 'primary' ? `Вместо неё: ${shortName}` : `Подменяет: ${shortName}`,
+            label: substitution.role === 'primary' ? `На подмене: ${shortName}` : `Подменяет: ${shortName}`,
             title: substitution.role === 'primary'
-              ? `Выходит вместо: ${substitution.counterpartEmployeeName}${substitution.objectName ? `, ${substitution.objectName}` : ''}`
+              ? `На подмене: ${substitution.counterpartEmployeeName}${substitution.objectName ? `, ${substitution.objectName}` : ''}`
               : `Подменяет сотрудника ${substitution.counterpartEmployeeName}${substitution.objectName ? `, ${substitution.objectName}` : ''}`,
           });
         });
@@ -237,7 +253,7 @@ export function EmployeeScheduleSection({
           label: 'Завершить',
           tone: 'neutral' as const,
           run: () => updateEmployeeAvailability(item.id, windowItem.id, {
-            endDate: windowItem.availabilityMode === 'full_day' ? toDateKey(new Date()) : new Date().toISOString(),
+            endDate: windowItem.availabilityMode === 'full_day' ? moscowDateKey() : new Date().toISOString(),
           }),
         }),
       }] : []),
@@ -270,23 +286,23 @@ export function EmployeeScheduleSection({
   return (
     <Surface className={`${styles.section} ${styles.schedule}`} aria-labelledby="employee-schedule-title">
       {loadedAttendanceScope !== attendanceScope || attendanceError ? <Alert tone={attendanceError ? 'danger' : 'info'} action={attendanceError ? <Button size="sm" onClick={() => setReloadKey((value) => value + 1)}>Повторить</Button> : undefined}>{attendanceError ?? 'Обновляем доступ к графику…'}</Alert> : null}
-      <div className={styles.scheduleHeader}>
+      <div className={styles.scheduleHeader} data-compact={workspacePeople && !wide || undefined}>
         <div className={styles.monthNav}>
           <h2 id="employee-schedule-title" className={styles.visuallyHidden}>График</h2>
-          <IconButton bordered aria-label="Предыдущий месяц" onClick={() => setCursor((value) => shiftMonth(value, -1))}><ChevronLeftIcon /></IconButton>
+          <IconButton bordered={!workspacePeople} aria-label="Предыдущий месяц" onClick={() => { chooseDay(''); setCursor((value) => shiftMonth(value, -1)); }}><ChevronLeftIcon /></IconButton>
           <span className={styles.monthTitle} aria-live="polite">{formatMonth(cursor)}</span>
-          <IconButton bordered aria-label="Следующий месяц" onClick={() => setCursor((value) => shiftMonth(value, 1))}><ChevronRightIcon /></IconButton>
-          <Button size="sm" variant="ghost" onClick={() => setCursor(currentMonth())}>Сегодня</Button>
+          <IconButton bordered={!workspacePeople} aria-label="Следующий месяц" onClick={() => { chooseDay(''); setCursor((value) => shiftMonth(value, 1)); }}><ChevronRightIcon /></IconButton>
+          <Button size="sm" variant="ghost" onClick={() => { chooseDay(''); setCursor(currentMonth()); }}>Сегодня</Button>
         </div>
-        <ul className={styles.legend} aria-label="Итоги месяца">
-          <li><span className={`${styles.swatch} ${styles.swatchWorked}`} aria-hidden="true" />Выходы: <strong>{attendanceError ? '—' : isAttendanceLoading || loadedAttendanceScope !== attendanceScope ? '…' : attendance?.days.length ?? 0}</strong></li>
-          <li><span className={`${styles.swatch} ${styles.swatchUnavailable}`} aria-hidden="true" />Недоступна: <strong>{countDays('unavailable')}</strong></li>
-          <li><span className={`${styles.swatch} ${styles.swatchSubstitution}`} aria-hidden="true" />Подмены: <strong>{countDays('substitution')}</strong></li>
+        <ul className={styles.legend} aria-label="Количество дней за месяц">
+          <li><span className={`${styles.swatch} ${styles.swatchWorked}`} aria-hidden="true" />Дни выхода: <strong>{attendanceError ? '—' : isAttendanceLoading || loadedAttendanceScope !== attendanceScope ? '…' : attendance?.days.length ?? 0}</strong></li>
+          <li><span className={`${styles.swatch} ${styles.swatchUnavailable}`} aria-hidden="true" />Недоступность: <strong>{countDays('unavailable')}</strong></li>
+          <li><span className={`${styles.swatch} ${styles.swatchSubstitution}`} aria-hidden="true" />Дни подмен: <strong>{countDays('substitution')}</strong></li>
         </ul>
-        {canManage ? (
+        {canManage && !wide ? (
           <div className={styles.sectionActions}>
             {item.capabilities.canManageAvailability ? (
-              <Button onClick={() => setAvailabilityOpen(true)}>Отметить недоступность</Button>
+              <Button onClick={() => setAvailabilityOpen(true)}>{workspacePeople ? 'Недоступность' : 'Отметить недоступность'}</Button>
             ) : null}
             {item.capabilities.canManageSubstitutions ? (
               <Button variant="primary" onClick={() => setSubstitutionOpen(true)}>Назначить подмену</Button>
@@ -320,6 +336,11 @@ export function EmployeeScheduleSection({
                         kinds.includes('unavailable') && styles.dayUnavailable,
                       ].filter(Boolean).join(' ')}
                     >
+                      {workspacePeople && events.length > 0 ? (
+                        <button type="button" className="person-event" aria-pressed={selectedDay === day.key}
+                          aria-label={`${formatCalendarDay(day.date)} · События: ${events.length}`}
+                          onClick={() => chooseDay(selectedDay === day.key ? '' : day.key)} />
+                      ) : null}
                       <span className={`${styles.dayNumber} ${day.isToday ? styles.dayToday : ''}`} aria-hidden="true">
                         {day.date.getDate()}
                       </span>
@@ -345,12 +366,13 @@ export function EmployeeScheduleSection({
             ))}
           </div>
 
-          <ul className={`${styles.list} ${styles.dayList}`} aria-label="События месяца">
-            {monthDays.filter((day) => eventsByDay.has(day.key)).map((day) => (
+          {workspacePeople && selectedDay ? <Button variant="ghost" onClick={() => chooseDay('')}>Все события месяца</Button> : null}
+          <ul className={`${styles.list} ${styles.dayList}`} data-filtered={workspacePeople && !!selectedDay || undefined} aria-label="События месяца" aria-live="polite">
+            {monthDays.filter((day) => eventsByDay.has(day.key) && (!selectedDay || !eventsByDay.has(selectedDay) || day.key === selectedDay)).map((day) => (
               <li key={day.key} className={styles.listRow}>
                 <div className={styles.listMain}>
                   <span className={styles.listTitle}>{formatCalendarDay(day.date)}</span>
-                  <span className={styles.listMeta}>{eventsByDay.get(day.key)!.map((event) => event.title).join(' · ')}</span>
+                  <span className={styles.listMeta}>{eventsByDay.get(day.key)!.map(event => <span className={styles.calendarLine} key={event.key}>{event.title}</span>)}</span>
                 </div>
               </li>
             ))}
@@ -362,7 +384,7 @@ export function EmployeeScheduleSection({
         </AccessSnapshotBoundary>
 
         <aside className={styles.sidePanel} aria-label="Подмены и недоступность">
-          <div className={styles.sideTabs}>
+          {!wide && <div className={styles.sideTabs}>
             <WorkspaceTabs
               idPrefix={sideTabsId}
               label="Подмены и недоступность"
@@ -373,13 +395,20 @@ export function EmployeeScheduleSection({
                 { value: 'availability', label: `Недоступность (${windows.length})` },
               ]}
             />
-          </div>
-          {sideTab === 'substitutions' && needsClosing ? (
+          </div>}
+          {(wide || sideTab === 'substitutions') && needsClosing ? (
             <p className={styles.sideNotice}>Нужно закрыть: {needsClosing}. Срок прошёл, а подмена ещё открыта.</p>
           ) : null}
 
           <div className={styles.sideList}>
-            <div role="tabpanel" id={`${sideTabsId}-panel-substitutions`} aria-labelledby={`${sideTabsId}-tab-substitutions`} hidden={sideTab !== 'substitutions'} tabIndex={0}>
+            <div role={wide ? 'region' : 'tabpanel'} id={`${sideTabsId}-panel-substitutions`}
+              aria-labelledby={`${sideTabsId}-${wide ? 'heading' : 'tab'}-substitutions`} hidden={!wide && sideTab !== 'substitutions'} tabIndex={wide ? undefined : 0}>
+              {wide && <div className="person-subhead">
+                <h3 id={`${sideTabsId}-heading-substitutions`}>Подмены</h3>
+                {canManage && item.capabilities.canManageSubstitutions && (
+                  <Button variant="ghost" onClick={() => setSubstitutionOpen(true)}>Назначить подмену</Button>
+                )}
+              </div>}
               {substitutions.length === 0 ? <p className={styles.listEmpty}>Подмен не было.</p> : (
                 <ul className={styles.list}>
                   {substitutions.map((substitution) => {
@@ -388,7 +417,7 @@ export function EmployeeScheduleSection({
                       <li key={substitution.id} className={styles.sideRow}>
                         <div className={styles.listMain}>
                           <span className={styles.sideRowTitle}>
-                            <span className={styles.muted}>{substitution.role === 'primary' ? 'Вместо неё' : 'Подменяет'}</span>{' '}
+                            <span className={styles.muted}>{substitution.role === 'primary' ? 'На подмене' : 'Подменяет'}</span>{' '}
                             <Link href={`/employees/${substitution.counterpartEmployeeId}`}>{substitution.counterpartEmployeeName}</Link>
                           </span>
                           <span className={styles.listMeta}>{formatPeriod(substitution.startDate, substitution.endDate, true)}</span>
@@ -406,7 +435,14 @@ export function EmployeeScheduleSection({
                 </ul>
               )}
             </div>
-            <div role="tabpanel" id={`${sideTabsId}-panel-availability`} aria-labelledby={`${sideTabsId}-tab-availability`} hidden={sideTab !== 'availability'} tabIndex={0}>
+            <div role={wide ? 'region' : 'tabpanel'} id={`${sideTabsId}-panel-availability`}
+              aria-labelledby={`${sideTabsId}-${wide ? 'heading' : 'tab'}-availability`} hidden={!wide && sideTab !== 'availability'} tabIndex={wide ? undefined : 0}>
+              {wide && <div className="person-subhead">
+                <h3 id={`${sideTabsId}-heading-availability`}>Доступность</h3>
+                {canManage && item.capabilities.canManageAvailability && (
+                  <Button variant="ghost" onClick={() => setAvailabilityOpen(true)}>{workspacePeople ? 'Недоступность' : 'Отметить недоступность'}</Button>
+                )}
+              </div>}
               {windows.length === 0 ? <p className={styles.listEmpty}>Периодов недоступности нет.</p> : (
                 <ul className={styles.list}>
                   {windows.map((windowItem) => (
@@ -419,7 +455,7 @@ export function EmployeeScheduleSection({
                       </div>
                       <div className={styles.sideRowAside}>
                         <Badge className={styles.badge} tone={windowItem.availabilityStatus === 'unavailable' ? 'warning' : 'success'}>
-                          {windowItem.availabilityStatus === 'unavailable' ? 'Недоступна' : 'Доступна'}
+                          {windowItem.availabilityStatus === 'unavailable' ? 'Недоступность' : 'Доступность'}
                         </Badge>
                         <OverflowMenu items={windowActions(windowItem)} triggerLabel="Действия с периодом" />
                       </div>
@@ -511,6 +547,7 @@ function AvailabilityDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={onOpenChange}
       title="Отметить недоступность"
@@ -530,6 +567,7 @@ function AvailabilityDialog({
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending || !employee.capabilities.canManageAvailability || employee.isArchived) return;
+          if (!event.currentTarget.reportValidity()) return;
           const nextErrors = validate();
           setErrors(nextErrors);
           if (Object.keys(nextErrors).length) return;
@@ -537,8 +575,8 @@ function AvailabilityDialog({
           setError(null);
           try {
             onSaved(await addEmployeeAvailability(employee.id, {
-              startDate: timed ? new Date(form.startDate).toISOString() : form.startDate,
-              endDate: form.endDate ? (timed ? new Date(form.endDate).toISOString() : form.endDate) : undefined,
+              startDate: timed ? moscowInstant(form.startDate) : form.startDate,
+              endDate: form.endDate ? (timed ? moscowInstant(form.endDate) : form.endDate) : undefined,
               availabilityMode: form.availabilityMode,
               availabilityStatus: form.availabilityStatus,
               comment: form.comment.trim() || undefined,
@@ -555,7 +593,7 @@ function AvailabilityDialog({
           <div role="radiogroup" aria-label="Состояние">
             <div className={styles.fieldGroupLabel}>Состояние</div>
             <div className={styles.segmented}>
-              {[['unavailable', 'Недоступна'], ['available', 'Доступна']].map(([value, label]) => (
+              {[['unavailable', 'Недоступность'], ['available', 'Доступность']].map(([value, label]) => (
                 <label key={value}>
                   <input type="radio" name="availabilityStatus" value={value} checked={form.availabilityStatus === value}
                     onChange={() => setForm((current) => ({ ...current, availabilityStatus: value! }))} />
@@ -578,11 +616,11 @@ function AvailabilityDialog({
           </div>
         </div>
         <div className={styles.twoColumns}>
-          <Field label="С" required error={errors.start}>
+          <Field label={timed ? "С, МСК" : "С"} required error={errors.start}>
             <DatePicker value={form.startDate} withTime={timed}
               onChange={(startDate) => setForm((current) => ({ ...current, startDate }))} />
           </Field>
-          <Field label="По" error={errors.end}>
+          <Field label={timed ? "По, МСК" : "По"} error={errors.end}>
             <DatePicker value={form.endDate} withTime={timed} min={form.startDate || undefined} placeholder="Без окончания"
               defaultTime="18:00" onChange={(endDate) => setForm((current) => ({ ...current, endDate }))} />
           </Field>
@@ -643,6 +681,7 @@ function SubstitutionDialog({
 
   return (
     <Dialog
+      className={workspacePeople ? 'person-dialog' : undefined}
       open={open}
       onOpenChange={onOpenChange}
       title="Назначить подмену"
@@ -662,6 +701,7 @@ function SubstitutionDialog({
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending || !employee.capabilities.canManageSubstitutions || employee.isArchived) return;
+          if (!event.currentTarget.reportValidity()) return;
           const nextErrors = validate();
           setErrors(nextErrors);
           if (Object.keys(nextErrors).length) return;
@@ -671,8 +711,8 @@ function SubstitutionDialog({
             onSaved(await addEmployeeSubstitution(employee.id, {
               substituteEmployeeId: form.substituteEmployeeId,
               objectId: form.objectId || undefined,
-              startDate: form.startDate,
-              endDate: form.endDate || undefined,
+              startDate: moscowInstant(form.startDate),
+              endDate: form.endDate ? moscowInstant(form.endDate) : undefined,
               status: form.status,
               reason: form.reason.trim(),
               comment: form.comment.trim() || undefined,
@@ -717,11 +757,11 @@ function SubstitutionDialog({
           onChange={(objectId) => setForm((current) => ({ ...current, objectId }))}
         />
         <div className={styles.twoColumns}>
-          <Field label="Начало" required error={errors.start}>
+          <Field label="Начало, МСК" required error={errors.start}>
             <DatePicker withTime defaultTime="08:00" value={form.startDate}
               onChange={(startDate) => setForm((current) => ({ ...current, startDate }))} />
           </Field>
-          <Field label="Окончание" error={errors.end}>
+          <Field label="Окончание, МСК" error={errors.end}>
             <DatePicker withTime defaultTime="20:00" value={form.endDate} min={form.startDate || undefined}
               placeholder="Без окончания" onChange={(endDate) => setForm((current) => ({ ...current, endDate }))} />
           </Field>

@@ -1,6 +1,7 @@
+import { collectDashboardRows, taskDay } from './dashboard-data';
 import { Injectable } from '@nestjs/common';
 
-import { TaskListResponseDto, TaskResponseDto } from '../tasks/dto/task-response.dto';
+import { TaskResponseDto } from '../tasks/dto/task-response.dto';
 import { TasksService } from '../tasks/tasks.service';
 import { UserAbsencesService } from '../user-absences/user-absences.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -96,9 +97,6 @@ function moscowClock() {
   return { date: `${get('year')}-${get('month')}-${get('day')}` };
 }
 
-function dateKey(value: string | null): string | null {
-  return value?.slice(0, 10) ?? null;
-}
 
 function isMine(task: TaskResponseDto, userId: string): boolean {
   return Boolean(
@@ -115,7 +113,7 @@ export class HrDashboardService {
     private readonly userAbsencesService: UserAbsencesService,
   ) {}
 
-  async getDashboard(user: CurrentAuthUser): Promise<HrDashboardResponse> {
+  async getDashboard(user: CurrentAuthUser, fullQueue = false): Promise<HrDashboardResponse> {
     const roles = user.roleCodes?.length ? user.roleCodes : [user.roleCode];
     assertDashboardAccess(user,'hr',roles.includes('hr'));
 
@@ -165,7 +163,7 @@ export class HrDashboardService {
           manager: { select: { fullName: true } },
         },
         orderBy: { responseDueAt: 'asc' },
-        take: 20,
+
       }),
       this.prisma.candidate.findMany({
         where: { AND:[dashboardCandidateWhere(user)], deletedAt: null, status: { in: ['new', 'in_progress'] } },
@@ -210,23 +208,18 @@ export class HrDashboardService {
       }),
       dashboardAbsenceCount(this.userAbsencesService,this.prisma,user,today),
       user.accessRules?.length ? dashboardUpcomingAbsences(this.userAbsencesService,this.prisma,user,today).then(items=>items.slice(0,5)) : this.userAbsencesService.listUpcomingForLeadership(today, 5),
-      dashboardSection(()=>this.tasksService.listTasks(user, {
-        page: 1,
-        limit: 100,
-        sortBy: 'dueAt',
-        sortDirection: 'asc',
-      }), []),
+      dashboardSection(()=>collectDashboardRows(page => this.tasksService.listTasks(user, {
+        page, limit: 100, sortBy: 'dueAt', sortDirection: 'asc',
+      }, true)), []),
     ]);
 
-    const tasks = Array.isArray(tasksResult)
-      ? tasksResult
-      : (tasksResult as TaskListResponseDto).items;
+    const tasks = tasksResult;
     const relevantTasks = tasks
       .filter((task) => !['completed', 'cancelled'].includes(task.status))
       .filter((task) => isMine(task, user.id))
       .sort((a, b) => {
         const rank = (task: TaskResponseDto): number =>
-          task.isOverdue ? 0 : dateKey(task.dueAt) === today ? 1 : task.dueAt ? 2 : 3;
+          task.isOverdue ? 0 : taskDay(task.dueAt) === today ? 1 : task.dueAt ? 2 : 3;
         return rank(a) - rank(b) || (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999');
       });
 
@@ -251,9 +244,9 @@ export class HrDashboardService {
       .slice(0, 5);
 
     const attention: HrDashboardResponse['attention']['items'] = [];
-    for (const assignment of overdueAssignments.slice(0, 5)) {
+    for (const assignment of overdueAssignments) {
       attention.push({
-        id: `candidate-${assignment.candidateId}`,
+        id: `candidate-${assignment.candidateId}-${attention.length}`,
         kind: 'candidate_sla',
         badge: 'SLA',
         tone: 'danger',
@@ -274,7 +267,7 @@ export class HrDashboardService {
         meta: 'Требует распределения',
       });
     }
-    for (const task of relevantTasks.filter((item) => item.isOverdue).slice(0, 3)) {
+    for (const task of relevantTasks.filter((item) => item.isOverdue)) {
       attention.push({
         id: `task-${task.id}`,
         kind: 'task',
@@ -296,11 +289,11 @@ export class HrDashboardService {
         newCandidates,
         overdueCandidateSla: overdueAssignments.length,
         userAbsencesToday: absencesToday,
-        myTasksToday: relevantTasks.filter((task) => dateKey(task.dueAt) === today).length,
+        myTasksToday: relevantTasks.filter((task) => taskDay(task.dueAt) === today).length,
       },
       attention: {
         total: overdueAssignments.length + (employeesWithoutObject > 0 ? 1 : 0) + relevantTasks.filter((item) => item.isOverdue).length,
-        items: attention.slice(0, 5),
+        items: fullQueue ? attention : attention.slice(0, 5),
       },
       candidates: {
         newCount: newCandidates,

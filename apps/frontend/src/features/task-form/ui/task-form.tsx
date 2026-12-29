@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ServiceObject } from '@/entities/object/model/object.types';
@@ -243,7 +245,7 @@ export function TaskForm({
   };
 
   return (
-    <form id={formId} className={taskStyles.taskForm} aria-busy={isSubmitting} onSubmit={(event) => void submit(event)}>
+    <form data-ops={workspaceOperations ? 'task-form' : undefined} id={formId} className={taskStyles.taskForm} aria-busy={isSubmitting} onSubmit={(event) => void submit(event)}>
       {targetChangeDialog}
       <fieldset className={createStyles.body} disabled={isChangingTarget || (!isEdit && (isSubmitting || completed || externalPending))}>
       <div className={taskStyles.taskFormGrid}>

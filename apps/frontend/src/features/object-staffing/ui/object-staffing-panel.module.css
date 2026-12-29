@@ -537,3 +537,56 @@
     transition: none;
   }
 }
+
+:global([data-roster]) .rosterLookup {
+  width: min(100%, 420px);
+  margin: 0 0 10px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-canvas);
+}
+:global([data-roster]) .rosterCount { margin: 12px 0; font-size: 13px; color: var(--ui-text-secondary); }
+:global([data-roster]) .rosterRow { padding: 10px 0; }
+:global([data-roster]) .rosterPay summary { color: var(--ui-accent); font-weight: 550; }
+@media (max-width:760px) {
+  :global([data-roster]) .rosterRow { padding: 4px 0 10px; align-items: center; gap: 0 8px; }
+  :global([data-roster]) .rosterPay summary { min-height: 44px; line-height: 44px; }
+  :global([data-roster]) .rosterRole,
+  :global([data-roster]) .rosterSchedule { font-size: 12px; }
+}
+
+:global([data-roster]) .rosterName {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  font-weight: 600;
+  gap: 4px 10px;
+}
+:global([data-roster]) .rosterName .availabilityBadge { grid-column: 2; justify-self: start; }
+@media (min-width: 761px) {
+  :global([data-roster]) .rosterRow { align-items: center; }
+  :global([data-roster]) .rosterHeading { padding-inline: 0; font-weight: 500; }
+  :global([data-roster]) .rosterHeading span:first-child { padding-left: 38px; }
+  :global([data-roster]) .rosterPay[open] { align-self: start; }
+}
+@media (max-width: 760px) {
+  :global([data-roster]) .rosterRow { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) auto; }
+  :global([data-roster]) .rosterRole { padding-left: 38px; }
+  :global([data-roster]) .rosterSchedule { text-align: right; }
+}
+
+@media (max-width: 760px) {
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 9px;
+    row-gap: 2px;
+  }
+
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) :is(.rosterName, .rosterRole) {
+    grid-column: 1;
+  }
+
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) .rosterPay {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}

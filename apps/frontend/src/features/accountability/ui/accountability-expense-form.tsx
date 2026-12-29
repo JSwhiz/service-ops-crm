@@ -1,5 +1,6 @@
 'use client';
 
+import { invalidMoney, readMoney } from '@/features/accountability/model/ledger-display';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 
@@ -15,14 +16,18 @@ import styles from './accountability-ui.module.css';
 
 export function AccountabilityExpenseForm({
   initialExpense,
+  accountLabel,
   openRequest = 0,
+  active = true,
   canSave,
   canSubmit,
   onSave,
   onCancelEdit,
 }: {
+  accountLabel?: string;
   initialExpense?: AccountabilityExpenseItem | null;
   openRequest?: number;
+  active?: boolean;
   canSave: boolean;
   canSubmit: boolean;
   onSave: (payload: {
@@ -45,6 +50,12 @@ export function AccountabilityExpenseForm({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Back can hide the expense panel while the native dialog still occupies the top layer.
+  // Leave the draft mounted, including pending files and its request ID.
+  useEffect(() => {
+    if (!active) setOpen(false);
+  }, [active]);
+
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
   }, [openRequest]);
@@ -64,12 +75,13 @@ export function AccountabilityExpenseForm({
     setPendingFiles([]);
   }, [initialExpense]);
 
+  const incomplete = readMoney(amount) === null || !description.trim();
   const handleSave = async (submitAfterSave: boolean): Promise<void> => {
     if (!canSave || (submitAfterSave && !canSubmit) || saveLock.current) return;
-    const normalizedAmount = Number(amount);
+    const normalizedAmount = readMoney(amount);
     const normalizedDescription = description.trim();
 
-    if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+    if (normalizedAmount === null) {
       return;
     }
 
@@ -135,10 +147,11 @@ export function AccountabilityExpenseForm({
               : 'Добавить расход'}
         </Button>
         <Dialog
-          open={open}
+          open={active && open}
           onOpenChange={setOpen}
-          title={initialExpense ? 'Редактирование расхода' : 'Новый расход'}
-          size="regular"
+          title={initialExpense ? 'Редактирование расхода' : accountLabel ? 'Расход' : 'Новый расход'}
+          size={accountLabel ? 'compact' : 'regular'}
+          className={accountLabel ? 'ledger-sheet' : undefined}
           busy={isSubmitting}
           footer={
             <div className="ui-inline">
@@ -147,7 +160,7 @@ export function AccountabilityExpenseForm({
                 type="submit"
                 name="intent"
                 value="draft"
-                disabled={isSubmitting || !canSave}
+                disabled={isSubmitting || !canSave || incomplete}
               >
                 {isSubmitting ? 'Сохраняем...' : 'Сохранить черновик'}
               </Button>
@@ -157,7 +170,7 @@ export function AccountabilityExpenseForm({
                 name="intent"
                 value="submit"
                 variant="primary"
-                disabled={isSubmitting || !canSave || !canSubmit}
+                disabled={isSubmitting || !canSave || !canSubmit || incomplete}
               >
                 {isSubmitting ? 'Отправляем...' : 'Отправить'}
               </Button>
@@ -182,17 +195,18 @@ export function AccountabilityExpenseForm({
             }}
           >
             <Stack gap="md">
+              {accountLabel ? <strong>{accountLabel}</strong> : (
               <div className="ui-text-muted">
                 Черновик можно сохранить без отправки на проверку. При закрытии
                 формы введённые данные остаются здесь.
               </div>
 
+              )}
               <div className={styles.expenseFormGrid}>
-                <Field label="Сумма, ₽" required>
+                <Field label="Сумма, ₽" required error={amount && readMoney(amount) === null ? invalidMoney : undefined}>
                   <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                    type="text" inputMode="decimal"
+                    aria-invalid={Boolean(amount) && readMoney(amount) === null}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                     placeholder="0.00"
@@ -245,6 +259,7 @@ export function AccountabilityExpenseForm({
                 />
               </Stack>
 
+              {accountLabel && <small>При закрытии формы черновик остаётся на этой странице.</small>}
               {saveError ? (
                 <Alert tone="danger" role="alert">
                   {saveError}

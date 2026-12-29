@@ -1,0 +1,14 @@
+.profile { max-width: 640px; overflow-wrap: anywhere; align-items: start; }
+.links { display: grid; width: 100%; }
+.links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: 18px 12px;
+  color: var(--ui-text);
+  border-bottom: 1px solid var(--ui-border);
+  font-weight: 550;
+}
+.links a::after { content: '›'; font-size: 18px; }
+.links a:is(:hover, :focus-visible) { background: var(--ui-accent-subtle); color: var(--ui-accent); }

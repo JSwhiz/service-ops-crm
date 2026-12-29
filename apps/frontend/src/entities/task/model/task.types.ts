@@ -121,6 +121,7 @@ export interface TaskListQuery {
   creatorUserId?: string;
   assigneeUserId?: string;
   assignedToMe?: boolean;
+  openDueOn?: string;
   createdByMe?: boolean;
   myObjects?: boolean;
   overdue?: boolean;

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import React, { useRef, useState } from 'react';
@@ -46,7 +47,7 @@ function getErrorMessage(error: unknown): string {
 export function CounterpartyCreateDialog(): React.JSX.Element {
   const router = useRouter();
   const navigation = useCreateNavigation();
-  const { user } = useAuth();
+  const { user, capabilitiesRefreshError } = useAuth();
   const draft = useCreateDraft<CounterpartyDraft>('counterparty-create', EMPTY_DRAFT);
   const fallbackSearch = navigation.getTargetSearchParams().toString();
   const closeContext = navigation.closeContext(
@@ -58,7 +59,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
   const [createdHref, setCreatedHref] = useState<string | null>(null);
   const [savedWithoutAccess, setSavedWithoutAccess] = useState(false);
   const submitLockRef = useRef(false);
-  const canCreate = user?.capabilities?.canCreateCounterparty ?? false;
+  const canCreate = !capabilitiesRefreshError && user?.capabilities?.canCreateCounterparty === true;
 
   const updateField = (key: keyof CounterpartyDraft, value: string): void => {
     const next = { ...draft.value, [key]: value };
@@ -101,7 +102,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
   };
 
   return (
-    <FormDialog
+    <FormDialog workspaceLayout="contract" workspace={workspaceSystem}
       open
       title="Новый контрагент"
       size="regular"
@@ -132,7 +133,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
       {savedWithoutAccess ? (
         <Alert tone="success" role="status">Контрагент создан.</Alert>
       ) : canCreate ? (
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
+        <form data-workspace-form={workspaceSystem || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
           <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательное поле</p>
           <div className={styles.fields}>
             <Field label="Название" required className={styles.fullWidth}>

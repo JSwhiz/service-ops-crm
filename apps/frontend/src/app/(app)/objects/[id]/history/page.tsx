@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useEffect, useState } from 'react';
 
 import { getObjectById, listObjectAuditLogs } from '@/entities/object/api/object-client';
@@ -61,14 +63,23 @@ export default function ObjectHistoryPage({
   }, [item, auditAttempt]);
 
   return (
-    <div className={`ui-page object-history-page ${styles.page}`}>
-      <BackLink href={objectId ? `/objects/${objectId}` : '/objects'}>
-        {item?.name ?? 'К объекту'}
+    <div className={`ui-page object-history-page ${styles.page}`} data-object-editor={workspaceObjectDetail ? 'history' : undefined}>
+      <BackLink aria-label={workspaceObjectDetail ? 'К карточке объекта' : undefined} title="К карточке объекта" href={objectId ? `/objects/${objectId}` : '/objects'}>
+        {workspaceObjectDetail ? 'К карточке объекта' : item?.name ?? 'К объекту'}
       </BackLink>
       <header className={styles.historyHeader}>
         <div className={styles.historyHeading}>
-          <span className={styles.historyEyebrow}>Журнал изменений</span>
-          <h1 className={styles.historyTitle}>{item?.name ?? 'Объект'}</h1>
+          {workspaceObjectDetail ? (
+            <>
+              <h1 className={styles.historyTitle}>Журнал изменений</h1>
+              <span className={styles.historyEyebrow}>{item?.name ?? 'Объект'}</span>
+            </>
+          ) : (
+            <>
+              <span className={styles.historyEyebrow}>Журнал изменений</span>
+              <h1 className={styles.historyTitle}>{item?.name ?? 'Объект'}</h1>
+            </>
+          )}
         </div>
       </header>
 

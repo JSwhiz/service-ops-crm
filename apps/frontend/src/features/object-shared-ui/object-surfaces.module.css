@@ -593,3 +593,33 @@
   gap: var(--ui-space-3);
   scroll-margin-top: calc(var(--ui-topbar-height) + var(--ui-space-4));
 }
+
+.page[data-object-editor] { max-width: 1120px; margin-inline:auto; gap:16px; }
+.page[data-object-editor] .editForm { border:none; padding:0; border-radius:0; max-width:none; }
+.page[data-object-editor] .editNavigation { border-block: 1px solid var(--ui-border); }
+.page[data-object-editor] .editNavigation a { font-size: 14px; font-weight:550; }
+.page[data-object-editor] .editSection { scroll-margin-top: calc(var(--ui-topbar-height) + 18px); }
+:global([data-object-view]) .workPanel { gap:12px; height:auto; }
+:global([data-object-view]) .panelState { border-radius: var(--ui-radius-md); }
+@media (max-width:760px) {
+  :global([data-object-view]) .formActions button { min-height:44px; }
+}
+
+.page[data-object-editor=history] :is(.historyHeader,.historySurface) {
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  padding-inline: 0;
+}
+:global([data-object-view]) .workPanel .panelState[data-ready=false] {
+  color: var(--ui-text-secondary);
+  background: var(--ui-canvas);
+}
+
+.page[data-object-editor=history] .historySurface > .historySearch {
+  width: min(100%, 380px);
+  margin-block-end: 14px;
+  min-height: 44px;
+  background: var(--ui-canvas);
+  border-radius: var(--ui-radius-pill);
+}

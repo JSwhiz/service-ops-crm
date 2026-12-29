@@ -1,0 +1,282 @@
+/* Workspace 4.3. Apply only inside an opted-in object workspace. */
+.app-content:has([data-object-view], [data-object-editor]) {
+  flex: 1 0 auto;
+  background: var(--ui-surface);
+  max-width: none;
+}
+[data-object-view] .object-summary.ui-surface {
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+[data-object-view] .object-summary__top {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+[data-object-view] .object-summary__title-row .hero-title {
+  margin: 0;
+  font-size: clamp(22px, 2.2vw, 30px);
+  letter-spacing: -.03em;
+  font-weight: 680;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.object-code { color: var(--ui-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+[data-object-view] .object-summary p { margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+[data-object-view] .object-summary__actions { flex-shrink: 0; }
+[data-object-view] .object-summary__actions a { font-size: 13px; }
+[data-object-view] .object-summary__actions a:last-child { padding-inline: 5px; color: var(--ui-text-secondary); }
+[data-object-view] :is(#today,#team,#overview,#reports) > .ui-surface,
+[data-object-view] :is(#object-today-arrival,#object-today-report,#object-today-attendance,#object-day-comments) > .ui-surface,
+[data-object-view] .ui-surface:has(> #object-today-shifts),
+[data-object-view] .ui-surface[data-roster],
+[data-object-view] .ui-surface[data-manual-shift] {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  min-width: 0;
+}
+[data-object-view] :is(#reports,#overview) > .ui-surface + .ui-surface,
+[data-object-view] #object-today-attendance,
+[data-object-view] #object-day-comments,
+[data-object-view] #object-today-arrival:not(:first-child) {
+  border-top: 1px solid var(--ui-border);
+  padding-top: 16px;
+}
+[data-object-view] #reports article.ui-surface {
+  border-radius: 0;
+  padding: 18px 0;
+  border-inline: none;
+}
+[data-object-view] #reports article p { max-width: 78ch; }
+[data-object-view] .ui-section-title { letter-spacing: -.018em; font-weight: 650; }
+[data-object-view] [data-roster] > .ui-section-header { align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+[data-object-view] [data-roster] > .ui-section-header a { display: inline-flex; min-height: 40px; align-items: center; font-size: 13px; }
+[data-object-view] #object-today-shifts { scroll-margin-top: var(--object-day-offset); gap: 10px; }
+[data-object-view] #object-today-shifts > .ui-section-header { align-items: center; }
+[data-object-view] [data-manual-shift] [data-expanded=false] { margin-bottom: 8px; }
+[data-object-view] [data-outside-filter]:not(:has(:invalid)) { display: none; }
+.object-person-search {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-block: 10px;
+  font-size: 13px;
+  color: var(--ui-text-secondary);
+}
+.object-person-search input {
+  border-color: transparent;
+  background: var(--ui-canvas);
+  border-radius: 24px;
+  min-height: 42px;
+  padding-inline: 16px;
+  min-width: 0;
+  flex: 1 1 190px;
+  color: var(--ui-text);
+}
+.object-person-search input:focus {
+  outline: 2px solid var(--ui-focus-border);
+}
+.object-plan { display: grid; min-width: 0; gap: 8px; }
+.object-plan-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.object-plan-days button, .object-steps button {
+  min-height: 40px;
+  border: none;
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-accent);
+  padding: 6px 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+}
+.object-plan-days button[aria-pressed=true] { background: var(--ui-accent-subtle); }
+.object-plan [data-gap] { color: var(--ui-danger); }
+.object-plan summary { cursor: pointer; padding-block: 10px; font-weight: 600; }
+.object-plan-line {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(235px,100%),1fr));
+  gap: 6px;
+  padding-block: 10px;
+  border-top: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+.object-plan-line small { grid-column: 1/-1; color: var(--ui-text-secondary); font-size: 13px; }
+.object-steps { display: flex; margin-inline-start: 238px; gap: 8px; align-items: center; }
+.object-steps button:last-child { margin-left: auto; }
+.object-step { display: inline-block; font-variant-numeric: tabular-nums; min-width: 22px; }
+.object-edit-jump { display: none; }
+@media (hover: hover) {
+  .object-plan-days button:hover,.object-steps button:hover { background: var(--ui-surface-hover); }
+}
+@media (max-width: 860px) {
+  .object-steps { margin: 0; }
+  .object-edit-jump { display: block; border-block: 1px solid var(--ui-border); }
+  .object-edit-jump summary { padding: 14px 0; color: var(--ui-accent); font-weight: 550; cursor: pointer; }
+  .object-edit-jump a { display: flex; align-items: center; min-height: 44px; }
+  [data-object-editor=edit] nav[aria-label="Разделы редактирования"] { display: none; }
+}
+@media (max-width: 760px) {
+  [data-object-view] .object-summary__top { flex-wrap: wrap; gap: 0 8px; }
+  [data-object-view] .object-summary__actions { flex-shrink: 1; }
+  [data-object-view] .object-summary__actions a { min-height: 44px; }
+  :is([data-object-view], [data-object-editor]) :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+    font-size: 16px;
+    scroll-margin-block: 170px 130px;
+  }
+  .object-plan-days button, .object-steps button { min-height: 44px; }
+  [data-object-view] :is(#object-today-report,#object-today-arrival) .ui-button { min-height: 44px; }
+  [data-object-view] .ui-section-title { font-size: 17px; }
+  [data-object-view] #object-today-shifts > .ui-section-header { flex-direction: row; flex-wrap: wrap; }
+  [data-object-view] [data-roster] > .ui-section-header { flex-direction: row; }
+}
+
+[data-object-view] #today :is(#object-today-report,#object-today-arrival,#object-day-comments) .ui-surface:has(> form),
+[data-object-view] #team .ui-surface[data-team-plan] {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-object-view] #team .ui-surface[data-team-plan] { padding-block: 4px 20px; }
+[data-object-view] [data-team-plan] summary { padding-block: 10px; cursor: pointer; font-weight: 550; }
+[data-object-view] [data-team-plan] :is(p, .ui-section-title) { margin: 0; }
+[data-object-view] [data-team-plan] .ui-section-header { align-items: center; flex-flow: row wrap; }
+[data-object-view] .object-log-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.object-log-head > div:first-child { display: grid; gap: 12px; }
+.object-log-head a { display: inline-flex; min-height: 40px; align-items: center; }
+[data-object-view] [data-report-log] article { scroll-margin-block-start: var(--object-section-offset); }
+[data-object-view] [data-report-log] article:has(#reports-selected) { border-left: 3px solid var(--ui-accent); padding-left: 12px; }
+@media (max-width: 760px) {
+  .app-shell[data-workspace]:has([data-object-view], [data-object-editor=history]) .workspace-back {
+    order: 1;
+    color: var(--ui-accent);
+  }
+  .app-shell[data-workspace]:has([data-object-view], [data-object-editor=history]) .app-header__title { order: 2; }
+  [data-object-view] [data-team-plan] .ui-button { min-height: 44px; }
+  [data-object-view] .object-summary__top { align-items: center; }
+  [data-object-view] .object-summary__identity { flex: 1 1 182px; }
+  [data-object-view] .object-summary__actions { gap: 4px; }
+  [data-object-view] .object-summary__actions a { font-size: 13px; }
+  .object-log-head a { min-height: 44px; }
+}
+
+.object-review { min-width: 0; padding-block: 12px; border-block: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.object-review h2 { margin: 0 0 16px; font-size: 18px; }
+.object-review button { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; background: transparent; color: var(--ui-text); text-align: left; cursor: pointer; }
+.object-review button:hover { color: var(--ui-accent); }
+/* Preserve the same form and native validation. Reveal any invalid sections. */
+[data-object-editor=edit]:has(#edit-main):has(section[id^=edit-]:target) form:has(#edit-main) > section[id^=edit-]:not(:target):not(:has(:invalid)),
+[data-object-editor=edit]:has(#edit-main):not(:has(section[id^=edit-]:target)) form:has(#edit-main) > section[id^=edit-]:not(#edit-main):not(:has(:invalid)) { display: none; }
+[data-object-editor=edit]:has(#edit-main) form:has(#edit-main) > div:first-child { display: none; }
+[data-object-editor=edit]:has(#edit-main) :is(#edit-setup,#edit-status):not(:target) { display: none; }
+[data-object-editor=edit]:has(:is(#edit-setup,#edit-status):target) form:has(#edit-main):not(:has(:invalid)) { display: none; }
+
+
+.object-question { margin: 0 0 8px; font-size: clamp(20px,1.8vw,26px); line-height: 1.2; letter-spacing: -.025em; }
+.object-review { grid-column: 1/-1; }
+.object-review p { color: var(--ui-text-secondary); margin: 6px 0 12px; }
+.object-review button { min-height: 44px; gap: 8px; border-top: 1px solid var(--ui-border); }
+.object-edit-layout { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 16px; }
+[data-object-editor] :is(input:not([type=checkbox],[type=radio],[type=file]), textarea, select, button[role=combobox]):not([aria-invalid=true]):not(:focus):not(:disabled) {
+  background-color: var(--ui-canvas);
+  border: 1px solid transparent;
+  border-bottom-color: var(--ui-border-strong);
+  border-radius: 7px 7px 3px 3px;
+  box-shadow: none;
+  min-height: 40px;
+}
+@media (min-width:1120px) {
+  [data-object-editor=create][data-basic=true] .object-review { grid-column: 3; border: 0; border-left: 1px solid var(--ui-border); padding: 0 0 0 22px; }
+}
+@media (min-width: 861px) {
+  .object-edit-layout { grid-template-columns: minmax(190px,20%) minmax(0,1fr); gap: 20px 36px; }
+  .object-edit-layout > :not(nav) { grid-column: 2; min-width: 0; }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] {
+    display: grid; align-content: start; grid-row: 1 / span 4; position: sticky; top: 76px;
+    background: var(--ui-surface); border: none; padding: 0; gap: 2px;
+  }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] a {
+    display: flex; align-items: center; font-size: 14px; white-space: normal; color: var(--ui-text-secondary);
+    padding: 10px; min-height: 44px; box-shadow: none; border: none; border-radius: 8px;
+  }
+  .object-edit-layout nav[aria-label="Разделы редактирования"] a:hover { background: var(--ui-canvas); }
+  .object-edit-layout:is(:not(:has([id^=edit-]:target)),:has(#edit-main:target)) nav[aria-label="Разделы редактирования"] a[href="#edit-main"],
+  .object-edit-layout:has(#edit-season:target) nav[aria-label="Разделы редактирования"] a[href="#edit-season"],
+  .object-edit-layout:has(#edit-rates:target) nav[aria-label="Разделы редактирования"] a[href="#edit-rates"],
+  .object-edit-layout:has(#edit-instructions:target) nav[aria-label="Разделы редактирования"] a[href="#edit-instructions"],
+  .object-edit-layout:has(#edit-setup:target) nav[aria-label="Разделы редактирования"] a[href="#edit-setup"],
+  .object-edit-layout:has(#edit-status:target) nav[aria-label="Разделы редактирования"] a[href="#edit-status"] {
+    background: var(--ui-accent-subtle); color: var(--ui-accent); font-weight: 600;
+  }
+  .object-edit-layout form:has(#edit-main) { margin: 0; padding: 0; border: 0; box-shadow: none; }
+  .object-edit-layout #edit-main::before { content: attr(aria-label); font-size: 18px; font-weight: 650; }
+}
+
+.object-summary__mark { display: none; }
+@media (min-width: 1081px) {
+  [data-object-view] .object-summary.ui-surface:has(.object-summary__mark) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  [data-object-view] .object-summary__mark {
+    display: block;
+    grid-row: 1 / 3;
+    width: 48px;
+    height: 48px;
+    padding: 13px;
+    border-radius: 15px;
+    color: var(--ui-accent);
+    background-color: var(--ui-canvas);
+  }
+}
+
+[data-object-view] .object-summary__actions a > svg { display: none; }
+[data-object-view] #overview :is(h2,h3).ui-section-title { font-size: 19px; font-weight: 600; }
+@media (max-width: 760px) {
+  [data-object-view] .object-summary__actions a:has(> svg) {
+    width: 44px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  [data-object-view] .object-summary__actions a > svg { display: block; width: 18px; height: 18px; }
+  [data-object-view] .object-summary__actions a > svg + span { display: none; }
+  [data-object-view] .object-summary__top:has(.object-summary__actions svg) {
+    align-items: start;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  [data-object-view] .object-summary__top:has(.object-summary__actions svg) .object-summary__actions {
+    flex: none;
+    gap: 0;
+  }
+  [data-object-view] .object-summary__identity .hero-title { overflow-wrap: anywhere; }
+  [data-object-view] #overview :is(h2,h3).ui-section-title { font-size: 18px; }
+}
+
+[data-object-view] [data-report-log] .object-log-head > :last-child { width: min(100%, 440px); }
+
+[data-object-view] { scroll-margin-top: calc(var(--ui-topbar-height) + 12px); }
+[data-object-view] #overview { scroll-margin-top: calc(var(--ui-topbar-height) + 160px); }
+[data-object-view] [data-people-save] button { scroll-margin-block-end: calc(var(--ws-dock-height) + 16px); }
+@media (max-width: 767px) {
+  [data-object-view] [data-manual-shift] [data-people-save] {
+    position: sticky;
+    bottom: var(--ws-dock-height);
+    z-index: 3;
+    background: var(--ui-surface);
+  }
+  [data-object-view] [data-roster] [data-missing] { display: none; }
+}

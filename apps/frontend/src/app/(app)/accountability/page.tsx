@@ -1,6 +1,11 @@
 'use client';
 
+import { invalidMoney, readMoney, ledgerTime } from '@/features/accountability/model/ledger-display';
+import { workspaceFinance } from '@/shared/config/workspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Dialog } from '@/shared/ui/overlays/overlays';
+import { ChevronRightIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
@@ -23,7 +28,7 @@ import type {
   AccountabilityAccountView,
   AccountabilityUserSummary,
 } from '@/entities/accountability/model/accountability.types';
-import { uploadFileToEntity } from '@/entities/file/api/file-client';
+import { uploadFileBatch, uploadFileToEntity } from '@/entities/file/api/file-client';
 import { AccountabilityAccountPanel } from '@/features/accountability/ui/accountability-account-panel';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -46,9 +51,19 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() ? error.message : fallback;
 }
 
+function uncertainWrite(error: unknown): boolean {
+  return !(error instanceof ApiError) || !error.statusCode || error.statusCode >= 500 ||
+    error.statusCode === 408 || error.code === 'ACCESS_VERSION_CHANGED';
+}
+
+async function failedReceiptUploads(entityId: string, files: File[]): Promise<File[]> {
+  const results = await uploadFileBatch({ entityType: 'accountability_funding', entityId, files });
+  return files.filter((_, index) => results[index]?.status !== 'fulfilled');
+}
+
 function formatMoney(value: number): string {
   return `${value.toLocaleString('ru-RU', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: workspaceFinance && Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2,
   })} ₽`;
 }
@@ -83,6 +98,8 @@ export default function AccountabilityPage(): React.JSX.Element {
   )
     ? requestedWorkspaceSection
     : workspaceSections[0]?.value ?? '';
+  const requestedOwner = workspaceFinance && requestedWorkspaceSection === 'accounts'
+    ? searchParams.get('owner') : null;
   const accountSectionValues = ['overview', 'movements', 'expenses', 'reconciliation'] as const;
   const requestedAccountSection = searchParams.get('accountSection') ?? 'overview';
   const activeAccountSection = accountSectionValues.includes(
@@ -93,6 +110,10 @@ export default function AccountabilityPage(): React.JSX.Element {
   const updateQuery = (key: string, value: string): void => {
     const next = new URLSearchParams(searchParams.toString());
     next.set(key, value);
+    if (workspaceFinance && key === 'section') {
+      next.delete('owner');
+      next.delete('operation');
+    }
     router.push(`?${next.toString()}`, { scroll: false });
   };
   const changeWorkspaceSection = (section: string): void => {
@@ -100,8 +121,18 @@ export default function AccountabilityPage(): React.JSX.Element {
   };
   const changeAccountSection = (
     section: 'overview' | 'movements' | 'expenses' | 'reconciliation',
+    workspace: 'mine' | 'accounts',
+    operation?: string,
   ): void => {
-    updateQuery('accountSection', section);
+    if (!workspaceFinance) return updateQuery('accountSection', section);
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('section', workspace);
+    next.set('accountSection', section);
+    if (workspace === 'mine') next.delete('owner');
+    else if (operation && selectedUserId) next.set('owner', selectedUserId);
+    if (operation) next.set('operation', operation);
+    else next.delete('operation');
+    router.push(`?${next.toString()}`, { scroll: false });
   };
 
   const [ownView, setOwnView] = useState<AccountabilityAccountView | null>(null);
@@ -136,6 +167,8 @@ export default function AccountabilityPage(): React.JSX.Element {
   const [externalSource, setExternalSource] = useState('');
   const [externalComment, setExternalComment] = useState('');
   const [externalFiles, setExternalFiles] = useState<File[]>([]);
+  const [verifyReceipt, setVerifyReceipt] = useState(false);
+  const [verifyIssue, setVerifyIssue] = useState(false);
   const [isRecordingExternal, setIsRecordingExternal] = useState(false);
   const [pendingReceiptAttachments, setPendingReceiptAttachments] = useState<{
     id: string;
@@ -150,12 +183,33 @@ export default function AccountabilityPage(): React.JSX.Element {
     setPendingReceiptAttachments(null); setFundingAmount(''); setFundingComment('');
     setPendingExpenseAttachments(null);
     setIsAttachingExpense(false);
+    setVerifyReceipt(false); setVerifyIssue(false);
     setIsRecordingExternal(false); setIsIssuingFunding(false);
     setSelectedUserId(''); setActionError(null); setSavedNotice(null);
   }, [user?.id]);
 
   const visibleUserOptions = directoryRevision === accessRevision ? userOptions : [];
   const visibleAccountItems = directoryRevision === accessRevision ? accountItems : [];
+  const [showDirectory, setShowDirectory] = useState(false);
+  const [checkingIssue, setCheckingIssue] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  useEffect(() => {
+    if (activeWorkspaceSection !== 'accounts') setShowDirectory(false);
+    if (activeWorkspaceSection !== 'mine' || activeAccountSection !== 'movements') setReceiptOpen(false);
+  }, [activeWorkspaceSection, activeAccountSection]);
+
+  useEffect(() => {
+    setShowDirectory(false);
+    setReceiptOpen(false);
+  }, [accessRevision, user?.id]);
+
+  useEffect(() => {
+    setCheckingIssue(false);
+  }, [showDirectory, accessRevision, selectedUserId, fundingAmount, fundingComment]);
+
+  const [ownerQuery, setOwnerQuery] = useState('');
+  const matchingOwners = visibleAccountItems.filter(item =>
+    getUserDisplayName(item.user).toLowerCase().includes(ownerQuery.trim().toLowerCase()));
   const freshReviewView = !reviewLoading && reviewViewRevision === accessRevision
     && reviewView?.account.user.id === selectedUserId ? reviewView : null;
   const selectedUser = useMemo(
@@ -164,7 +218,7 @@ export default function AccountabilityPage(): React.JSX.Element {
     [selectedUserId, userOptions, directoryRevision, accessRevision],
   );
   const canIssueAccountabilityFunds = Boolean(
-    selectedUser && !reviewLoading && reviewViewRevision === accessRevision && selectedUserId &&
+    (!requestedOwner || requestedOwner === selectedUserId) && selectedUser && !reviewLoading && reviewViewRevision === accessRevision && selectedUserId &&
     reviewView?.account.user.id === selectedUserId && reviewView.capabilities.canIssueFunding,
   );
   const selectReviewedUser = (nextUserId: string): void => {
@@ -172,10 +226,27 @@ export default function AccountabilityPage(): React.JSX.Element {
     if (nextUserId !== selectedUserIdRef.current) {
       setFundingAmount('');
       setFundingComment('');
+      setVerifyIssue(false);
+    }
+    if (activeWorkspaceSection === 'accounts' && (requestedOwner || searchParams.has('operation')) && requestedOwner !== nextUserId) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete('owner');
+      next.delete('operation');
+      router.replace(`?${next.toString()}`, { scroll: false });
     }
     selectedUserIdRef.current = nextUserId;
     setSelectedUserId(nextUserId);
   };
+
+  // Back/forward can change the owner without remounting this page.
+  useEffect(() => {
+    if (!requestedOwner || directoryRevision !== accessRevision || requestedOwner === selectedUserIdRef.current) return;
+    const allowed = userOptions.some(item => item.id === requestedOwner);
+    setFundingAmount('');
+    setFundingComment('');
+    setShowDirectory(false);
+    setSelectedUserId(allowed ? requestedOwner : '');
+  }, [requestedOwner, directoryRevision, accessRevision, userOptions]);
 
   const reloadOwnView = async (): Promise<void> => {
     const requestId = ++ownRequest.current;
@@ -251,6 +322,9 @@ export default function AccountabilityPage(): React.JSX.Element {
 
         // Losing access must never retarget an entered amount to another person.
         if (current) return current;
+
+        // A stale queue link must not silently open the first available account.
+        if (requestedOwner) return isAllowed(requestedOwner) ? requestedOwner : '';
 
         if (isAllowed(accounts[0]?.user.id)) {
           return accounts[0].user.id;
@@ -347,8 +421,58 @@ export default function AccountabilityPage(): React.JSX.Element {
     return true;
   };
 
-  const externalReceiptForm = canRecordExternalReceipt && ownView ? (
+  const receiptAmount = readMoney(externalAmount);
+  const issueAmount = readMoney(fundingAmount);
+  const receiptActions = canRecordExternalReceipt && ownView ? (
+    <div className="ui-inline accountability-receipt-actions">
+        {workspaceFinance && <Button variant="ghost" disabled={isRecordingExternal} onClick={() => setReceiptOpen(false)}>Закрыть</Button>}
+        {!pendingReceiptAttachments && <Button variant={workspaceFinance ? 'primary' : undefined} disabled={verifyReceipt || isRecordingExternal || pendingReceiptAttachments !== null || receiptAmount === null || !externalSource.trim() || !externalComment.trim() || ownView.account.status === 'closing_requested'} onClick={() => void (async () => {
+          setActionError(null);
+          if (verifyReceipt || receiptAmount === null || isRecordingExternal || pendingReceiptAttachments) return;
+          setIsRecordingExternal(true);
+          const session = getAccessSessionGeneration();
+          try {
+            const generation = getAccessGeneration();
+            const receipt = await recordExternalAccountabilityReceipt({ amount: receiptAmount, source: externalSource.trim(), comment: externalComment.trim() });
+            if (getAccessSessionGeneration() !== session) return;
+            const files = externalFiles;
+            const message = files.length ? 'Поступление сохранено. Файлы не прикреплены.' : 'Поступление сохранено.';
+            // Returning from the acknowledgement must not expose this already
+            // committed receipt as a new, still-sendable money draft.
+            setExternalAmount(''); setExternalSource(''); setExternalComment(''); setExternalFiles([]);
+            setReceiptOpen(false);
+            if (isSavedWithoutAccess(receipt) || !isAccessGenerationCurrent(generation)) {
+              if (!isSavedWithoutAccess(receipt) && files.length) setPendingReceiptAttachments({ id: receipt.id, files });
+              setSavedNotice(message);
+              return;
+            }
+            if (files.length > 0) {
+              const failed = await failedReceiptUploads(receipt.id, files);
+              if (getAccessSessionGeneration() !== session) return;
+              if (failed.length) {
+                setPendingReceiptAttachments({ id: receipt.id, files: failed });
+                setActionError('Поступление уже учтено. Откройте «Прикрепить документы» для оставшихся файлов.');
+              }
+              if (!isAccessGenerationCurrent(generation)) {
+                setSavedNotice('Поступление сохранено. Проверьте вложения в движениях по счёту.');
+                return;
+              }
+            }
+            await reloadOwnView();
+          } catch (error) {
+            if (getAccessSessionGeneration() !== session) return;
+            if (uncertainWrite(error)) setVerifyReceipt(true);
+            else setActionError(getErrorMessage(error, 'Не удалось записать поступление.'));
+          } finally { if (getAccessSessionGeneration() === session) setIsRecordingExternal(false); }
+        })()}>{isRecordingExternal ? 'Сохраняем...' : 'Зафиксировать поступление'}</Button>}
+    </div>
+  ) : null;
+
+  const receiptFields = canRecordExternalReceipt && ownView ? (
     <Surface as="section" padding="md" style={{ display: 'grid', gap: 16 }}>
+      {workspaceFinance ? (
+        <strong>{getUserDisplayName(ownView.account.user)} · {formatMoney(ownView.summary.currentBalance)}</strong>
+      ) : (
       <div className="ui-section-header">
         <div>
           <div className="ui-section-title">Сообщить о поступлении</div>
@@ -357,14 +481,21 @@ export default function AccountabilityPage(): React.JSX.Element {
           </div>
         </div>
       </div>
-      <div className="field-grid">
+      )}
+      {verifyReceipt && <Alert tone="warning" role="alert">
+        Ответ не получен. Поступление могло сохраниться. Перед повтором проверьте движения по счёту.
+        <div className="ui-inline"><Button onClick={() => setVerifyReceipt(false)}>Проверил, поступления нет</Button></div>
+      </Alert>}
+      {!pendingReceiptAttachments && <div className="field-grid">
         <label>
-          <span>Сумма</span>
-          <input type="number" min="0.01" step="0.01" value={externalAmount} onChange={(event) => setExternalAmount(event.target.value)} placeholder="0,00" />
+          <span>{workspaceFinance ? 'Сумма, ₽' : 'Сумма'}</span>
+          <input inputMode="decimal" type="text" aria-invalid={Boolean(externalAmount) && receiptAmount === null} value={externalAmount} onChange={(event) => setExternalAmount(event.target.value)} placeholder="0,00" />
+          {externalAmount && receiptAmount === null && <small role="alert">{invalidMoney}</small>}
         </label>
         <label>
           <span>Источник поступления</span>
           <input value={externalSource} onChange={(event) => setExternalSource(event.target.value)} maxLength={200} placeholder="Например, возврат или деньги от клиента" />
+          {workspaceFinance && <small>Поступление сразу изменит остаток. Оплату разового заказа повторно не вносите.</small>}
         </label>
         <label className="accountability-full-field">
           <span>Комментарий <span aria-hidden="true">*</span></span>
@@ -374,62 +505,282 @@ export default function AccountabilityPage(): React.JSX.Element {
           <span>Подтверждающий файл <span className="ui-text-muted">(необязательно)</span></span>
           <input className={accountabilityStyles.accountabilityFileInput} type="file" multiple onChange={(event) => setExternalFiles(Array.from(event.target.files ?? []))} />
         </label>
-      </div>
+      </div>}
       {pendingReceiptAttachments ? (
         <Surface padding="md" tone="subtle" className="accountability-receipt-retry">
-          <span>Поступление уже учтено, но файл не прикреплён.</span>
+          <p>Поступление уже учтено. Повторно загрузим только эти документы.</p>
+          <ul>{pendingReceiptAttachments.files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>
           <Button disabled={isRecordingExternal} onClick={() => void (async () => {
             if (!pendingReceiptAttachments) return;
             setIsRecordingExternal(true);
             const session = getAccessSessionGeneration();
             try {
-              await Promise.all(pendingReceiptAttachments.files.map((file) => uploadFileToEntity({ entityType: 'accountability_funding', entityId: pendingReceiptAttachments.id, file })));
+              const failed = await failedReceiptUploads(pendingReceiptAttachments.id, pendingReceiptAttachments.files);
               if (getAccessSessionGeneration() !== session) return;
-              setPendingReceiptAttachments(null);
+              setPendingReceiptAttachments(failed.length ? { id: pendingReceiptAttachments.id, files: failed } : null);
+              setActionError(failed.length ? 'Проверьте документы и повторите прикрепление оставшихся файлов.' : null);
+              if (!failed.length) setReceiptOpen(false);
               await reloadOwnView();
-            } catch {
-              if (getAccessSessionGeneration() !== session) return;
-              setActionError('Поступление уже учтено, но файл не прикреплён. Повторите прикрепление.');
             } finally { if (getAccessSessionGeneration() === session) setIsRecordingExternal(false); }
           })()}>Повторить прикрепление</Button>
         </Surface>
       ) : null}
-      <div className="ui-inline accountability-receipt-actions">
-        <Button disabled={isRecordingExternal || pendingReceiptAttachments !== null || !Number.isFinite(Number(externalAmount)) || Number(externalAmount) <= 0 || !externalSource.trim() || !externalComment.trim() || ownView.account.status === 'closing_requested'} onClick={() => void (async () => {
-          setActionError(null);
-          setIsRecordingExternal(true);
-          const session = getAccessSessionGeneration();
-          try {
-            const generation = getAccessGeneration();
-            const receipt = await recordExternalAccountabilityReceipt({ amount: Number(externalAmount), source: externalSource.trim(), comment: externalComment.trim() });
-            if (getAccessSessionGeneration() !== session) return;
-            const files = externalFiles;
-            const message = files.length ? 'Поступление сохранено. Файлы не прикреплены.' : 'Поступление сохранено.';
-            // Returning from the acknowledgement must not expose this already
-            // committed receipt as a new, still-sendable money draft.
-            setExternalAmount(''); setExternalSource(''); setExternalComment(''); setExternalFiles([]);
-            if (isSavedWithoutAccess(receipt) || !isAccessGenerationCurrent(generation)) {
-              if (!isSavedWithoutAccess(receipt) && files.length) setPendingReceiptAttachments({ id: receipt.id, files });
-              setSavedNotice(message);
-              return;
-            }
-            if (files.length > 0) {
-              try {
-                await Promise.all(files.map((file) => uploadFileToEntity({ entityType: 'accountability_funding', entityId: receipt.id, file })));
-              } catch {
-                setPendingReceiptAttachments({ id: receipt.id, files });
-                setActionError('Поступление уже записано и включено в остаток, но файл не прикреплён. Повторите прикрепление выше.');
-              }
-            }
-            await reloadOwnView();
-          } catch (error) {
-            if (getAccessSessionGeneration() !== session) return;
-            setActionError(getErrorMessage(error, 'Не удалось записать поступление.'));
-          } finally { if (getAccessSessionGeneration() === session) setIsRecordingExternal(false); }
-        })()}>{isRecordingExternal ? 'Сохраняем...' : 'Зафиксировать поступление'}</Button>
-      </div>
+      {workspaceFinance && actionError && <Alert role="alert" tone="danger">{actionError}</Alert>}
+      {!workspaceFinance && receiptActions}
     </Surface>
   ) : null;
+
+  const openReceipt = () => {
+    setActionError(null);
+    setReceiptOpen(true);
+  };
+  const externalReceiptForm = workspaceFinance && receiptFields ? (
+    <>
+      <Button variant="primary" disabled={isRecordingExternal} onClick={openReceipt}>
+        {pendingReceiptAttachments ? 'Прикрепить документы' : 'Поступление'}
+      </Button>
+      <Dialog
+        className="ledger-sheet"
+        title={pendingReceiptAttachments ? 'Прикрепить документы' : 'Поступление'}
+        open={receiptOpen && activeWorkspaceSection === 'mine' && activeAccountSection === 'movements'}
+        onOpenChange={setReceiptOpen}
+        busy={isRecordingExternal}
+        footer={pendingReceiptAttachments ? undefined : receiptActions}
+      >
+        {receiptFields}
+      </Dialog>
+    </>
+  ) : receiptFields;
+
+  const issueActions = canIssueAccountabilityFunds ? (
+        <div className="ui-inline">
+          <Button
+            variant={workspaceFinance ? 'primary' : undefined}
+            disabled={
+              isIssuingFunding || verifyIssue ||
+              !selectedUserId ||
+              issueAmount === null ||
+              reviewView?.account.status === 'closing_requested'
+            }
+            onClick={() => {
+              if (!canIssueAccountabilityFunds || verifyIssue || isIssuingFunding || issueAmount === null) return;
+              if (workspaceFinance && showDirectory && !checkingIssue) {
+                setCheckingIssue(true);
+                return;
+              }
+              void (async () => {
+                setActionError(null);
+                setIsIssuingFunding(true);
+                const session = getAccessSessionGeneration();
+
+                try {
+                  const generation = getAccessGeneration();
+                  const result = await issueAccountabilityFunding(selectedUserId, {
+                    amount: issueAmount,
+                    comment: fundingComment.trim() || undefined,
+                  });
+                  if (getAccessSessionGeneration() !== session) return;
+                  setShowDirectory(false);
+                  setFundingAmount('');
+                  setFundingComment('');
+                  if (acknowledgeIfAccessChanged(result, generation, 'Выдача сохранена.')) return;
+                  await reloadAfterAccountChange(selectedUserId);
+                } catch (error) {
+                  if (getAccessSessionGeneration() !== session) return;
+                  if (uncertainWrite(error)) {
+                    setCheckingIssue(false);
+                    setVerifyIssue(true);
+                    return;
+                  }
+                  setActionError(
+                    error instanceof ApiError && (error.statusCode === 403 || error.code === 'ACCESS_VERSION_CHANGED')
+                      ? 'Право на выдачу изменилось. Проверьте доступ перед повторной отправкой.'
+                      : getErrorMessage(error, 'Не удалось выдать подотчётные средства пользователю.'),
+                  );
+                } finally {
+                  if (getAccessSessionGeneration() === session) setIsIssuingFunding(false);
+                }
+              })();
+            }}
+          >
+            {isIssuingFunding ? 'Выдаем...' : workspaceFinance && showDirectory && !checkingIssue ? 'Проверить' : workspaceFinance && issueAmount !== null
+              ? `Выдать ${formatMoney(issueAmount)}` : 'Выдать деньги'}
+          </Button>
+        </div>
+      ) : null;
+
+  const confirmingIssue = checkingIssue && canIssueAccountabilityFunds && issueAmount !== null;
+  const directory = (
+    <Surface padding="md" data-issue={workspaceFinance || undefined} className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: workspaceFinance ? 10 : 18 }}>
+      {verifyIssue && <Alert tone="warning" role="alert">
+        Ответ не получен. Выдача могла сохраниться. Перед повтором проверьте движения по счёту получателя.
+        <div className="ui-inline"><Button onClick={() => setVerifyIssue(false)}>Проверил, выдачи нет</Button></div>
+      </Alert>}
+      {!workspaceFinance && <div className="ui-section-header">
+        <div>
+          <div className="ui-section-title">Сверка и выдача денег</div>
+          <div className="ui-section-subtitle">
+            Просматривайте остатки сотрудников и выдавайте средства из одного места.
+          </div>
+        </div>
+      </div>}
+
+      {requestedOwner && directoryRevision === accessRevision && !selectedUserId ? (
+        <Alert tone="warning">Счёт из очереди недоступен. Выберите пользователя вручную.</Alert>
+      ) : null}
+      <div className="field-grid">
+        <Stack gap="sm">
+          <span className="ui-detail-label">{workspaceFinance && canIssueAccountabilityFunds ? 'Получатель' : 'Пользователь'}</span>
+          <SearchableSelect
+            label="Пользователь"
+            value={selectedUser ? selectedUserId : ''}
+            options={visibleUserOptions.map((option) => ({
+              value: option.id,
+              label: getUserDisplayName(option),
+              description: getUserSecondaryLabel(option) || undefined,
+              searchText: `${option.login} ${option.roleCodes.join(' ')}`,
+            }))}
+            onChange={selectReviewedUser}
+            disabled={isIssuingFunding}
+            placeholder="Выберите пользователя"
+            searchPlaceholder="Найти пользователя"
+            emptyText="Пользователь не найден"
+            clearable={false}
+            hideLabel
+          />
+        </Stack>
+
+        {selectedUserId && !selectedUser ? (
+          <Alert tone="warning" role="status">Доступ к выбранному счёту недоступен. Выдача заблокирована; черновик не перенесён другому пользователю.</Alert>
+        ) : null}
+
+        {canIssueAccountabilityFunds ? (
+          <>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span>{workspaceFinance ? 'Сумма выдачи, ₽' : 'Сумма выдачи'}</span>
+              <input
+                type="text" inputMode="decimal"
+                aria-invalid={Boolean(fundingAmount) && issueAmount === null}
+                value={fundingAmount}
+                disabled={isIssuingFunding}
+                onChange={(event) => setFundingAmount(event.target.value)}
+                placeholder="0,00"
+              />
+              {fundingAmount && issueAmount === null && <small role="alert">{invalidMoney}</small>}
+            </label>
+
+            <label style={{ display: 'grid', gap: 6, gridColumn: '1 / -1' }}>
+              <span>{workspaceFinance ? 'Основание' : 'Комментарий к выдаче'}</span>
+              <textarea
+                rows={workspaceFinance ? 2 : 3}
+                value={fundingComment}
+                disabled={isIssuingFunding}
+                onChange={(event) => setFundingComment(event.target.value)}
+                placeholder="Например, аванс на хозяйственные расходы"
+              />
+            </label>
+          </>
+        ) : null}
+      </div>
+
+      {selectedUser && (!workspaceFinance || canIssueAccountabilityFunds) ? (
+        <div className="ui-detail-grid">
+          <div className="ui-detail-field">
+            <div className="ui-detail-label">Выбранный пользователь</div>
+            <div className="ui-detail-value">
+              {getUserDisplayName(selectedUser)}
+            </div>
+          </div>
+          <div className="ui-detail-field">
+            <div className="ui-detail-label">Статус счёта</div>
+            <div className="ui-detail-value">
+              {freshReviewView
+                ? getAccountabilityAccountStatusLabel(freshReviewView.account.status)
+                : '—'}
+            </div>
+          </div>
+          <div className="ui-detail-field">
+            <div className="ui-detail-label">Текущий остаток</div>
+            <div className="ui-detail-value">
+              {freshReviewView ? (freshReviewView.account.id ? formatMoney(freshReviewView.summary.currentBalance) : 'Счёт не открыт') : '—'}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {workspaceFinance && reviewError && <Alert tone="danger" role="alert">{reviewError}</Alert>}
+      {workspaceFinance && actionError && <Alert tone="danger" role="alert">{actionError}</Alert>}
+      {(!workspaceFinance || !showDirectory) && issueActions}
+
+      <details className={`ui-surface ui-surface--padded ui-surface--subtle ${accountabilityStyles.accountabilityAccountDirectory}`}>
+        <summary className="ui-section-title">
+          Все подотчётные счета <span className="ui-text-muted">({visibleAccountItems.length})</span>
+        </summary>
+
+        {visibleAccountItems.length === 0 ? (
+          <div className="ui-text-muted">
+            Пока нет пользователей с открытым или ранее использованным подотчетом. Выберите пользователя выше, чтобы проверить его счёт.
+          </div>
+        ) : (
+          <div className="record-list">
+            {visibleAccountItems.map((item) => (
+              <button
+                key={item.accountId}
+                type="button"
+                disabled={isIssuingFunding}
+                className="ui-surface ui-surface--compact"
+                style={{
+                  display: 'grid',
+                  gap: 8,
+                  textAlign: 'left',
+                  borderColor:
+                    item.user.id === selectedUserId ? 'var(--ui-accent-subtle-hover)' : undefined,
+                  background:
+                    item.user.id === selectedUserId ? 'var(--ui-accent-subtle)' : undefined,
+                }}
+                onClick={() => {
+                  setShowDirectory(false);
+                  selectReviewedUser(item.user.id);
+                }}
+              >
+                <div className="ui-section-header" style={{ paddingBottom: 0 }}>
+                  <strong>{getUserDisplayName(item.user)}</strong>
+                  <StatusBadge status={item.status}>
+                    {getAccountabilityAccountStatusLabel(item.status)}
+                  </StatusBadge>
+                </div>
+                {getUserSecondaryLabel(item.user) ? (
+                  <div className="ui-text-muted">
+                    {getUserSecondaryLabel(item.user)}
+                  </div>
+                ) : null}
+                <div className="ui-detail-grid">
+                  <div className="ui-detail-field">
+                    <div className="ui-detail-label">Остаток</div>
+                    <div className="ui-detail-value">
+                      {formatMoney(item.summary.currentBalance)}
+                    </div>
+                  </div>
+                  <div className="ui-detail-field">
+                    <div className="ui-detail-label">Пополнено</div>
+                    <div className="ui-detail-value">
+                      {formatMoney(item.summary.totalFunding)}
+                    </div>
+                  </div>
+                  <div className="ui-detail-field">
+                    <div className="ui-detail-label">На проверке</div>
+                    <div className="ui-detail-value">
+                      {item.summary.submittedExpensesCount}
+                    </div>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </details>
+    </Surface>
+  );
 
   if (savedNotice) return (
     <>
@@ -451,9 +802,33 @@ export default function AccountabilityPage(): React.JSX.Element {
     );
   }
 
+  const workspaceTabs = workspaceSections.length > 1 ? (
+    <WorkspaceTabs
+      items={workspaceSections}
+      value={activeWorkspaceSection}
+      onChange={changeWorkspaceSection}
+      label="Рабочие разделы подотчёта"
+    />
+  ) : null;
+
   return (
     <>
-      <PageTitle title="Подотчёт" />
+      {workspaceFinance ? (
+        <header className="ledger-heading">
+          <PageTitle title="Подотчёт" />
+          {canDiscoverAccountabilityReview && <div className="ledger-navigation">
+            <Link href="/accountability/queue">Проверка</Link>
+            {workspaceSections.length > 1 && <button type="button" disabled={isIssuingFunding}
+              aria-label={activeWorkspaceSection === 'mine' ? 'Счета сотрудников' : 'Мой подотчёт'}
+              onClick={() => {
+                setShowDirectory(false);
+                changeAccountSection('overview', activeWorkspaceSection === 'mine' ? 'accounts' : 'mine');
+              }}>
+              {activeWorkspaceSection === 'mine' ? 'Счета' : 'Мой счёт'}
+            </button>}
+          </div>}
+        </header>
+      ) : <PageTitle title="Подотчёт" />}
 
       <div className={`ui-page ${accountabilityStyles.accountabilityWorkspace}`}>
         {!canAccessAccountability && !canDiscoverAccountabilityReview ? (
@@ -465,22 +840,40 @@ export default function AccountabilityPage(): React.JSX.Element {
           </Alert>
         ) : null}
 
-        {workspaceSections.length > 1 ? (
-          <WorkspaceTabs
-            items={workspaceSections}
-            value={activeWorkspaceSection}
-            onChange={changeWorkspaceSection}
-            label="Рабочие разделы подотчёта"
-          />
-        ) : null}
+        <div className={workspaceFinance ? 'ledger-layout' : undefined}>
+          {workspaceFinance && canDiscoverAccountabilityReview && visibleAccountItems.length > 0 && (
+            <aside className="ledger-owners" aria-label="Открытые и ранее использованные счета">
+              <h2 className="ui-section-title">Счета пользователей</h2>
+              <label className="ledger-search"><SearchIcon size={18} />
+                <input aria-label="Найти счёт по имени" type="search" placeholder="Найти пользователя" value={ownerQuery}
+                  onChange={event => setOwnerQuery(event.target.value)} />
+              </label>
+              {!matchingOwners.length && <p role="status">Счетов не найдено</p>}
+              {matchingOwners.map(item => (
+                <button key={item.accountId} type="button" disabled={isIssuingFunding}
+                  aria-pressed={item.user.id === (activeWorkspaceSection === 'mine' ? user?.id : selectedUserId)}
+                  onClick={() => {
+                    if (isIssuingFunding) return;
+                    setShowDirectory(false);
+                    selectReviewedUser(item.user.id);
+                    if (activeWorkspaceSection !== 'accounts') changeAccountSection('overview', 'accounts');
+                  }}>
+                  <span>{getUserDisplayName(item.user)}<small>{getAccountabilityAccountStatusLabel(item.status)}</small></span>
+                  <strong>{formatMoney(item.summary.currentBalance)}</strong><ChevronRightIcon size={15} />
+                </button>
+              ))}
+            </aside>
+          )}
+        <div className={workspaceFinance ? 'ledger-account' : 'ui-stack ui-stack--lg'}>
+        {!workspaceFinance && workspaceTabs}
 
         {canOpenOwnLedger || (ownView && ownView.account.user.id === user?.id) ? (
         <section
           className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityWorkspacePanel}`}
-          role={workspaceSections.length > 1 ? 'tabpanel' : 'region'}
+          role={!workspaceFinance && workspaceSections.length > 1 ? 'tabpanel' : 'region'}
           id="workspace-panel-mine"
-          aria-labelledby={workspaceSections.length > 1 ? 'workspace-tab-mine' : undefined}
-          aria-label={workspaceSections.length > 1 ? undefined : 'Мой подотчёт'}
+          aria-labelledby={!workspaceFinance && workspaceSections.length > 1 ? 'workspace-tab-mine' : undefined}
+          aria-label={!workspaceFinance && workspaceSections.length > 1 ? undefined : 'Мой подотчёт'}
           hidden={!canOpenOwnLedger || activeWorkspaceSection !== 'mine'}
         >
         {ownLoading ? (
@@ -502,7 +895,7 @@ export default function AccountabilityPage(): React.JSX.Element {
                   placeholder="Выберите сохранённый расход для этих файлов"
                   options={ownView.expenses.filter((expense) => expense.status === 'draft' && expense.createdBy.id === user?.id)
                     .map((expense) => ({ value: expense.id, label: `${formatMoney(expense.amount)} · ${expense.description}`,
-                      description: new Date(expense.createdAt).toLocaleString('ru-RU') }))}
+                      description: ledgerTime(expense.createdAt) }))}
                   onChange={(expenseId) => setPendingExpenseAttachments((current) => current ? { ...current, id: expenseId || null } : null)} />
               ) : <p>Сохранённый расход: {ownView.expenses.find((expense) => expense.id === pendingExpenseAttachments.id)?.description ?? 'сейчас недоступен'}.</p>}
               <Button disabled={!pendingExpenseAttachments.id || isAttachingExpense || user?.capabilities?.canUploadFile === false ||
@@ -533,9 +926,17 @@ export default function AccountabilityPage(): React.JSX.Element {
             view={ownView}
             isOwnView
             section={activeAccountSection}
-            onSectionChange={changeAccountSection}
+            operationId={workspaceFinance && activeWorkspaceSection === 'mine' ? searchParams.get('operation') : null}
+            onSectionChange={(section, operation) => changeAccountSection(section, 'mine', operation)}
             idPrefix="own-account"
+            onOpenFunding={canDiscoverAccountabilityReview && canIssueAccountabilityFunds ? () => {
+              setActionError(null);
+              setShowDirectory(true);
+              changeAccountSection('overview', 'accounts');
+            } : undefined}
             movementContent={externalReceiptForm}
+            onOpenReceipt={openReceipt}
+            visible={activeWorkspaceSection === 'mine'}
             onSaveExpense={async (payload) => {
               setActionError(null);
               const generation = getAccessGeneration();
@@ -638,7 +1039,9 @@ export default function AccountabilityPage(): React.JSX.Element {
               setActionError(null);
 
               try {
-                await approveAccountabilityExpense(expenseId);
+                const generation = getAccessGeneration();
+                const result = await approveAccountabilityExpense(expenseId);
+                if (acknowledgeIfAccessChanged(result, generation, 'Расход подтверждён.')) return;
                 await reloadAfterAccountChange(user?.id ?? ownView.account.user.id);
               } catch (error) {
                 setActionError(
@@ -698,215 +1101,45 @@ export default function AccountabilityPage(): React.JSX.Element {
         {canDiscoverAccountabilityReview ? (
         <section
           className={`ui-stack ui-stack--lg ${accountabilityStyles.accountabilityWorkspacePanel}`}
-          role={workspaceSections.length > 1 ? 'tabpanel' : 'region'}
+          role={!workspaceFinance && workspaceSections.length > 1 ? 'tabpanel' : 'region'}
           id="workspace-panel-accounts"
-          aria-labelledby={workspaceSections.length > 1 ? 'workspace-tab-accounts' : undefined}
-          aria-label={workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
+          aria-labelledby={!workspaceFinance && workspaceSections.length > 1 ? 'workspace-tab-accounts' : undefined}
+          aria-label={!workspaceFinance && workspaceSections.length > 1 ? undefined : 'Счета сотрудников'}
           hidden={activeWorkspaceSection !== 'accounts'}
         >
-          <Surface padding="md" className={accountabilityStyles.accountabilityReview} style={{ display: 'grid', gap: 18 }}>
-            <div className="ui-section-header">
-              <div>
-                <div className="ui-section-title">Сверка и выдача денег</div>
-                <div className="ui-section-subtitle">
-                  Просматривайте остатки сотрудников и выдавайте средства из одного места.
+          {workspaceFinance && !showDirectory && <button type="button" className="ledger-directory-toggle"
+            aria-expanded={!selectedUser || Boolean(reviewError)}
+            disabled={!selectedUser || Boolean(reviewError) || isIssuingFunding}
+            onClick={() => setShowDirectory(open => !open)}>
+            Выбрать пользователя
+          </button>}
+          <div hidden={workspaceFinance && !showDirectory && Boolean(selectedUser) && !reviewError}>
+          {workspaceFinance && showDirectory ? (
+            <Dialog
+              title={confirmingIssue ? 'Проверьте выдачу' : canIssueAccountabilityFunds ? 'Выдача средств' : 'Выбор счёта'}
+              open={activeWorkspaceSection === 'accounts' && canDiscoverAccountabilityReview}
+              onOpenChange={setShowDirectory}
+              busy={isIssuingFunding}
+              className="ledger-sheet"
+              footer={<div className="ledger-payment-actions">
+                {confirmingIssue ? (
+                  <Button variant="ghost" disabled={isIssuingFunding} onClick={() => setCheckingIssue(false)}>Изменить</Button>
+                ) : <Button variant="ghost" aria-label="Свернуть выбор счёта" onClick={() => setShowDirectory(false)} disabled={isIssuingFunding}>Закрыть</Button>}
+                {issueActions}
+              </div>}
+            >
+              {confirmingIssue && selectedUser ? (
+                <div className="ledger-check" role="status">
+                  <strong>{getUserDisplayName(selectedUser)}</strong>
+                  <span>{getUserSecondaryLabel(selectedUser)}</span>
+                  <h3>{formatMoney(issueAmount)}</h3>
+                  {fundingComment && <p>{fundingComment}</p>}
+                  {actionError && <Alert tone="danger" role="alert">{actionError}</Alert>}
                 </div>
-              </div>
-            </div>
-
-            <div className="field-grid">
-              <Stack gap="sm">
-                <span className="ui-detail-label">Пользователь</span>
-                <SearchableSelect
-                  label="Пользователь"
-                  value={selectedUser ? selectedUserId : ''}
-                  options={visibleUserOptions.map((option) => ({
-                    value: option.id,
-                    label: getUserDisplayName(option),
-                    description: getUserSecondaryLabel(option) || undefined,
-                    searchText: `${option.login} ${option.roleCodes.join(' ')}`,
-                  }))}
-                  onChange={selectReviewedUser}
-                  disabled={isIssuingFunding}
-                  placeholder="Выберите пользователя"
-                  searchPlaceholder="Найти пользователя"
-                  emptyText="Пользователь не найден"
-                  clearable={false}
-                  hideLabel
-                />
-              </Stack>
-
-              {selectedUserId && !selectedUser ? (
-                <Alert tone="warning" role="status">Доступ к выбранному счёту недоступен. Выдача заблокирована; черновик не перенесён другому пользователю.</Alert>
-              ) : null}
-
-              {canIssueAccountabilityFunds ? (
-                <>
-                  <label style={{ display: 'grid', gap: 6 }}>
-                    <span>Сумма выдачи</span>
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={fundingAmount}
-                      disabled={isIssuingFunding}
-                      onChange={(event) => setFundingAmount(event.target.value)}
-                      placeholder="0.00"
-                    />
-                  </label>
-
-                  <label style={{ display: 'grid', gap: 6, gridColumn: '1 / -1' }}>
-                    <span>Комментарий к выдаче</span>
-                    <textarea
-                      rows={3}
-                      value={fundingComment}
-                      disabled={isIssuingFunding}
-                      onChange={(event) => setFundingComment(event.target.value)}
-                      placeholder="Например, аванс на хозяйственные расходы"
-                    />
-                  </label>
-                </>
-              ) : null}
-            </div>
-
-            {selectedUser ? (
-              <div className="ui-detail-grid">
-                <div className="ui-detail-field">
-                  <div className="ui-detail-label">Выбранный пользователь</div>
-                  <div className="ui-detail-value">
-                    {getUserDisplayName(selectedUser)}
-                  </div>
-                </div>
-                <div className="ui-detail-field">
-                  <div className="ui-detail-label">Статус контура</div>
-                  <div className="ui-detail-value">
-                    {freshReviewView
-                      ? getAccountabilityAccountStatusLabel(freshReviewView.account.status)
-                      : '—'}
-                  </div>
-                </div>
-                <div className="ui-detail-field">
-                  <div className="ui-detail-label">Текущий остаток</div>
-                  <div className="ui-detail-value">
-                    {freshReviewView ? (freshReviewView.account.id ? formatMoney(freshReviewView.summary.currentBalance) : 'Счёт не открыт') : '—'}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {canIssueAccountabilityFunds ? (
-              <div className="ui-inline">
-                <Button
-                  disabled={
-                    isIssuingFunding ||
-                    !selectedUserId ||
-                    !Number.isFinite(Number(fundingAmount)) ||
-                    Number(fundingAmount) <= 0 ||
-                    reviewView?.account.status === 'closing_requested'
-                  }
-                  onClick={() => {
-                    if (!canIssueAccountabilityFunds || isIssuingFunding) return;
-                    void (async () => {
-                      setActionError(null);
-                      setIsIssuingFunding(true);
-                      const session = getAccessSessionGeneration();
-
-                      try {
-                        const generation = getAccessGeneration();
-                        const result = await issueAccountabilityFunding(selectedUserId, {
-                          amount: Number(fundingAmount),
-                          comment: fundingComment.trim() || undefined,
-                        });
-                        if (getAccessSessionGeneration() !== session) return;
-                        setFundingAmount('');
-                        setFundingComment('');
-                        if (acknowledgeIfAccessChanged(result, generation, 'Выдача сохранена.')) return;
-                        await reloadAfterAccountChange(selectedUserId);
-                      } catch (error) {
-                        if (getAccessSessionGeneration() !== session) return;
-                        setActionError(
-                          error instanceof ApiError && (error.statusCode === 403 || error.code === 'ACCESS_VERSION_CHANGED')
-                            ? 'Право на выдачу изменилось. Проверьте доступ перед повторной отправкой.'
-                            : getErrorMessage(error, 'Не удалось выдать подотчётные средства пользователю.'),
-                        );
-                      } finally {
-                        if (getAccessSessionGeneration() === session) setIsIssuingFunding(false);
-                      }
-                    })();
-                  }}
-                >
-                  {isIssuingFunding ? 'Выдаем...' : 'Выдать деньги'}
-                </Button>
-              </div>
-            ) : null}
-
-            <details className={`ui-surface ui-surface--padded ui-surface--subtle ${accountabilityStyles.accountabilityAccountDirectory}`}>
-              <summary className="ui-section-title">
-                Все подотчётные счета <span className="ui-text-muted">({visibleAccountItems.length})</span>
-              </summary>
-
-              {visibleAccountItems.length === 0 ? (
-                <div className="ui-text-muted">
-                  Пока нет пользователей с открытым или ранее использованным подотчетом. Выберите пользователя выше, чтобы проверить его счёт.
-                </div>
-              ) : (
-                <div className="record-list">
-                  {visibleAccountItems.map((item) => (
-                    <button
-                      key={item.accountId}
-                      type="button"
-                      disabled={isIssuingFunding}
-                      className="ui-surface ui-surface--compact"
-                      style={{
-                        display: 'grid',
-                        gap: 8,
-                        textAlign: 'left',
-                        borderColor:
-                          item.user.id === selectedUserId ? 'var(--ui-accent-subtle-hover)' : undefined,
-                        background:
-                          item.user.id === selectedUserId ? 'var(--ui-accent-subtle)' : undefined,
-                      }}
-                      onClick={() => {
-                        selectReviewedUser(item.user.id);
-                      }}
-                    >
-                      <div className="ui-section-header" style={{ paddingBottom: 0 }}>
-                        <strong>{getUserDisplayName(item.user)}</strong>
-                        <StatusBadge status={item.status}>
-                          {getAccountabilityAccountStatusLabel(item.status)}
-                        </StatusBadge>
-                      </div>
-                      {getUserSecondaryLabel(item.user) ? (
-                        <div className="ui-text-muted">
-                          {getUserSecondaryLabel(item.user)}
-                        </div>
-                      ) : null}
-                      <div className="ui-detail-grid">
-                        <div className="ui-detail-field">
-                          <div className="ui-detail-label">Остаток</div>
-                          <div className="ui-detail-value">
-                            {formatMoney(item.summary.currentBalance)}
-                          </div>
-                        </div>
-                        <div className="ui-detail-field">
-                          <div className="ui-detail-label">Пополнено</div>
-                          <div className="ui-detail-value">
-                            {formatMoney(item.summary.totalFunding)}
-                          </div>
-                        </div>
-                        <div className="ui-detail-field">
-                          <div className="ui-detail-label">На проверке</div>
-                          <div className="ui-detail-value">
-                            {item.summary.submittedExpensesCount}
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </details>
-          </Surface>
+              ) : directory}
+            </Dialog>
+          ) : directory}
+          </div>
         {canDiscoverAccountabilityReview ? <>
           {reviewLoading ? (
             <Surface padding="md">Загрузка подотчёта пользователя…</Surface>
@@ -915,7 +1148,10 @@ export default function AccountabilityPage(): React.JSX.Element {
               {reviewError}
             </Alert>
           ) : null}
-          {reviewView?.account.user.id === selectedUserId ? (
+          {requestedOwner && requestedOwner !== selectedUserId ? (
+            <Alert tone="info" role="status">{directoryRevision === accessRevision && !selectedUser
+              ? 'Счёт из ссылки недоступен. Выберите другой счёт.' : 'Проверяем доступ к счёту…'}</Alert>
+          ) : reviewView?.account.user.id === selectedUserId ? (
             <AccessSnapshotBoundary blocked={reviewLoading || Boolean(reviewError) || reviewViewRevision !== accessRevision || !selectedUser}>
             <AccountabilityAccountPanel
               key={reviewView.account.user.id}
@@ -925,8 +1161,10 @@ export default function AccountabilityPage(): React.JSX.Element {
               view={reviewView}
               isOwnView={false}
               section={activeAccountSection}
-              onSectionChange={changeAccountSection}
+              operationId={workspaceFinance && activeWorkspaceSection === 'accounts' ? searchParams.get('operation') : null}
+              onSectionChange={(section, operation) => changeAccountSection(section, 'accounts', operation)}
               idPrefix="review-account"
+              onOpenFunding={canIssueAccountabilityFunds && !showDirectory ? () => setShowDirectory(true) : undefined}
               onSaveExpense={async () => {
                 throw new Error('Saving expense is not available in review mode');
               }}
@@ -983,6 +1221,8 @@ export default function AccountabilityPage(): React.JSX.Element {
         </> : null}
         </section>
         ) : null}
+        </div>
+        </div>
       </div>
     </>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React from 'react';
 
@@ -18,17 +19,24 @@ export function InventoryItemListTable({
   }
 
   return (
-    <DataTable label="Таблица номенклатуры" className="data-table">
+    <>
+    {workspaceResources && <div className="stock-mobile-head" aria-hidden="true"><span>Позиция</span><span>Остаток</span></div>}
+    <DataTable data-list={workspaceResources ? 'stock' : undefined} label="Таблица номенклатуры" className="data-table">
         <thead>
           <tr>
             <th scope="col">Номенклатура</th>
             <th scope="col">Категория</th>
+            {workspaceResources ? <>
+              <th scope="col">Цена последнего прихода</th>
+              <th scope="col">Остаток</th>
+            </> : <>
             <th scope="col">Ед.</th>
             <th scope="col">Остаток</th>
-            <th scope="col">Макс. цена поставки</th>
+            <th scope="col">Цена последнего прихода</th>
             <th scope="col">Оценка</th>
             <th scope="col">Статус</th>
             <th scope="col">Движений</th>
+            </>}
             <th scope="col" aria-label="Открыть карточку номенклатуры" />
           </tr>
         </thead>
@@ -38,21 +46,34 @@ export function InventoryItemListTable({
               <td>
                 <Link href={`/inventory/${item.id}`}>{item.name}</Link>
               </td>
+              {workspaceResources ? <>
+                <td>{item.category}{!item.isActive && <small>Удалена</small>}</td>
+                <td data-column="Цена">
+                  {item.currentUnitPrice === null ? '—' : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
+                  <small>Оценка {item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</small>
+                </td>
+                <td data-column="Остаток">
+                  <strong>{formatInventoryQuantity(item.currentStock, item.unit)}</strong>
+                  <small className="stock-count">Движений {item.summary?.movementsCount ?? '—'}</small>
+                </td>
+              </> : <>
               <td>{item.category}</td>
-              <td>{item.unit}</td>
-              <td>{formatInventoryQuantity(item.currentStock, item.unit)}</td>
-              <td>
+              <td data-column="Единица">{item.unit}</td>
+              <td data-column="Остаток">{formatInventoryQuantity(item.currentStock, item.unit)}</td>
+              <td data-column="Цена">
                 {item.currentUnitPrice === null
                   ? '—'
                   : `${item.currentUnitPrice.toLocaleString('ru-RU')} ₽`}
               </td>
-              <td>{item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</td>
+              <td data-column="Стоимость">{item.currentEstimatedTotalValue.toLocaleString('ru-RU')} ₽</td>
               <td>{item.isActive ? 'Активна' : 'Удалена'}</td>
-              <td>{item.summary?.movementsCount ?? '—'}</td>
+              <td data-column="Движений">{item.summary?.movementsCount ?? '—'}</td>
+              </>}
               <td className="registry-open-cell"><RegistryOpenLink href={`/inventory/${item.id}`} label={`Открыть ${item.name}`} /></td>
             </tr>
           ))}
         </tbody>
     </DataTable>
+    </>
   );
 }

@@ -1,0 +1,593 @@
+/* Workspace 4.4. Keep portal dialogs and other workspaces out of the scope. */
+.app-content:has([data-orders]) {
+  flex: 1 0 auto;
+  max-width: none;
+  background: var(--ui-surface);
+}
+[data-orders] { min-width: 0; }
+[data-orders] .order-heading, .order-switch, .order-switch nav, .work-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.order-heading { justify-content: space-between; }
+.order-heading h1 {
+  margin: 0;
+  font-size: clamp(21px, 2.2vw, 29px);
+  letter-spacing: -.03em;
+  line-height: 1.18;
+}
+.order-switch nav {
+  flex: 1 1 auto;
+  border-bottom: 1px solid var(--ui-border);
+  gap: 2px 22px;
+}
+.order-switch :is(a,span), .work-links a, .order-date-link {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--ui-accent);
+}
+.order-switch :is(a,span) { color: var(--ui-text-secondary); }
+.order-switch [aria-current], .order-switch a:hover {
+  color: var(--ui-accent);
+  box-shadow: inset 0 -2px currentColor;
+}
+.order-switch [aria-disabled] { color: var(--ui-text-tertiary); }
+.order-switch:empty, .work-links:empty { display: none; }
+[data-orders="card"] .hero-card.ui-surface, [data-orders="calendar"] .filter-panel,
+[data-orders="attention"] .registry-header {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  gap: 4px;
+}
+[data-orders="card"] .ui-entity-header__title { letter-spacing: -.025em; line-height: 1.22; }
+[data-orders="card"] [role=tablist] {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 0 6px;
+  padding: 0;
+}
+[data-orders="card"] [role=tab] {
+  padding: 0 9px;
+  min-height: 42px;
+  font-size: 13px;
+  border-radius: 0;
+}
+[data-orders="card"] [role=tab][aria-selected=true] {
+  color: var(--ui-accent);
+  background: transparent;
+  box-shadow: inset 0 -2px currentColor;
+}
+[data-orders="card"].order-detail-workspace { gap: 8px; }
+[data-orders="card"] [role=tabpanel]:not([hidden]) { gap: 14px; padding-top: 6px; }
+[data-orders="card"] [role=tabpanel] section[id] { scroll-margin-top: 82px; }
+[data-orders="card"] #workspace-panel-execution > section.ui-surface,
+[data-orders="card"] #workspace-panel-execution > section > .ui-surface {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+.work-links { gap: 4px 20px; }
+.work-links a:hover, .order-date-link:hover { text-decoration: underline; }
+[data-orders="team"] nav[aria-label] {
+  flex-wrap: wrap;
+  gap: 0 4px;
+  overflow: visible;
+}
+[data-orders="team"] nav[aria-label] a { min-height: 44px; padding-inline: 8px; }
+[data-orders="team"] section[id] { scroll-margin-top: 76px; }
+[data-orders="team"] section:target { border-color: var(--ui-accent); }
+.order-find {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  font: inherit;
+  padding: 8px 12px;
+}
+.order-check { color: var(--ui-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+[data-orders="team"] #attendance label:has(input[type=checkbox]) { min-height: 52px; cursor: pointer; }
+[data-orders="team"] #attendance input[type=checkbox] { width: 21px; height: 21px; }
+[data-orders="visits"] .ui-surface { box-shadow: none; }
+[data-orders="create"] fieldset[data-create-section] { min-width: 0; }
+[data-agenda] button[data-today] { scroll-margin-block: 100px; }
+[data-agenda] button[data-today]:focus { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  [data-orders="attention"] .table-scroll { overflow: visible; border: 0; }
+  [data-orders="attention"] table.data-table, [data-orders="attention"] table tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  [data-orders="attention"] table thead { display: none; }
+  [data-orders="attention"] table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  [data-orders="attention"] table tbody td[data-label] {
+    display: block;
+    border: 0;
+    padding: 0;
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  [data-orders="attention"] td:is(:nth-child(2),:nth-child(6)) { grid-column: 1 / -1; }
+  [data-orders="attention"] td:nth-child(2) { grid-row: 1; }
+  [data-orders="attention"] td:nth-child(5) { grid-area: 2 / 2; }
+  [data-orders="attention"] td[data-label]::before { content: none; }
+  [data-orders="attention"] td:is(:nth-child(3),:nth-child(4),:nth-child(7))[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+  }
+  [data-orders="attention"] td a { min-height: 44px; display: flex; align-items: center; }
+}
+
+@media (max-width: 760px) {
+  .order-switch nav { justify-content: space-between; gap: 0 6px; }
+  .order-heading h1 { font-size: 20px; }
+  .order-switch :is(a,span), .work-links a, .order-date-link { min-height: 44px; }
+  [data-orders] :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size: 16px; }
+  [data-orders="registry"].ui-page, [data-orders="visits"].ui-page { gap: 8px; }
+  [data-orders="registry"].ui-page table tbody tr:has([data-label="Заказ"]) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,32%) 44px;
+    gap: 3px 6px;
+    padding: 10px 0;
+    align-items: center;
+    border: none;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    margin: 0;
+  }
+  [data-orders="registry"].ui-page table tbody tr td[data-label]:is(:nth-child(-n+5),:last-child) {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--ui-text-secondary);
+  }
+  [data-orders="registry"].ui-page table tbody td[data-label]::before { content: none; }
+  [data-orders="registry"] td[data-label="Заказ"] { grid-area: 1 / 1; }
+  [data-orders="registry"] td[data-label="Заказ"] a { font-size: 15px; color: var(--ui-text); }
+  [data-orders="registry"] td[data-label="Адрес"] { grid-area: 2 / 1 / 3 / 3; }
+  [data-orders="registry"] td[data-label="Даты"] { grid-area: 1 / 2; text-align: right; align-self: start; }
+  [data-orders="registry"] td[data-label="Даты"] > span { display: inline; margin-right: 5px; }
+  [data-orders="registry"] td[data-label="Статус"] { grid-area: 3 / 2; }
+  [data-orders="registry"] td[data-label="Менеджеры"] { grid-area: 3 / 1; }
+  [data-orders="registry"] td[data-label=""] { grid-area: 1 / 3 / 4 / 4; }
+  [data-orders="card"] .ui-entity-header__title { font-size: 20px; }
+  [data-orders="card"] .ui-entity-header { gap: 8px; }
+  [data-orders="card"] .one-time-order-summary__actions { gap: 5px; }
+  [data-orders="card"] .one-time-order-summary__actions .ui-button { padding-inline: 8px; font-size: 13px; }
+  [data-orders="card"] [role=tab] { min-height: 44px; padding-inline: 6px; }
+  [data-orders="team"] nav[aria-label] a { padding-inline: 5px; }
+  [data-agenda] button span { overflow-wrap: anywhere; }
+
+}
+
+
+[data-orders="visits"] .ui-surface[id], [data-orders="visits"] .visit-entry {
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  padding: 14px 0;
+  scroll-margin-top: 78px;
+}
+[data-orders="visits"] .ui-button[hidden], .roster-actions[hidden] { display: none; }
+.roster-actions summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ui-accent);
+  min-height: 44px;
+  align-content: center;
+}
+.roster-actions:not([open]) summary { text-align: right; }
+[data-orders="card"] [aria-label="Фильтр пунктов технического задания"] { gap: 4px; }
+[data-orders="card"] [aria-label="Фильтр пунктов технического задания"] .ui-button {
+  font-size: 13px;
+  padding-inline: 8px;
+}
+[data-orders="card"] [role=tablist] { background: var(--ui-surface); }
+
+@media (max-width: 800px) {
+  [data-orders="calendar"] .data-table-shell { display: none; }
+  [data-orders="calendar"] [data-agenda] { display: grid; gap: 0; }
+  [data-orders="calendar"] [data-agenda] > button {
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    min-height: 56px;
+    height: auto;
+    white-space: normal;
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  }
+  [data-orders="calendar"] [data-agenda] > button[data-conflict] {
+    box-shadow: inset 3px 0 var(--ui-warning-border);
+  }
+  [data-orders="calendar"] [data-calendar-actions] {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 6px;
+  }
+  [data-orders="calendar"] [data-calendar-actions] :is(button,a) {
+    width: auto;
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  [data-orders="calendar"] .filter-panel { gap: 12px; background: var(--ui-surface); }
+  [data-orders="calendar"] .order-heading { gap: 0 12px; }
+  .agenda-options { display: flex; flex-wrap: wrap; padding: 6px 0; }
+  .agenda-options .ui-button { padding-inline: 10px; min-height: 44px; }
+  .agenda-options .ui-button[aria-pressed=true] { background: var(--ui-accent-subtle); color: var(--ui-accent); }
+  .agenda-options .ui-button:last-child:not([aria-pressed]) { margin-inline-start: auto; }
+}
+@media (max-width: 760px) {
+  [data-orders="team"] #roster div:has(> .roster-actions:not([open])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  [data-orders="team"] .roster-actions[open] { grid-column: 1 / -1; }
+  [data-orders="registry"] .table-scroll:has(td[data-label="Заказ"]) {
+    padding: 0;
+    border: 0;
+  }
+  [data-orders="card"] [aria-label="Фильтр пунктов технического задания"] .ui-button { font-size: 12px; }
+  dialog:has([data-orders="create"]) [aria-label="Разделы формы"] button { min-height: 44px; }
+}
+
+.order-day, .order-day label {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.order-day label { gap: 7px; }
+.order-day > * { min-width: 0; }
+.order-day label > span { font-size: 13px; color: var(--ui-text-secondary); }
+.order-day :is(input,textarea,select) { max-width: 100%; }
+@media (max-width: 760px) {
+  .order-day :is(input,textarea,select) { font-size: 16px; }
+}
+
+
+/* On a phone, keep daily values and payout totals in the same employee row. */
+@media (max-width: 760px) {
+  [data-orders="team"] #timesheet :is(table,tbody) { display: block; min-width: 0; }
+  [data-orders="team"] #timesheet thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-orders="team"] #timesheet tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  [data-orders="team"] #timesheet tbody td {
+    position: static;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-orders="team"] #timesheet tbody td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  [data-orders="team"] #timesheet tbody td:nth-last-child(4) { grid-column-start: 1; }
+  [data-orders="team"] #timesheet tbody td[data-field]::before {
+    content: attr(data-field);
+    display: block;
+    font-weight: 500;
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+  }
+}
+
+
+@media (min-width: 761px) {
+  [data-orders="registry"].ui-page:has(> .order-switch nav) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: start;
+    gap: 14px 20px;
+  }
+  [data-orders="registry"] > :not(.order-switch, .order-heading) { grid-column: 1 / -1; }
+  [data-orders="registry"] .order-switch:has(nav) { grid-row: 2; grid-column: 1/-1; }
+  [data-orders="registry"] .order-heading:has(+ .order-switch nav) { grid-column: 1/-1; grid-row: 1; justify-content: space-between; }
+}
+@media (min-width: 1080px) {
+  [data-orders="registry"].ui-page:has(> .order-switch nav) {
+    grid-template-columns: minmax(360px, 47%) minmax(0, 1fr);
+  }
+  [data-orders="registry"] > .order-heading { justify-content: flex-end; }
+  [data-orders="registry"]:has(> [aria-label="Быстрые фильтры заказов"]) > [data-layout="workspace"] { grid-column: 1; }
+  [data-orders="registry"] > [aria-label="Быстрые фильтры заказов"] { grid-column: 2; justify-content: flex-end; }
+}
+
+.orders-agenda > div { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.orders-agenda > button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) 24px;
+  padding: 14px 6px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  background: transparent;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  gap: 8px;
+  color: var(--ui-text);
+  font: inherit;
+}
+.orders-agenda > button:hover { background: var(--ui-surface-hover); }
+@media (max-width:760px) {
+  .orders-agenda > button { grid-template-columns: 1fr 24px; }
+  .orders-agenda > button span { grid-column: 1; }
+  .orders-agenda > button span:last-child { grid-column: 2; grid-row: 1; }
+}
+
+.order-planner { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.order-dates { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; min-width: 0; }
+.order-dates > span {
+  color: var(--ui-text-secondary); font-size: 13px; font-weight: 550; text-align: center;
+  background: var(--ui-canvas); padding: 6px 0;
+}
+.order-dates button {
+  display: grid; place-content: center; gap: 5px; background: var(--ui-surface); color: var(--ui-text);
+  border: 0; border-bottom: 1px solid var(--ui-border); min-height: 46px; cursor: pointer;
+  font: 550 14px/1.2 var(--ui-font-sans); font-variant-numeric: tabular-nums;
+}
+.order-dates button:is(:hover,[aria-pressed=true]) { background: var(--ui-accent-subtle); }
+.order-dates button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+.order-dates button[aria-current=date] { color: var(--ui-accent); font-weight: 750; }
+.order-dates button span { min-height: 6px; display: flex; gap: 2px; justify-content: center; }
+:is(.order-dates,.order-signals) i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-accent); }
+:is(.order-dates,.order-signals) i[data-signal="1"] { background: var(--ui-text-secondary); }
+:is(.order-dates,.order-signals) i[data-signal="2"] { background: var(--ui-warning); }
+:is(.order-dates,.order-signals) i[data-signal="3"] { background: var(--ui-danger); }
+.order-planner .orders-agenda { min-width: 0; }
+.order-planner .orders-agenda > div { justify-content: space-between; gap: 6px; }
+.order-planner .orders-agenda > button { grid-template-columns: minmax(0,1fr) 20px; gap: 4px; padding: 12px 4px; overflow-wrap: anywhere; }
+.order-planner .orders-agenda > button span:not(:last-child) { grid-column: 1; font-size: 13px; color: var(--ui-text-secondary); }
+.order-planner .orders-agenda > button span:last-child { grid-column: 2; grid-row: 1/3; }
+@media (min-width:1000px) {
+  .order-planner[data-month] { grid-template-columns: minmax(0,1.7fr) minmax(300px,1fr); gap: 28px; }
+  .order-planner[data-month] .order-dates button { min-height: clamp(68px,8.5vh,100px); }
+  .order-planner[data-month] .orders-agenda { border-left: 1px solid var(--ui-border); padding-left: 20px; }
+}
+
+.order-signals, .order-signals span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.order-signals { gap: 6px 16px; color: var(--ui-text-secondary); font-size: 13px; }
+[data-orders] .order-heading .calendar-create { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+@media (max-width:760px) {
+  .order-signals { gap: 4px 10px; font-size: 12px; }
+  [data-orders=calendar] [data-calendar-actions] .order-date-link { grid-column: 1/-1; justify-self: start; }
+  [data-orders=calendar] .order-planner .orders-agenda button { min-height: 44px; }
+}
+
+.ws-order-overview { display: grid; align-items: start; gap: 22px; overflow-wrap: anywhere; }
+.ws-order-overview .ui-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-block: 18px; }
+.ws-order-overview .ui-detail-field { display: grid; grid-template-columns: minmax(98px,30%) minmax(0,1fr); gap: 10px; align-items: baseline; }
+.ws-order-overview > .ui-stack > .ui-surface { border-width: 0 0 1px; border-radius: 0; padding: 0 0 16px; box-shadow: none; }
+.ws-order-overview > .ui-stack .ui-section-header { flex-wrap: wrap; }
+.ws-work-progress:not(:empty) { display: grid; margin-top: 20px; border-top: 1px solid var(--ui-border); }
+.ws-work-progress .ui-button { justify-content: space-between; min-height: 44px; border: 0; border-radius: 0; padding-inline: 0; border-bottom: 1px solid var(--ui-border); }
+.ws-work-progress .ui-button::after { content: '›'; color: var(--ui-text-secondary); }
+@media (min-width: 1000px) {
+  .ws-order-overview { grid-template-columns: minmax(0,1.7fr) minmax(320px,1fr); gap: 28px; padding-top: 10px; }
+  .ws-order-overview > .ui-stack { border-inline-start: 1px solid var(--ui-border); padding-inline-start: 24px; }
+}
+
+@media (max-width: 767px) {
+  [data-orders="calendar"] [data-calendar-actions] { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
+  [data-orders="calendar"] [data-calendar-actions] :is(button,a) { width: auto; min-height: 42px; padding: 6px; border: 0; font-size: 13px; }
+  [data-orders="calendar"] .filter-panel { gap: 4px; }
+}
+
+[data-orders=attention] .registry-header.ui-surface { padding: 0; background: none; box-shadow: none; border: 0; }
+[data-orders] .order-switch nav { border-bottom-color: var(--ui-border); }
+@media (min-width: 1081px) {
+  [data-orders] .order-switch :is(a,span) { min-height: 38px; }
+  [data-orders=registry].ui-page:has(> .order-switch nav) { row-gap: 16px; }
+}
+@media (max-width: 760px) {
+  [data-orders=registry], [data-orders=visits], [data-orders=attention] { gap: 10px; }
+  [data-orders=calendar] .order-switch { margin-block: 0; }
+}
+
+[data-orders=card] .hero-card > .ui-back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  width: fit-content;
+}
+[data-orders=card] .hero-card:has(> .ui-back-link) { gap: 8px; }
+
+@media (max-width: 760px) {
+  [data-orders=visits] .order-heading { gap: 0 6px; }
+  [data-orders=visits] .order-date-link { font-size: 12px; }
+}
+
+[data-orders=registry] [aria-label="Быстрые фильтры заказов"] { gap: 4px; flex-wrap: wrap; }
+[data-orders=registry] [aria-label="Быстрые фильтры заказов"] button {
+  padding-inline: 10px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-orders=calendar] .filter-panel { align-items: end; }
+[data-orders=calendar] .orders-agenda > button { padding-block: 12px; }
+[data-orders=calendar] .orders-agenda > button:focus-visible,
+[data-orders=registry] tr[tabindex]:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+@media (min-width: 761px) {
+  [data-orders=registry] table:has(td[data-label="Заказ"]) th { padding-block: 4px; font-size: 12px; }
+  [data-orders=registry] table:has(td[data-label="Заказ"]) td { padding-block: 9px; line-height: 1.4; font-size: 13px; }
+  [data-orders=registry] td[data-label="Заказ"] strong { font-weight: 600; font-size: 14px; }
+  [data-orders=card] .hero-card .ui-entity-header:has(.ui-entity-header__actions) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+  [data-orders=card] .hero-card .ui-entity-header__content { flex: 1 1 440px; min-width: 0; }
+  [data-orders=card] .hero-card .ui-entity-header__actions { flex-wrap: wrap; max-width: 100%; }
+
+}
+@media (max-width: 760px) {
+  [data-orders=registry] [aria-label="Быстрые фильтры заказов"] button { padding-inline: 6px; font-size: 12px; min-height: 44px; }
+  [data-orders=registry] [aria-label="Быстрые фильтры заказов"] { justify-content: space-between; }
+  [data-orders=registry] td[data-label="Статус"] { text-align: right; }
+  [data-orders=registry] td[data-label="Даты"] > span { margin-right: 0; }
+  [data-orders=calendar] [data-calendar-actions] :is(button,a) { min-height: 44px; }
+  [data-orders=calendar] .filter-panel { padding-block: 0; }
+  [data-orders=card] .hero-card .ui-entity-header__title { font-size: 23px; line-height: 1.18; }
+}
+
+@media (max-width: 760px) {
+  [data-orders=calendar] { gap: 8px; }
+  [data-orders=calendar] .filter-panel { gap: 6px; }
+  [data-orders=calendar] .orders-agenda > button { padding-block: 10px; }
+  [data-orders=registry] [role=region]:has(td[data-label="Заказ"]) {
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+  }
+  [data-orders=registry] table tbody tr:has([data-label="Заказ"]) {
+    row-gap: 2px;
+    padding-block: 9px;
+  }
+  [data-orders=registry] td[data-label="Даты"] { font-variant-numeric: tabular-nums; font-weight: 550; }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge {
+    border: 0;
+    background: transparent;
+    padding-inline: 0;
+    font-weight: 500;
+  }
+}
+
+.order-address { display: none; }
+/* Keep the two-line clamp on the link. A nested nowrap would truncate it on line one. */
+[data-orders=registry] table td[data-label="Заказ"]:first-child a,
+[data-orders=registry] table td[data-label="Заказ"]:first-child strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-orders=registry] table td[data-label="Заказ"]:first-child a {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+[data-orders=registry] table td[data-label="Заказ"]:first-child strong { display: inline; }
+@media (min-width: 761px) {
+  [data-orders=registry] table:has(td[data-label="Заказ"]) th:nth-child(4) { width: 16%; }
+  [data-orders=registry] table td[data-label="Даты"] > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-orders=registry] .order-address {
+    display: block;
+    font-size: 13px;
+    color: var(--ui-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  [data-orders=registry] table:has(td[data-label="Заказ"]) :is(td,th):nth-child(3) { display: none; }
+  [data-orders=registry] table:has(td[data-label="Заказ"]) th:first-child { width: 28%; }
+  [data-orders=calendar] .filter-panel { padding: 0; border: 0; background: transparent; }
+}
+@media (max-width: 760px) {
+  .order-switch nav:has(:nth-child(5)) {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .order-switch :is(a,span) { flex-shrink: 0; }
+  .order-switch nav:has(:nth-child(5)) :is(a,span) { font-size: 12px; }
+}
+
+@media (max-width: 760px) {
+  [data-orders=registry].ui-page table tbody tr:has([data-label="Заказ"]) {
+    grid-template-columns: minmax(0,1fr) minmax(78px,30%) 44px;
+    gap: 2px 4px;
+    padding-block: 10px;
+  }
+  [data-orders=registry] td[data-label="Заказ"] strong { font-size: 14px; line-height: 1.3; }
+  [data-orders=registry] table td[data-label="Заказ"] .order-address { display: none; }
+  [data-orders=registry] td[data-label="Адрес"] { grid-area: 2 / 1; }
+  [data-orders=registry] td[data-label="Статус"] { grid-area: 2 / 2 / 4 / 3; align-self: start; }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge { white-space: normal; overflow-wrap: anywhere; }
+  [data-orders=registry] td[data-label="Менеджеры"] { grid-row: 3; }
+}
+
+[data-orders=calendar] #calendar-options[hidden] { display: none; }
+[data-orders=calendar] .orders-agenda .order-overlap { color: var(--ui-danger); font-weight: 600; }
+@media (max-width: 760px) {
+  [data-orders=calendar] .filter-panel > div:has(> [aria-controls="calendar-options"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+  }
+  [data-orders=calendar] [aria-controls="calendar-options"] { min-height: 44px; }
+  [data-orders=registry] td[data-label="Даты"] > span { display: block; }
+  [data-orders=card] .one-time-order-summary__actions { flex-wrap: wrap; }
+}
+
+[data-orders=card] .order-context > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ui-text-secondary);
+}
+@media (max-width: 760px) {
+  [data-orders=registry] table tbody td[data-label="Даты"] {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+    gap: 2px;
+    align-items: flex-end;
+  }
+}

@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import Link from 'next/link';
 import { getObjectDayHref } from '@/entities/object/lib/object-day-navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -94,7 +96,17 @@ export function ObjectReportsPanel({ objectId, canOpenToday }: { objectId: strin
     : todayReport?.publicationState === 'draft_after_submission' ? 'Есть неотправленные изменения'
     : todayReport ? 'Черновик' : date === today && hasCurrentRows && !loading && !error ? 'Отчёт ещё не заполнен' : null;
 
-  return <Stack gap="lg">
+  return <Stack gap="lg" data-report-log={workspaceObjectDetail || undefined}>
+    {workspaceObjectDetail ? <div className="object-log-head">
+      <div>
+        <h3 className="ui-section-title">Ежедневные отчёты</h3>
+        {canOpenToday && error !== 'denied' && <div className="ui-inline">
+          <Link href={getObjectDayHref(objectId, 'report')}>К отчёту за сегодня</Link>
+          {todayStatus && <span className="ui-text-muted">{todayStatus}</span>}
+        </div>}
+      </div>
+      <Field className={styles.dateField} label="Дата отчёта, МСК"><DatePicker value={validDate ? date : ''} onChange={changeDate} /></Field>
+    </div> : <>
     {canOpenToday && error !== 'denied' ? <Surface padding="md"><div className="ui-section-header">
       <div><h3 className="ui-section-title">Отчёт за сегодня</h3>{todayStatus ? <p className="ui-section-subtitle">{todayStatus}</p> : null}</div>
       <Link href={getObjectDayHref(objectId, 'report')}>К отчёту за сегодня</Link>
@@ -105,6 +117,7 @@ export function ObjectReportsPanel({ objectId, canOpenToday }: { objectId: strin
         <Field className={styles.dateField} label="Дата отчёта"><DatePicker value={validDate ? date : ''} onChange={changeDate} /></Field>
       </div>
     </Surface>
+    </>}
     {error === 'denied' ? <Alert tone="info">Нет доступа к отчётам объекта.</Alert> : !validDate ? <Alert tone="danger" role="alert">В ссылке указана недопустимая дата отчёта. Укажите существующую дату в формате ГГГГ-ММ-ДД.</Alert> : invalidReportReference ? <Alert tone="danger" role="alert">Ссылка на отчёт некорректна. Проверьте идентификатор и дату отчёта.</Alert> : !hasCurrentRows && loading && items.length === 0 ? <LoadingState label="Загрузка отчётов" /> : !hasCurrentRows && error && items.length === 0 ? <Alert tone="danger" action={<Button onClick={() => setRetry((value) => value + 1)}>Повторить</Button>}>Не удалось загрузить отчёты. Проверьте дату и доступ к объекту.</Alert>
       : <>
       {!hasCurrentRows && items.length > 0 ? <Alert tone="warning" action={error ? <Button onClick={() => setRetry((value) => value + 1)}>Повторить</Button> : undefined}>{error ? 'Не удалось проверить доступ к отчётам.' : 'Проверяем доступ к отчётам…'}</Alert> : null}

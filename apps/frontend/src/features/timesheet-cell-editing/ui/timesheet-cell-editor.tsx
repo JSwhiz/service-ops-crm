@@ -1,9 +1,10 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { TimesheetEntry, TimesheetOverviewEntry } from '@/entities/timesheet/model/timesheet.types';
 import { Alert, Button, Field } from '@/shared/ui/foundation';
-import { Drawer, useConfirm } from '@/shared/ui/overlays';
+import { Dialog, Drawer, useConfirm } from '@/shared/ui/overlays';
 import { formatUiDate } from '@/shared/lib/format-date';
 import { ApiError } from '@/shared/api/fetcher';
 import { describeTimesheetValue, humanizeCellCorrectionError, isCellCorrectionRetryBlocked, validateCellCorrection } from '../model/cell-presentation';
@@ -37,6 +38,7 @@ interface TimesheetCellEditorProps {
   isEditableDate: boolean;
   onDirectChange: (payload: TimesheetCellMutation) => Promise<'pending' | void>;
   onRequestCorrection: (payload: Required<TimesheetCellMutation>) => Promise<void>;
+  onInspect?: () => void;
   onOpenDetails?: () => void;
   mutationsBlocked?: boolean;
   refreshing?: boolean;
@@ -49,7 +51,7 @@ const moneyFormatter = new Intl.NumberFormat('ru-RU', { style: 'currency', curre
 export function TimesheetCellEditor({
   objectId, objectName, employeeId, employeeName, year, month, dayOfMonth, entry,
   finalValue, autoValue, isChangedManually, comment, canDirectEdit: canDirectEditCapability,
-  canRequestCorrection, isEditableDate, onDirectChange, onRequestCorrection, onOpenDetails,
+  canRequestCorrection, isEditableDate, onDirectChange, onRequestCorrection, onOpenDetails, onInspect,
   mutationsBlocked = false, refreshing = false, dataRevision = 0, onRefresh,
 }: TimesheetCellEditorProps): React.JSX.Element {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +66,7 @@ export function TimesheetCellEditor({
   const [success, setSuccess] = useState<string | null>(null);
   const [blockedAtRevision, setBlockedAtRevision] = useState<number | null>(null);
   const [pendingRequest, setPendingRequest] = useState(false);
+  const DetailOverlay = workspacePeople ? Dialog : Drawer;
   const [confirmDiscard, discardDialog] = useConfirm();
   const editorInitial = useRef({ value: String(finalValue), reason: comment ?? '' });
   const date = `${year}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
@@ -91,6 +94,7 @@ export function TimesheetCellEditor({
     setEditing(false);
     setMessage(null);
     setSuccess(null);
+    onInspect?.();
     setOpen(true);
   };
   const startEditing = (): void => {
@@ -144,14 +148,14 @@ export function TimesheetCellEditor({
     {discardDialog}
     <button ref={triggerRef} type="button" data-timesheet-cell={dayOfMonth} tabIndex={-1}
       className={`${timesheetStyles.timesheetCellTrigger}${open ? ' is-selected' : ''}${isChangedManually ? ' is-manual' : ''}${!isEditableDate ? ' is-locked' : ''}`}
-      aria-label={`${objectName}, ${employeeName}, ${formatUiDate(date, { full: true })}: ${moneyFormatter.format(finalValue)}${isChangedManually ? ', ручная корректировка' : ''}`}
+      aria-label={`${objectName}, ${employeeName}, ${formatUiDate(date, { full: true })}: ${moneyFormatter.format(finalValue)}${entry.hasFact ? ', есть выход' : ', выход не отмечен'}${isChangedManually ? ', ручная корректировка' : ''}`}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? detailId : undefined}
       onClick={openDetails} onContextMenu={(event) => { event.preventDefault(); openDetails(); }}
     >
-      <strong>{finalValue === 0 ? '—' : finalValue}</strong>
+      <strong>{finalValue === 0 && !entry.hasFact && !isChangedManually ? '—' : finalValue.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}</strong>
       {isChangedManually ? <span className={styles.manualMarker} aria-hidden="true" /> : null}
     </button>
-    {open ? <Drawer id={detailId} open={open} onOpenChange={(next) => { if (!next) void discardEditing().then((discarded) => { if (discarded) setOpen(false); }); }}
+    {open ? <DetailOverlay className={workspacePeople ? 'people-cell-dialog' : undefined} id={detailId} open={open} onOpenChange={(next) => { if (!next) void discardEditing().then((discarded) => { if (discarded) setOpen(false); }); }}
       title={editing ? 'Корректировка начисления' : 'Начисление за день'}
       description={`${objectName} · ${formatUiDate(date, { full: true })}`} busy={saving} returnFocusRef={triggerRef}
       footer={<div className={styles.actions}>
@@ -161,11 +165,11 @@ export function TimesheetCellEditor({
           <Button variant="primary" pending={saving} disabled={!canMutate} onClick={() => void mutate()}>{canDirectEdit ? 'Сохранить корректировку' : 'Отправить запрос'}</Button>
         </> : <>
           {onOpenDetails ? <Button variant="ghost" onClick={() => { setOpen(false); onOpenDetails(); }}>История / детализация</Button> : null}
-          {canOfferCorrection ? <Button disabled={!canMutate} onClick={startEditing}>{canDirectEdit ? 'Скорректировать начисление' : 'Запросить корректировку'}</Button> : null}
+          {canOfferCorrection ? <Button variant={workspacePeople ? 'primary' : undefined} disabled={!canMutate} onClick={startEditing}>{canDirectEdit ? 'Скорректировать начисление' : 'Запросить корректировку'}</Button> : null}
         </>}
       </div>}
     >
-      <div className={styles.detail}>
+      <div className={styles.detail} data-people={workspacePeople ? 'correction' : undefined}>
         <h3 className={styles.employeeName} tabIndex={-1} data-dialog-initial-focus>{employeeName}</h3>
         <dl className={styles.facts}>
           <div><dt>Текущее начисление</dt><dd>{moneyFormatter.format(finalValue)}</dd></div>
@@ -175,12 +179,18 @@ export function TimesheetCellEditor({
           {entry.workedHours !== null ? <div><dt>Часы</dt><dd>{entry.workedHours}</dd></div> : null}
           {entry.difference !== 0 ? <div><dt>Отклонение от авторасчёта</dt><dd>{moneyFormatter.format(entry.difference)}</dd></div> : null}
         </dl>
-        <p>{describeTimesheetValue(entry)}</p>
-        {entry.calculationExplanation ? <section aria-label="Пояснение расчёта"><h3>Пояснение расчёта</h3><p>{entry.calculationExplanation}</p></section> : null}
+        {workspacePeople ? <details><summary>Как рассчитано начисление</summary><p>{describeTimesheetValue(entry)}</p></details>
+          : <p>{describeTimesheetValue(entry)}</p>}
+        {entry.calculationExplanation ? <section aria-label="Пояснение расчёта"><h3>Пояснение расчёта</h3><p>
+          {entry.calculationExplanation === 'Attendance fact: ставка за выход'
+            ? 'Ставка за фактический выход'
+            : entry.calculationExplanation}
+        </p></section> : null}
         {comment ? <section aria-label="Причина корректировки"><h3>Причина корректировки</h3><p>{comment}</p></section> : null}
         {'updatedAt' in entry && entry.updatedAt ? <p>Последнее изменение: {formatUiDate(entry.updatedAt, { time: true, timeZone: 'Europe/Moscow' })}{entry.updatedByUserName ? ` · ${entry.updatedByUserName}` : ''}</p> : null}
         {!isEditableDate ? <p>Корректировка недоступна для закрытого или будущего периода.</p> : null}
-        {!canDirectEdit && canOfferCorrection ? <p>Прошлые начисления меняются после согласования другим пользователем руководящего круга. Автор не подтверждает свою заявку.</p> : null}
+        {workspacePeople && !canDirectEdit && canOfferCorrection && !requiresRetroApproval ? <p>Изменение за сегодня требует согласования.</p>
+          : !canDirectEdit && canOfferCorrection ? <p>Прошлые начисления меняются после согласования другим пользователем руководящего круга. Автор не подтверждает свою заявку.</p> : null}
         {success ? <Alert tone="success" role="status">{success}</Alert> : null}
         {message ? <Alert tone="warning" role="alert">{message}</Alert> : null}
         {mutationsBlocked ? <p role="status">Начисления обновляются или требуют обновления. Корректировка станет доступна после загрузки свежих данных.</p> : null}
@@ -193,6 +203,6 @@ export function TimesheetCellEditor({
           </Field>
         </form> : null}
       </div>
-    </Drawer> : null}
+    </DetailOverlay> : null}
   </>;
 }

@@ -15,6 +15,8 @@ export interface PositionView {
   revisions: ScheduleRevisionView[];
 }
 export interface ExpectedShift {
+  /** A same-day assignment beginning strictly inside this interval. */
+  lateAssignmentStart?: string;
   positionId: string; revisionId: string; groupKey: string; timeRangeKey: string;
   employeeId: string; operationDate: string; startsAt: string; endsAt: string;
   contourId: string | null;
@@ -23,6 +25,7 @@ export interface SchedulingWarning {
   code: string; message: string; date?: string; employeeId?: string; positionId?: string;
 }
 export interface PreviewResponse {
+  attendanceWindow?: {serverNow: string; advanceMinutes: number};
   from: string; to: string; shifts: ExpectedShift[];
   coverage: {positionId: string; date: string; required: number; assigned: number; uncovered: number;
     intervals: {startsAt: string; endsAt: string; required: number; assigned: number; uncovered: number}[]}[];

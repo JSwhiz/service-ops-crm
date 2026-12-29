@@ -1,7 +1,8 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
@@ -18,7 +19,9 @@ import type {
   EquipmentMovement,
   EquipmentUnit,
 } from '@/entities/equipment/model/equipment.types';
-import { uploadFileToEntity } from '@/entities/file/api/file-client';
+import { getAccessGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
+import { equipmentBaseLocation } from '@/shared/lib/equipment-presentation';
+import { uploadFileBatch } from '@/entities/file/api/file-client';
 import { listObjects } from '@/entities/object/api/object-client';
 import type { ServiceObject } from '@/entities/object/model/object.types';
 import { listOneTimeOrders } from '@/entities/one-time-order/api/one-time-order-client';
@@ -60,6 +63,14 @@ export default function EquipmentDetailPage({
   const [movements, setMovements] = useState<EquipmentMovement[]>([]);
   const [objects, setObjects] = useState<ServiceObject[]>([]);
   const [orders, setOrders] = useState<OneTimeOrderListItem[]>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<{
+    unitId: string; movementId: string; files: File[]; generation: number;
+  } | null>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pendingPhotos) notice.current?.scrollIntoView({ block: 'center' });
+  }, [pendingPhotos]);
+  const [attaching, setAttaching] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -98,15 +109,16 @@ export default function EquipmentDetailPage({
       setObjects([]);
     }
     if (loadedUnit.capabilities.canAssignToOneTimeOrder) {
-      requests.push(listOneTimeOrders({
-          limit: 100,
-          sortBy: 'title',
-          sortDirection: 'asc',
-        }).then((response) => {
-          if (!isCancelled()) {
-            setOrders(response.items);
-          }
-        }));
+      requests.push((async () => {
+        const choices = new Map<string, OneTimeOrderListItem>();
+        for (let page = 1; !isCancelled(); page++) {
+          const result = await listOneTimeOrders({ page, limit: 100, sortBy: 'title', sortDirection: 'asc' });
+          if (isCancelled()) return;
+          for (const order of result.items) choices.set(order.id, order);
+          if (!result.items.length || page >= result.totalPages) break;
+        }
+        if (!isCancelled()) setOrders([...choices.values()]);
+      })());
     } else if (!isCancelled()) {
       setOrders([]);
     }
@@ -162,9 +174,99 @@ export default function EquipmentDetailPage({
     </div>
   );
 
+  // The movement already exists. Neither an upload nor a refresh may repeat its POST.
+  const attachAndRefresh = async (unitId: string, movementId: string, files: File[], generation: number) => {
+    const stale = () => !isAccessGenerationCurrent(generation);
+    if (stale()) return;
+    setAttaching(true);
+    try {
+      const results = await uploadFileBatch({ entityType: 'equipment_movement', entityId: movementId, files });
+      if (stale()) return;
+      const failed = files.filter((_, index) => results[index]?.status !== 'fulfilled');
+      setPendingPhotos(failed.length ? { unitId, movementId, files: failed, generation } : null);
+      await loadAll(unitId, stale);
+    } catch {
+      if (!stale()) {
+        setLoadedAccessRevision(null);
+        setError('Операция записана. Обновите карточку, чтобы проверить состояние оборудования.');
+      }
+    } finally { setAttaching(false); }
+  };
+
+  const removal = unit && (
+    <>
+      {isDeleteConfirmationOpen && !unit.capabilities.canDelete ? (
+        <Alert tone="warning" role="status">Удаление оборудования недоступно. Карточка не удалена. После возврата доступа подтвердите удаление вручную.</Alert>
+      ) : null}
+      {unit.capabilities.canDelete ? (
+        <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
+          <div className="ui-section-header">
+            <div>
+              <div className="ui-section-title">Удаление карточки</div>
+              <div className="ui-text-muted">
+                Доступно только для ошибочно заведённого оборудования без истории операций.
+              </div>
+            </div>
+            <Button variant="danger"
+              disabled={!unit.deletionState.canDelete}
+              onClick={() => setIsDeleteConfirmationOpen(true)}
+            >
+              Удалить
+            </Button>
+          </div>
+
+          {!unit.deletionState.canDelete && unit.deletionState.blockerCodes.length > 0 ? (
+            <div className="ui-text-muted">
+              {unit.deletionState.blockerCodes
+                .map((code) => getDeleteBlockerLabel(code))
+                .join(' ')}
+            </div>
+          ) : null}
+
+          {isDeleteConfirmationOpen && unit.deletionState.canDelete ? (
+            <Alert tone="warning">
+              <strong>Удалить «{unit.catalogItem.name} · {unit.inventoryNumber}»?</strong>
+              <div>Карточка будет удалена безвозвратно, так как по ней ещё не было операций.</div>
+              <div className="ui-inline">
+                <Button variant="danger"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    setIsDeleting(true);
+                    setDeleteError(null);
+                    void deleteEquipmentUnit(unit.id)
+                      .then(() => {
+                        router.push('/equipment');
+                        router.refresh();
+                      })
+                      .catch((deleteFailure: unknown) => {
+                        setDeleteError(
+                          getErrorMessage(deleteFailure, 'Не удалось удалить оборудование.'),
+                        );
+                      })
+                      .finally(() => setIsDeleting(false));
+                  }}
+                >
+                  {isDeleting ? 'Удаляем...' : 'Удалить'}
+                </Button>
+                <Button
+                  disabled={isDeleting}
+                  onClick={() => setIsDeleteConfirmationOpen(false)}
+                >
+                  Отмена
+                </Button>
+              </div>
+            </Alert>
+          ) : null}
+
+          {deleteError ? <div className="form-error">{deleteError}</div> : null}
+        </Surface>
+      ) : null}
+    </>
+  );
+
   return (
     <div className={`ui-page ${inventoryStyles.equipmentWorkspace}`}>
-      <BackLink href="/equipment">Оборудование</BackLink>
+      {(!workspaceResources || isLoading || error || loadedAccessRevision !== accessRevision || !unit) && <BackLink href="/equipment">Оборудование</BackLink>}
       {loadedAccessRevision !== accessRevision && !error ? <LoadingState label="Проверка доступа к оборудованию…" /> : null}
       {loadedAccessRevision !== accessRevision && error ? <Alert tone="danger" action={<Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert> : null}
       <AccessSnapshotBoundary blocked={loadedAccessRevision !== accessRevision}>
@@ -176,22 +278,22 @@ export default function EquipmentDetailPage({
           {error}
         </Alert>
       ) : unit ? (
-        <div className="ui-stack ui-stack--lg">
+        <div data-equipment={workspaceResources || undefined} className="ui-stack ui-stack--lg">
+          {workspaceResources && <div className="resource-title">
+            <BackLink href="/equipment" aria-label="Оборудование" title="Оборудование">Оборудование</BackLink>
+            <h1 className="hero-title">{unit.catalogItem.name}</h1>
+          </div>}
           <Surface padding="md" className="hero-card ui-stack ui-stack--lg">
-            <div className="ui-section-header">
-              <div>
-                <div className="hero-title">{unit.catalogItem.name}</div>
-                <div className="hero-meta">
-                  {unit.inventoryNumber}
-                  {unit.serialNumber ? ` · ${unit.serialNumber}` : ''}
-                </div>
-              </div>
-              <StatusBadge status={unit.status}>
-                {getEquipmentStatusLabel(unit.status)}
-              </StatusBadge>
-            </div>
-
+            {!workspaceResources && <div className="hero-title">{unit.catalogItem.name}</div>}
             <div className="ui-detail-grid">
+              <div className="ui-detail-field">
+                <div className="ui-detail-label">Статус</div>
+                <div className="ui-detail-value"><StatusBadge status={unit.status}>{getEquipmentStatusLabel(unit.status)}</StatusBadge></div>
+              </div>
+              {(unit.catalogItem.brand || unit.catalogItem.model) && <div className="ui-detail-field">
+                <div className="ui-detail-label">Марка и модель</div>
+                <div className="ui-detail-value">{[unit.catalogItem.brand, unit.catalogItem.model].filter(Boolean).join(' ')}</div>
+              </div>}
               <div className="ui-detail-field">
                 <div className="ui-detail-label">Категория</div>
                 <div className="ui-detail-value">{unit.catalogItem.category}</div>
@@ -205,13 +307,13 @@ export default function EquipmentDetailPage({
                 <div className="ui-detail-value">{unit.serialNumber ?? '—'}</div>
               </div>
               <div className="ui-detail-field">
-                <div className="ui-detail-label">Текущая привязка</div>
+                <div className="ui-detail-label">Размещение</div>
                 <div className="ui-detail-value">
                   {unit.currentObject
                     ? unit.currentObject.name
                     : unit.currentOneTimeOrder
                       ? unit.currentOneTimeOrder.title
-                      : 'Склад / без привязки'}
+                      : equipmentBaseLocation(unit.status)}
                 </div>
               </div>
             </div>
@@ -223,79 +325,23 @@ export default function EquipmentDetailPage({
             ) : null}
           </Surface>
 
-          {isDeleteConfirmationOpen && !unit.capabilities.canDelete ? (
-            <Alert tone="warning" role="status">Удаление оборудования недоступно. Карточка не удалена. После возврата доступа подтвердите удаление вручную.</Alert>
-          ) : null}
-          {unit.capabilities.canDelete ? (
-            <Surface padding="md" style={{ display: 'grid', gap: 12 }}>
-              <div className="ui-section-header">
-                <div>
-                  <div className="ui-section-title">Удаление карточки</div>
-                  <div className="ui-text-muted">
-                    Доступно только для ошибочно заведённого оборудования без истории операций.
-                  </div>
-                </div>
-                <Button variant="danger"
-                  disabled={!unit.deletionState.canDelete}
-                  onClick={() => setIsDeleteConfirmationOpen(true)}
-                >
-                  Удалить
-                </Button>
-              </div>
+          {!workspaceResources && removal}
 
-              {!unit.deletionState.canDelete && unit.deletionState.blockerCodes.length > 0 ? (
-                <div className="ui-text-muted">
-                  {unit.deletionState.blockerCodes
-                    .map((code) => getDeleteBlockerLabel(code))
-                    .join(' ')}
-                </div>
-              ) : null}
-
-              {isDeleteConfirmationOpen && unit.deletionState.canDelete ? (
-                <Alert tone="warning">
-                  <strong>Удалить «{unit.catalogItem.name} · {unit.inventoryNumber}»?</strong>
-                  <div>Карточка будет удалена безвозвратно, так как по ней ещё не было операций.</div>
-                  <div className="ui-inline">
-                    <Button variant="danger"
-                      disabled={isDeleting}
-                      onClick={() => {
-                        setIsDeleting(true);
-                        setDeleteError(null);
-                        void deleteEquipmentUnit(unit.id)
-                          .then(() => {
-                            router.push('/equipment');
-                            router.refresh();
-                          })
-                          .catch((deleteFailure: unknown) => {
-                            setDeleteError(
-                              getErrorMessage(deleteFailure, 'Не удалось удалить оборудование.'),
-                            );
-                          })
-                          .finally(() => setIsDeleting(false));
-                      }}
-                    >
-                      {isDeleting ? 'Удаляем...' : 'Удалить'}
-                    </Button>
-                    <Button
-                      disabled={isDeleting}
-                      onClick={() => setIsDeleteConfirmationOpen(false)}
-                    >
-                      Отмена
-                    </Button>
-                  </div>
-                </Alert>
-              ) : null}
-
-              {deleteError ? <div className="form-error">{deleteError}</div> : null}
-            </Surface>
-          ) : null}
-
+          {pendingPhotos?.unitId === unit.id && isAccessGenerationCurrent(pendingPhotos.generation) &&
+            <div ref={notice} className="gear-upload"><Alert tone="warning" role="status">
+              Операция записана. Не прикреплены файлы — {pendingPhotos.files.map(file => file.name).join(', ')}.
+              <Button disabled={attaching} onClick={() => void attachAndRefresh(unit.id, pendingPhotos.movementId, pendingPhotos.files, pendingPhotos.generation)}>Повторить прикрепление</Button>
+              <Button variant="ghost" disabled={attaching} onClick={() => setPendingPhotos(null)}>Оставить без этих файлов</Button>
+            </Alert></div>}
           <EquipmentMovementPanel
+            key={unit.id}
+            attachmentsPending={attaching || (pendingPhotos?.unitId === unit.id && isAccessGenerationCurrent(pendingPhotos.generation))}
             unit={unit}
             movements={movements}
             objects={objects}
             orders={orders}
             onCreateMovement={async ({ payload, evidenceFiles }) => {
+              const generation = getAccessGeneration();
               const created = await createEquipmentMovement(unit.id, payload);
 
               if (isSavedWithoutAccess(created)) {
@@ -309,19 +355,15 @@ export default function EquipmentDetailPage({
                 return;
               }
 
-              await Promise.all(
-                evidenceFiles.map((file) =>
-                  uploadFileToEntity({
-                    entityType: 'equipment_movement',
-                    entityId: created.id,
-                    file,
-                  }),
-                ),
-              );
-
-              await loadAll(unit.id);
+              await attachAndRefresh(unit.id, created.id, evidenceFiles, generation);
             }}
           />
+          {workspaceResources && unit.capabilities.canDelete && !isDeleteConfirmationOpen && !deleteError ? (
+            <details className="ws-remove">
+              <summary>Удаление карточки</summary>
+              {removal}
+            </details>
+          ) : workspaceResources && removal}
         </div>
       ) : (
         <Surface padding="md">Оборудование не найдено.</Surface>

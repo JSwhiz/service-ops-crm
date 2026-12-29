@@ -1,5 +1,7 @@
 'use client';
 
+import { InventoryHeading } from './inventory-heading';
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useDeferredValue, useEffect, useState } from 'react';
 
 import { listInventoryItems } from '@/entities/inventory/api/inventory-client';
@@ -48,6 +50,7 @@ export default function InventoryPage(): React.JSX.Element {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,7 +111,7 @@ export default function InventoryPage(): React.JSX.Element {
     page,
     pageSize,
     sortBy,
-    sortDirection,
+    sortDirection, retry,
   ]);
 
   const statusOptions = [
@@ -120,51 +123,67 @@ export default function InventoryPage(): React.JSX.Element {
     { value: 'name', label: 'Название' },
     { value: 'category', label: 'Категория' },
     { value: 'unit', label: 'Единица измерения' },
-    { value: 'currentUnitPrice', label: 'Максимальная цена' },
+    { value: 'currentUnitPrice', label: 'Цена последнего прихода' },
     { value: 'updatedAt', label: 'Дата изменения' },
   ];
 
   return (
     <>
       {!canAccessInventory ? (
-        <Surface padding="md">У вас нет доступа к inventory-модулю.</Surface>
+        <Surface padding="md">У вас нет доступа к складу.</Surface>
       ) : (
         <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-          <RegistryToolbar
+          {workspaceResources && <InventoryHeading current="inventory">
+            <div className="stock-actions">
+              {canCreateInventoryItem && <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--ghost" aria-label="Добавить позицию"><PlusIcon />Позиция</CreateNavigationLink>}
+              {user?.capabilities?.canCreateInventoryMovement && <ButtonLink variant="primary" href="/inventory/movements?create=1">Движение</ButtonLink>}
+            </div>
+          </InventoryHeading>}
+          <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
               searchValue={search}
               searchLabel="Поиск по расходникам"
-              searchPlaceholder="Название, категория или единица"
+              searchPlaceholder={workspaceResources ? "Поиск расходников" : "Название, категория или единица"}
               onSearchChange={(value) => { setSearch(value); setPage(1); }}
               activeFilters={[
                 categoryFilterActive ? { id: 'category', label: 'Категория', value: category, options: [{ value: '', label: 'Название категории' }], onChange: (value: string) => { setCategory(value); setPage(1); }, onRemove: () => { setCategory(''); setCategoryFilterActive(false); setPage(1); }, customControl: <input aria-label="Точное название категории" placeholder="Название категории" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }} /> } : null,
-                activeFilter !== 'all' ? { id: 'status', label: 'Статус', value: activeFilter, options: statusOptions, onChange: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); }, onRemove: () => { setActiveFilter('all'); setPage(1); } } : null,
+                !workspaceResources && activeFilter !== 'all' ? { id: 'status', label: 'Статус', value: activeFilter, options: statusOptions, onChange: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); }, onRemove: () => { setActiveFilter('all'); setPage(1); } } : null,
                 sortBy !== 'name' ? { id: 'sort', label: 'Сортировка', value: sortBy, options: sortOptions, onChange: (value: string) => { setSortBy(value as typeof sortBy); setPage(1); }, onRemove: () => { setSortBy('name'); setPage(1); } } : null,
                 sortDirection !== 'asc' ? { id: 'direction', label: 'Порядок', value: sortDirection, options: [{ value: 'asc', label: 'По возрастанию' }, { value: 'desc', label: 'По убыванию' }], onChange: (value: string) => { setSortDirection(value as 'asc' | 'desc'); setPage(1); }, onRemove: () => { setSortDirection('asc'); setPage(1); } } : null,
               ].filter((filter): filter is NonNullable<typeof filter> => filter !== null)}
               availableFilters={[
                 !categoryFilterActive ? { id: 'category', label: 'Категория', options: [{ value: '', label: 'Название категории' }], onAdd: () => { setCategoryFilterActive(true); setPage(1); } } : null,
-                activeFilter === 'all' ? { id: 'status', label: 'Статус', options: statusOptions.filter((option) => option.value !== 'all'), onAdd: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); } } : null,
+                !workspaceResources && activeFilter === 'all' ? { id: 'status', label: 'Статус', options: statusOptions.filter((option) => option.value !== 'all'), onAdd: (value: string) => { setActiveFilter(value as 'all' | 'active' | 'deleted'); setPage(1); } } : null,
                 sortBy === 'name' ? { id: 'sort', label: 'Сортировка', options: sortOptions.filter((option) => option.value !== 'name'), onAdd: (value: string) => { setSortBy(value as typeof sortBy); setPage(1); } } : null,
                 sortDirection === 'asc' ? { id: 'direction', label: 'Порядок', options: [{ value: 'desc', label: 'По убыванию' }], onAdd: (value: string) => { setSortDirection(value as 'asc' | 'desc'); setPage(1); } } : null,
               ].filter((filter): filter is NonNullable<typeof filter> => filter !== null)}
-            actions={<>
+            actions={workspaceResources ? undefined : <>
               {canViewInventoryMovements ? <ButtonLink href="/inventory/movements">Движения</ButtonLink> : null}
               {canViewInventoryReports ? <ButtonLink href="/inventory/reports">Отчёты</ButtonLink> : null}
               {canCreateInventoryItem ? <CreateNavigationLink href="/inventory/new" className="ui-button ui-button--primary"><span className="ui-button__icon" aria-hidden="true"><PlusIcon /></span>Добавить позицию</CreateNavigationLink> : null}
             </>}
           />
 
+          {workspaceResources && (
+            <div className="ops-scopes" role="group" aria-label="Статус номенклатуры">
+              {statusOptions.map(({ value, label }) => (
+                <button key={value} type="button" aria-pressed={activeFilter === value}
+                  onClick={() => { setActiveFilter(value as typeof activeFilter); setPage(1); }}>
+                  {value === 'active' ? 'В каталоге' : label}
+                </button>
+              ))}
+            </div>
+          )}
           {isLoading ? (
             <Surface padding="md">Загрузка...</Surface>
           ) : error ? (
             <Alert tone="danger" role="alert">
-              {error}
+              {error} <button type="button" className="ui-button" onClick={() => setRetry(value => value + 1)}>Повторить</button>
             </Alert>
           ) : (
             <InventoryItemListTable items={items} />
           )}
 
-          {!isLoading && !error ? <TablePagination page={page} totalPages={totalPages} pending={isLoading} label="Страницы расходников"
+          {!isLoading && !error && total > 0 ? <TablePagination page={page} totalPages={totalPages} pending={isLoading} label="Страницы расходников"
             summary={total > 0 ? `Показано ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} из ${total}` : 'Расходники не найдены'}
             onPageChange={(nextPage) => setPage(nextPage)}
             pageSize={pageSize} pageSizeOptions={pageSizeOptions} onPageSizeChange={setPageSize} /> : null}

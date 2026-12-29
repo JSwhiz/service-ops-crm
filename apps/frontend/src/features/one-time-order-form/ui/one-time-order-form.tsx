@@ -22,6 +22,7 @@ import { Alert, Button, Field } from "@/shared/ui/foundation";
 import { findSectionValidationIssue, revealSectionValidationIssue } from '@/features/object-create/model/section-validation';
 import { isNativeValidationIssueResolved, type NativeValidationIssue } from '@/features/object-create/model/stale-native-validation';
 import { isOrderCreateSection, prepareCreateSubmission, type CreationRequestMetadata } from '../model/create-request';
+import { workspaceOrders } from '@/shared/config/workspace';
 import orderStyles from "@/entities/one-time-order/ui/one-time-order-ui.module.css";
 import {
   SpecificationComposer,
@@ -197,7 +198,7 @@ export function OneTimeOrderForm({
     if (nativeValidationIssue && isNativeValidationIssueResolved(nativeValidationIssue.control)) setNativeValidationIssue(null);
   });
   const [notesDisclosureOpen, setNotesDisclosureOpen] = useState(() => initialDraft?.notesDisclosureOpen ?? (
-    Boolean(
+    (workspaceOrders && Boolean(dialogMode)) || Boolean(
       initialValue?.description?.trim() ||
       (canEditFinancialFields &&
         (initialValue?.financialNotes?.trim() ||
@@ -447,420 +448,423 @@ export function OneTimeOrderForm({
         </div>
       </div> : null}
       <div className={orderStyles.oneTimeOrderFormFields}>
-        <fieldset data-create-section="basic" aria-label="Основные сведения" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'basic')}>
-        <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Основные сведения</h3>
-        <Field label="Название заказа">
-          <input
-            value={form.title}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, title: event.target.value }))
-            }
-            required
-          />
-        </Field>
+      <div className={orderStyles.createColumn}>
+          <fieldset data-create-section="basic" aria-label="Основные сведения" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'basic')}>
+          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>{workspaceOrders && dialogMode ? 'Заказ' : 'Основные сведения'}</h3>
+          <Field label="Название заказа">
+            <input
+              value={form.title}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, title: event.target.value }))
+              }
+              required
+            />
+          </Field>
 
-        <Field label="Адрес / место выполнения">
-          <input
-            value={form.executionAddress}
-            onChange={(event) =>
-              setForm((prev) => ({
-                ...prev,
-                executionAddress: event.target.value,
-              }))
-            }
-            required
-          />
-        </Field>
+          <Field label="Адрес / место выполнения">
+            <input
+              value={form.executionAddress}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  executionAddress: event.target.value,
+                }))
+              }
+              required
+            />
+          </Field>
 
-        {allowStatusEdit ? (
-          <SearchableSelect
-            label="Статус"
-            value={form.status}
-            options={ONE_TIME_ORDER_STATUS_OPTIONS.map((option) => ({
-              value: option.value,
-              label: option.label,
-            }))}
-            searchable={false}
-            clearable={false}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, status: event }))
-            }
-          />
-        ) : null}
+          {allowStatusEdit ? (
+            <SearchableSelect
+              label="Статус"
+              value={form.status}
+              options={ONE_TIME_ORDER_STATUS_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+              searchable={false}
+              clearable={false}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, status: event }))
+              }
+            />
+          ) : null}
 
-        </fieldset>
-        <fieldset data-create-section="planning" aria-label="Планирование и контакт" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'planning')}>
-        <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Планирование и контакт</h3>
-        <fieldset
-          className={`${orderStyles.oneTimeOrderDateMode} ${orderStyles.orderWideField}`}
-        >
-          <legend>Дата выполнения</legend>
-          <div className={orderStyles.oneTimeOrderDateModeOptions}>
-            {[
-              { value: "none", label: "Без даты" },
-              { value: "single", label: "Один день" },
-              { value: "range", label: "Несколько дней" },
-            ].map((option) => (
-              <label
-                className={orderStyles.oneTimeOrderDateModeOption}
-                key={option.value}
-              >
-                <input
-                  type="radio"
-                  name="one-time-order-date-mode"
-                  value={option.value}
-                  checked={form.dateMode === option.value}
-                  onChange={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      dateMode: option.value as "none" | "single" | "range",
-                    }))
-                  }
-                />{" "}
-                {option.label}
-              </label>
-            ))}
-          </div>
-          {form.dateMode !== "none" ? (
-            <div className={orderStyles.oneTimeOrderFormFields}>
-              <Field label={form.dateMode === "range" ? "Дата начала" : "Дата"}>
-                <DatePicker
-                  value={form.executionStartDate.slice(0, 10)}
-                  onChange={(nextValue) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      executionStartDate: nextValue,
-                      ...(prev.dateMode === "single"
-                        ? { executionEndDate: nextValue }
-                        : {}),
-                    }))
-                  }
-                  required
-                />
-              </Field>
-              {form.dateMode === "range" ? (
-                <Field label="Дата окончания">
+          </fieldset>
+          <fieldset data-create-section="planning" aria-label="Планирование и контакт" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'planning')}>
+          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Планирование и контакт</h3>
+          <fieldset
+            className={`${orderStyles.oneTimeOrderDateMode} ${orderStyles.orderWideField}`}
+          >
+            <legend>Дата выполнения</legend>
+            <div className={orderStyles.oneTimeOrderDateModeOptions}>
+              {[
+                { value: "none", label: "Без даты" },
+                { value: "single", label: "Один день" },
+                { value: "range", label: "Несколько дней" },
+              ].map((option) => (
+                <label
+                  className={orderStyles.oneTimeOrderDateModeOption}
+                  key={option.value}
+                >
+                  <input
+                    type="radio"
+                    name="one-time-order-date-mode"
+                    value={option.value}
+                    checked={form.dateMode === option.value}
+                    onChange={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        dateMode: option.value as "none" | "single" | "range",
+                      }))
+                    }
+                  />{" "}
+                  {option.label}
+                </label>
+              ))}
+            </div>
+            {form.dateMode !== "none" ? (
+              <div className={orderStyles.oneTimeOrderFormFields}>
+                <Field label={form.dateMode === "range" ? "Дата начала" : "Дата"}>
                   <DatePicker
-                    value={form.executionEndDate.slice(0, 10)}
-                    min={form.executionStartDate.slice(0, 10)}
+                    value={form.executionStartDate.slice(0, 10)}
                     onChange={(nextValue) =>
                       setForm((prev) => ({
                         ...prev,
-                        executionEndDate: nextValue,
+                        executionStartDate: nextValue,
+                        ...(prev.dateMode === "single"
+                          ? { executionEndDate: nextValue }
+                          : {}),
                       }))
                     }
                     required
                   />
                 </Field>
+                {form.dateMode === "range" ? (
+                  <Field label="Дата окончания">
+                    <DatePicker
+                      value={form.executionEndDate.slice(0, 10)}
+                      min={form.executionStartDate.slice(0, 10)}
+                      onChange={(nextValue) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          executionEndDate: nextValue,
+                        }))
+                      }
+                      required
+                    />
+                  </Field>
+                ) : null}
+              </div>
+            ) : null}
+          </fieldset>
+
+          {canSelectLinkedObject ? (
+            <SearchableSelect
+              label="Связанный объект"
+              value={form.linkedObjectId}
+              options={[]}
+              selectedOption={initialLinkedObjectOption}
+              placeholder="Без привязки"
+              searchPlaceholder="Название, адрес или внутреннее имя"
+              emptyText="Доступные объекты не найдены"
+              asyncSearch={searchObjects}
+              onChange={(value) =>
+                setForm((prev) => ({
+                  ...prev,
+                  linkedObjectId: value,
+                }))
+              }
+            />
+          ) : null}
+
+          <Field label="Контакт">
+            <input
+              value={form.contactName}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, contactName: event.target.value }))
+              }
+              required
+            />
+          </Field>
+
+          <Field label="Телефон контакта">
+            <input
+              value={form.contactPhone}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, contactPhone: event.target.value }))
+              }
+            />
+          </Field>
+          </fieldset>
+      </div>
+      <div className={orderStyles.createColumn}>
+          <fieldset data-create-section="conditions" aria-label="Условия заказа" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'conditions')}>
+          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Условия заказа</h3>
+          {canEditFinancialFields ? (
+            <>
+              <Field label="Согласованная сумма">
+                <input
+                  type="number"
+                  min={0}
+                  value={financialForm.agreedSum}
+                  onChange={(event) => setFinancialField('agreedSum', event.target.value)}
+                />
+              </Field>
+              <div ref={paymentMethodRef}>
+                <SearchableSelect
+                  label={`Плановый способ оплаты${requirePlannedPaymentMethod ? " *" : ""}`}
+                  value={financialForm.plannedPaymentMethod}
+                  options={ONE_TIME_ORDER_PLANNED_PAYMENT_METHOD_OPTIONS.map(
+                    (option) => ({ value: option.value, label: option.label }),
+                  )}
+                  placeholder="Не указан"
+                  searchable={false}
+                  clearable={false}
+                  required={requirePlannedPaymentMethod}
+                  onChange={(value) => setFinancialField('plannedPaymentMethod', value)}
+                />
+              </div>
+            </>
+          ) : null}
+          {newPaymentMethodContext ? <div ref={paymentMethodRef}>
+            <SearchableSelect
+              label="Новый способ оплаты копии *"
+              value={newPaymentMethodValue}
+              options={ONE_TIME_ORDER_PLANNED_PAYMENT_METHOD_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+              placeholder="Выберите для нового заказа"
+              searchable={false}
+              clearable={false}
+              required
+              onChange={(value) => { if (newPaymentMethodContext) setNewPaymentMethod({ context: newPaymentMethodContext, value }); }}
+            />
+          </div> : null}
+          </fieldset>
+
+          <fieldset data-create-section="notes" aria-label="Заметки" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'notes')}>
+          <details
+            className={orderStyles.orderOptionalNotes}
+            open={notesDisclosureOpen}
+            onToggle={(event) => setNotesDisclosureOpen(event.currentTarget.open)}
+          >
+            <summary className={orderStyles.orderOptionalNotesSummary}>
+              <span>Дополнительные заметки</span>
+              <span className={orderStyles.orderOptionalNotesState}>
+                {form.description.trim() ||
+                (canEditFinancialFields &&
+                  (financialForm.financialNotes.trim() || financialForm.expenseNotes.trim()))
+                  ? "Заполнены"
+                  : "Не заполнены"}
+              </span>
+            </summary>
+            <div className={orderStyles.orderOptionalNotesContent}>
+              <Field label="Описание" className={orderStyles.orderWideField}>
+                <textarea
+                  value={form.description}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, description: event.target.value }))
+                  }
+                  rows={4}
+                />
+              </Field>
+
+              {canEditFinancialFields ? (
+                <>
+                  <Field label="Финансовые заметки" className={orderStyles.orderWideField}>
+                    <textarea
+                      value={financialForm.financialNotes}
+                      onChange={(event) => setFinancialField('financialNotes', event.target.value)}
+                      rows={3}
+                    />
+                  </Field>
+
+                  <Field label="Расходные заметки" className={orderStyles.orderWideField}>
+                    <textarea
+                      value={financialForm.expenseNotes}
+                      onChange={(event) => setFinancialField('expenseNotes', event.target.value)}
+                      rows={3}
+                    />
+                  </Field>
+                </>
               ) : null}
             </div>
-          ) : null}
-        </fieldset>
-
-        {canSelectLinkedObject ? (
-          <SearchableSelect
-            label="Связанный объект"
-            value={form.linkedObjectId}
-            options={[]}
-            selectedOption={initialLinkedObjectOption}
-            placeholder="Без привязки"
-            searchPlaceholder="Название, адрес или внутреннее имя"
-            emptyText="Доступные объекты не найдены"
-            asyncSearch={searchObjects}
-            onChange={(value) =>
-              setForm((prev) => ({
-                ...prev,
-                linkedObjectId: value,
-              }))
-            }
-          />
-        ) : null}
-
-        <Field label="Контакт">
-          <input
-            value={form.contactName}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, contactName: event.target.value }))
-            }
-            required
-          />
-        </Field>
-
-        <Field label="Телефон контакта">
-          <input
-            value={form.contactPhone}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, contactPhone: event.target.value }))
-            }
-          />
-        </Field>
-        </fieldset>
-
-        <fieldset data-create-section="conditions" aria-label="Условия заказа" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'conditions')}>
-        <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Условия заказа</h3>
-        {canEditFinancialFields ? (
-          <>
-            <Field label="Согласованная сумма">
-              <input
-                type="number"
-                min={0}
-                value={financialForm.agreedSum}
-                onChange={(event) => setFinancialField('agreedSum', event.target.value)}
-              />
-            </Field>
-            <div ref={paymentMethodRef}>
-              <SearchableSelect
-                label={`Плановый способ оплаты${requirePlannedPaymentMethod ? " *" : ""}`}
-                value={financialForm.plannedPaymentMethod}
-                options={ONE_TIME_ORDER_PLANNED_PAYMENT_METHOD_OPTIONS.map(
-                  (option) => ({ value: option.value, label: option.label }),
-                )}
-                placeholder="Не указан"
-                searchable={false}
-                clearable={false}
-                required={requirePlannedPaymentMethod}
-                onChange={(value) => setFinancialField('plannedPaymentMethod', value)}
-              />
-            </div>
-          </>
-        ) : null}
-        {newPaymentMethodContext ? <div ref={paymentMethodRef}>
-          <SearchableSelect
-            label="Новый способ оплаты копии *"
-            value={newPaymentMethodValue}
-            options={ONE_TIME_ORDER_PLANNED_PAYMENT_METHOD_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-            placeholder="Выберите для нового заказа"
-            searchable={false}
-            clearable={false}
-            required
-            onChange={(value) => { if (newPaymentMethodContext) setNewPaymentMethod({ context: newPaymentMethodContext, value }); }}
-          />
-        </div> : null}
-        </fieldset>
-
-        <fieldset data-create-section="notes" aria-label="Заметки" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'notes')}>
-        <details
-          className={orderStyles.orderOptionalNotes}
-          open={notesDisclosureOpen}
-          onToggle={(event) => setNotesDisclosureOpen(event.currentTarget.open)}
-        >
-          <summary className={orderStyles.orderOptionalNotesSummary}>
-            <span>Дополнительные заметки</span>
-            <span className={orderStyles.orderOptionalNotesState}>
-              {form.description.trim() ||
-              (canEditFinancialFields &&
-                (financialForm.financialNotes.trim() || financialForm.expenseNotes.trim()))
-                ? "Заполнены"
-                : "Не заполнены"}
-            </span>
-          </summary>
-          <div className={orderStyles.orderOptionalNotesContent}>
-            <Field label="Описание" className={orderStyles.orderWideField}>
-              <textarea
-                value={form.description}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, description: event.target.value }))
-                }
-                rows={4}
-              />
-            </Field>
-
-            {canEditFinancialFields ? (
-              <>
-                <Field label="Финансовые заметки" className={orderStyles.orderWideField}>
-                  <textarea
-                    value={financialForm.financialNotes}
-                    onChange={(event) => setFinancialField('financialNotes', event.target.value)}
-                    rows={3}
-                  />
-                </Field>
-
-                <Field label="Расходные заметки" className={orderStyles.orderWideField}>
-                  <textarea
-                    value={financialForm.expenseNotes}
-                    onChange={(event) => setFinancialField('expenseNotes', event.target.value)}
-                    rows={3}
-                  />
-                </Field>
-              </>
-            ) : null}
-          </div>
-        </details>
-        </fieldset>
-
-        {includeManagers ? (
-          <fieldset data-create-section="planning" aria-label="Менеджеры заказа" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'planning')}>
-          <>
-          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Менеджеры</h3>
-          <div
-            className={`ui-stack ui-stack--lg ${orderStyles.orderWideField}`}
-          >
-            <div>
-              <h3 className="ui-section-title">Менеджеры заказа</h3>
-              <div className="ui-text-muted">
-                Добавляйте менеджеров поиском — полный список не загружается.
-              </div>
-            </div>
-
-            {selectedManagers.length === 0 ? (
-              <div className="ui-text-muted">Менеджеры пока не выбраны.</div>
-            ) : (
-              <div className="ui-stack ui-stack--sm">
-                {selectedManagers.map((user) => (
-                  <div
-                    className={`ui-section-header ${orderStyles.specificationItem}`}
-                    key={user.id}
-                  >
-                    <div>
-                      <div>{getUserDisplayName(user)}</div>
-                      {getUserSecondaryLabel(user) ? (
-                        <div className="ui-text-muted">
-                          {getUserSecondaryLabel(user)}
-                        </div>
-                      ) : null}
-                    </div>
-                    <Button onClick={() => removeManager(user.id)}>
-                      Убрать
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <SearchableSelect
-              label="Добавить менеджера"
-              value={managerPickerValue}
-              options={[]}
-              clearable={false}
-              placeholder="Найти менеджера"
-              searchPlaceholder="ФИО или логин"
-              emptyText="Подходящие менеджеры не найдены"
-              asyncSearch={searchManagerOptions}
-              onChange={(value) => {
-                setManagerPickerValue(value);
-                if (value) addManager(value);
-              }}
-            />
-          </div>
-          </>
+          </details>
           </fieldset>
-        ) : null}
 
-        {canComposeSpecification ? (
-          <fieldset data-create-section="specification" aria-label="Техническое задание" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'specification')}>
-          <>
-          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Техническое задание</h3>
-          <div className={orderStyles.orderWideField}>
-            <SpecificationComposer
-              value={specificationDraft}
-              onChange={setSpecificationDraft}
-            />
-          </div>
-          </>
-          </fieldset>
-        ) : null}
-
-        {includeSpecificationItems && !canComposeSpecification ? (
-          <fieldset data-create-section="specification" aria-label="Техническое задание" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'specification')}>
-          <>
-          <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Техническое задание</h3>
-          <div
-            className={`ui-stack ui-stack--lg ${orderStyles.orderWideField}`}
-          >
-            <div className="ui-section-header">
+          {includeManagers ? (
+            <fieldset data-create-section="planning" aria-label="Менеджеры заказа" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'planning')}>
+            <>
+            <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Менеджеры</h3>
+            <div
+              className={`ui-stack ui-stack--lg ${orderStyles.orderWideField}`}
+            >
               <div>
-                <h3 className="ui-section-title">Техническое задание копии</h3>
-                <div className="ui-section-subtitle">
-                  Выполнение и вложения исходного заказа не копируются.
+                <h3 className="ui-section-title">Менеджеры заказа</h3>
+                <div className="ui-text-muted">
+                  Добавляйте менеджеров поиском — полный список не загружается.
                 </div>
               </div>
-              <Button
-                onClick={() =>
-                  setSpecificationItems((items) => [
-                    ...items,
-                    { title: "", description: null, requiresAttachment: false },
-                  ])
-                }
-              >
-                Добавить пункт
-              </Button>
+
+              {selectedManagers.length === 0 ? (
+                <div className="ui-text-muted">Менеджеры пока не выбраны.</div>
+              ) : (
+                <div className="ui-stack ui-stack--sm">
+                  {selectedManagers.map((user) => (
+                    <div
+                      className={`ui-section-header ${orderStyles.specificationItem}`}
+                      key={user.id}
+                    >
+                      <div>
+                        <div>{getUserDisplayName(user)}</div>
+                        {getUserSecondaryLabel(user) ? (
+                          <div className="ui-text-muted">
+                            {getUserSecondaryLabel(user)}
+                          </div>
+                        ) : null}
+                      </div>
+                      <Button onClick={() => removeManager(user.id)}>
+                        Убрать
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <SearchableSelect
+                label="Добавить менеджера"
+                value={managerPickerValue}
+                options={[]}
+                clearable={false}
+                placeholder="Найти менеджера"
+                searchPlaceholder="ФИО или логин"
+                emptyText="Подходящие менеджеры не найдены"
+                asyncSearch={searchManagerOptions}
+                onChange={(value) => {
+                  setManagerPickerValue(value);
+                  if (value) addManager(value);
+                }}
+              />
             </div>
-            <div className="ui-stack ui-stack--lg">
-              {specificationItems.map((item, index) => (
-                <div
-                  className={`ui-stack ui-stack--lg ${orderStyles.specificationItem}`}
-                  key={index}
+            </>
+            </fieldset>
+          ) : null}
+
+          {canComposeSpecification ? (
+            <fieldset data-create-section="specification" aria-label="Техническое задание" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'specification')}>
+            <>
+            <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Техническое задание</h3>
+            <div className={orderStyles.orderWideField}>
+              <SpecificationComposer
+                value={specificationDraft}
+                onChange={setSpecificationDraft}
+              />
+            </div>
+            </>
+            </fieldset>
+          ) : null}
+
+          {includeSpecificationItems && !canComposeSpecification ? (
+            <fieldset data-create-section="specification" aria-label="Техническое задание" className={orderStyles.orderCreateSection} hidden={Boolean(activeSection && activeSection !== 'specification')}>
+            <>
+            <h3 className={`${orderStyles.orderFormGroupHeading} ${orderStyles.orderWideField}`}>Техническое задание</h3>
+            <div
+              className={`ui-stack ui-stack--lg ${orderStyles.orderWideField}`}
+            >
+              <div className="ui-section-header">
+                <div>
+                  <h3 className="ui-section-title">Техническое задание копии</h3>
+                  <div className="ui-section-subtitle">
+                    Выполнение и вложения исходного заказа не копируются.
+                  </div>
+                </div>
+                <Button
+                  onClick={() =>
+                    setSpecificationItems((items) => [
+                      ...items,
+                      { title: "", description: null, requiresAttachment: false },
+                    ])
+                  }
                 >
-                  <Field label="Название пункта">
-                    <input
-                      value={item.title}
-                      maxLength={500}
-                      required
-                      onChange={(event) =>
-                        setSpecificationItems((items) =>
-                          items.map((current, itemIndex) =>
-                            itemIndex === index
-                              ? { ...current, title: event.target.value }
-                              : current,
-                          ),
-                        )
-                      }
-                    />
-                  </Field>
-                  <Field label="Описание">
-                    <textarea
-                      value={item.description ?? ""}
-                      rows={2}
-                      onChange={(event) =>
-                        setSpecificationItems((items) =>
-                          items.map((current, itemIndex) =>
-                            itemIndex === index
-                              ? { ...current, description: event.target.value }
-                              : current,
-                          ),
-                        )
-                      }
-                    />
-                  </Field>
-                  <div className="ui-inline">
-                    <label>
+                  Добавить пункт
+                </Button>
+              </div>
+              <div className="ui-stack ui-stack--lg">
+                {specificationItems.map((item, index) => (
+                  <div
+                    className={`ui-stack ui-stack--lg ${orderStyles.specificationItem}`}
+                    key={index}
+                  >
+                    <Field label="Название пункта">
                       <input
-                        type="checkbox"
-                        checked={item.requiresAttachment}
+                        value={item.title}
+                        maxLength={500}
+                        required
                         onChange={(event) =>
                           setSpecificationItems((items) =>
                             items.map((current, itemIndex) =>
                               itemIndex === index
-                                ? {
-                                    ...current,
-                                    requiresAttachment: event.target.checked,
-                                  }
+                                ? { ...current, title: event.target.value }
                                 : current,
                             ),
                           )
                         }
-                      />{" "}
-                      Требуется вложение
-                    </label>
-                    <Button
-                      onClick={() =>
-                        setSpecificationItems((items) =>
-                          items.filter(
-                            (_current, itemIndex) => itemIndex !== index,
-                          ),
-                        )
-                      }
-                    >
-                      Убрать
-                    </Button>
+                      />
+                    </Field>
+                    <Field label="Описание">
+                      <textarea
+                        value={item.description ?? ""}
+                        rows={2}
+                        onChange={(event) =>
+                          setSpecificationItems((items) =>
+                            items.map((current, itemIndex) =>
+                              itemIndex === index
+                                ? { ...current, description: event.target.value }
+                                : current,
+                            ),
+                          )
+                        }
+                      />
+                    </Field>
+                    <div className="ui-inline">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={item.requiresAttachment}
+                          onChange={(event) =>
+                            setSpecificationItems((items) =>
+                              items.map((current, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...current,
+                                      requiresAttachment: event.target.checked,
+                                    }
+                                  : current,
+                              ),
+                            )
+                          }
+                        />{" "}
+                        Требуется вложение
+                      </label>
+                      <Button
+                        onClick={() =>
+                          setSpecificationItems((items) =>
+                            items.filter(
+                              (_current, itemIndex) => itemIndex !== index,
+                            ),
+                          )
+                        }
+                      >
+                        Убрать
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-          </>
-          </fieldset>
-        ) : null}
+            </>
+            </fieldset>
+          ) : null}
+      </div>
       </div>
 
       {nativeValidationIssue || error ? (

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -233,16 +234,16 @@ export function OneTimeOrderCreateDialog(): React.JSX.Element {
   }, [canCreateOneTimeOrder, copyFromId, searchParams, accessRevision, capabilitiesRefreshError]);
 
   return (
-    <FormDialog open title={copyFromId ? 'Скопировать разовый заказ' : 'Создать разовый заказ'} size="wide" busy={isSubmitting} dirty={draft.dirty}
+    <FormDialog workspace={workspaceOrders} open title={copyFromId ? 'Скопировать разовый заказ' : workspaceOrders ? 'Новый заказ' : 'Создать разовый заказ'} size="wide" busy={isSubmitting} dirty={draft.dirty}
       closeContext={closeContext} clearDraft={draft.clear}
-      sections={{ sections: ORDER_CREATE_SECTIONS, activeSectionId: activeSection, onSectionChange: (id) => {
+      sections={workspaceOrders ? undefined : { sections: ORDER_CREATE_SECTIONS, activeSectionId: activeSection, onSectionChange: (id) => {
         if (isOrderCreateSection(id)) setActiveSection(id);
       } }}
       footer={({ requestClose }) => <div className="ui-inline">
         <Button onClick={() => void requestClose()} disabled={isSubmitting}>Отмена</Button>
         {context.current.allowed ? <Button variant="primary" type="submit" form="one-time-order-create-form" pending={isSubmitting} pendingLabel="Создаём…">{copyFromId ? 'Создать копию' : 'Создать заказ'}</Button> : null}
       </div>}>
-    <div className={`ui-page ${orderStyles.orderDetailPage}`}>
+    <div data-orders={workspaceOrders ? "create" : undefined} className={`ui-page ${orderStyles.orderDetailPage}`}>
       <ConfirmDialog
         open={conflictPrompt !== null && conflictPrompt.isCurrent()}
         onOpenChange={(open) => { if (!open) { conflictPrompt?.resolve(false); setConflictPrompt(null); } }}
@@ -267,7 +268,7 @@ export function OneTimeOrderCreateDialog(): React.JSX.Element {
       ) : (
         <OneTimeOrderForm
           formId="one-time-order-create-form"
-          activeSection={activeSection}
+          activeSection={workspaceOrders ? undefined : activeSection}
           hideSubmitActions
           dialogMode
           initialDraft={draft.value ?? undefined}

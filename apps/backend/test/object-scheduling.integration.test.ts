@@ -63,9 +63,138 @@ test('scheduling HTTP → snapshots → daily aggregate → timesheet', async t 
   const path = (id: string) => `/objects/${id}/scheduling`;
   async function position(objectId: string, input = plan()) {return request<PositionView>(`${path(objectId)}/positions`, 'POST', input, 201);}
   async function confirm(objectId: string, p: PositionView, options: {groupKey?: string; timeRangeKey?: string; requestKey?: string; operationDate?: string} = {}, status = 201) {
-    return request<Attendance>(`${path(objectId)}/attendance/confirm`, 'POST', {requestKey: options.requestKey ?? randomUUID(), positionId: p.id, revisionId: p.revisions.at(-1)!.id, groupKey: options.groupKey ?? 'A', timeRangeKey: options.timeRangeKey ?? 'day', employeeId, operationDate: options.operationDate ?? today}, status);
+    return request<Attendance>(`${path(objectId)}/attendance/confirm`, 'POST', {earlyReason: 'Проверка расчёта независимо от времени запуска', requestKey: options.requestKey ?? randomUUID(), positionId: p.id, revisionId: p.revisions.at(-1)!.id, groupKey: options.groupKey ?? 'A', timeRangeKey: options.timeRangeKey ?? 'day', employeeId, operationDate: options.operationDate ?? today}, status);
   }
   async function entry(objectId: string) {return prisma.timesheetDayEntry.findFirstOrThrow({where: {row: {employeeId, timesheetMonth: {objectId}}, dayOfMonth: Number(today.slice(8))}});}
+
+  await t.test('early check-in requires an audited reason until exactly 15 minutes before start', async scenario => {
+    const before = Date.parse(`${today}T19:44:59.999+03:00`);
+    const previous = { ...cookies };
+    scenario.mock.timers.enable({apis: ['Date'], now: before});
+    try {
+      cookies.manager = await loginAndGetCookieHeader({baseUrl, login: 'manager1', password: 'manager123'});
+      cookies.founder = await loginAndGetCookieHeader({baseUrl, login: 'founder', password: 'founder123'});
+      const objectId = await fixture();
+      const input = plan();
+      input.groups[0].timeRanges = [{key: 'night', start: '20:00', end: '06:00', endDayOffset: 1}];
+      const saved = await position(objectId, input);
+      const preview = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: tomorrow}, 201, 'manager');
+      assert.deepEqual(preview.attendanceWindow, {serverNow: new Date(before).toISOString(), advanceMinutes: 15});
+      const url = `${path(objectId)}/attendance/confirm`;
+      const body = {requestKey: randomUUID(), positionId: saved.id, revisionId: saved.revisions[0].id,
+        operationDate: today, employeeId, groupKey: 'A', timeRangeKey: 'night'};
+      for (const earlyReason of [undefined, '   ', '...']) {
+        const denied = await request<{code: string; error?: {code: string}}>(url, 'POST', {...body, earlyReason}, 409, 'manager');
+        assert.equal(denied.error?.code ?? denied.code, 'EARLY_SHIFT_REASON_REQUIRED');
+      }
+      const accepted = {...body, earlyReason: '  Начали по просьбе клиента  '};
+      await request(url, 'POST', {...accepted, operationDate: tomorrow}, 409, 'manager');
+      await request(url, 'POST', {...accepted, earlyReason: 'а'.repeat(1001)}, 400, 'manager');
+      assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+      assert.equal(await prisma.objectAttendanceFact.count({where: {objectId}}), 0);
+      const first = await request<Attendance>(url, 'POST', accepted, 201, 'manager');
+      assert.equal((await request<Attendance>(url, 'POST', accepted, 201, 'manager')).id, first.id);
+      const audits = await prisma.objectAuditLog.findMany({where: {objectId, actionCode: 'scheduling_shift_confirmed'}});
+      assert.equal(audits.length, 1);
+      assert.equal((audits[0].payload as {data: {event: {earlyReason: string}}}).data.event.earlyReason, accepted.earlyReason.trim());
+      const coverObject = await fixture();
+      const cover = await position(coverObject, {...input, clientKey: randomUUID()});
+      const manager = await prisma.user.findUniqueOrThrow({where: {login: 'manager1'}});
+      const replacementEmployeeId = SEEDED_EMPLOYEE_IDS.sergey;
+      const substitution = await prisma.employeeSubstitution.create({data: {objectId: coverObject, employeeId,
+        substituteEmployeeId: replacementEmployeeId, createdByUserId: manager.id, startDate: new Date(before),
+        status: 'active', reason: 'Учебная подмена'}});
+      const replaceUrl = `${path(coverObject)}/attendance/confirm`;
+      const replace = {...body, positionId: cover.id, revisionId: cover.revisions[0].id,
+        requestKey: randomUUID(), replacementEmployeeId, substitutionId: substitution.id};
+      const missing = await request<{code: string; error?: {code: string}}>(replaceUrl, 'POST', replace, 409, 'manager');
+      assert.equal(missing.error?.code ?? missing.code, 'EARLY_SHIFT_REASON_REQUIRED');
+      await request(replaceUrl, 'POST', {...replace, earlyReason: 'Сменщик уже на месте'}, 201, 'manager');
+      const paid = await prisma.objectShiftAttendance.findMany({where: {objectId: coverObject}});
+      assert.deepEqual(paid.map(item => item.employeeId), [replacementEmployeeId]);
+      scenario.mock.timers.setTime(before + 1);
+      const other = await fixture();
+      const position2 = await position(other, {...input, clientKey: randomUUID()});
+      await request(`${path(other)}/attendance/confirm`, 'POST', {...body, positionId: position2.id,
+        revisionId: position2.revisions[0].id, requestKey: randomUUID()}, 201, 'manager');
+    } finally {
+      scenario.mock.timers.reset();
+      Object.assign(cookies, previous);
+    }
+  });
+
+  await t.test('same-day staffing respects interval boundaries, coverage and explicit acknowledgement', async () => {
+    const objectId = await fixture();
+    const where = {objectId_employeeId: {objectId, employeeId}};
+    const joined = new Date(`${today}T00:00:00.001+03:00`);
+    await prisma.objectEmployeeAssignment.update({where, data: {startDate: joined}});
+    const input = plan();
+    input.groups[0].timeRanges = [
+      {key: 'early', start: '00:00', end: '06:00', endDayOffset: 0},
+      {key: 'day', start: '08:00', end: '16:00', endDayOffset: 0},
+    ];
+    const saved = await position(objectId, input);
+    const preview = () => request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: tomorrow}, 201, 'manager');
+    const result = await preview();
+    assert.equal(result.shifts[0].lateAssignmentStart, joined.toISOString());
+    assert.ok(result.shifts.slice(1).every(shift => !shift.lateAssignmentStart));
+    assert.ok(!result.warnings.some(w => w.code === 'OUT_OF_SCOPE'));
+    assert.equal(result.coverage[0].intervals[0].assigned, 0);
+    assert.equal(result.coverage[0].intervals[1].assigned, 1);
+    const url = `${path(objectId)}/attendance/confirm`;
+    const body = {requestKey: randomUUID(), positionId: saved.id, revisionId: saved.revisions[0].id,
+      operationDate: today, employeeId, groupKey: 'A', timeRangeKey: 'early'};
+    await request(url, 'POST', body, 409, 'manager');
+    await request(url, 'POST', {...body, acknowledgedAssignmentStart: new Date(0).toISOString()}, 409, 'manager');
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+    const accepted = {...body, acknowledgedAssignmentStart: joined.toISOString()};
+    const manager = await prisma.user.findUniqueOrThrow({where: {login: 'manager1'}});
+    const deny = await prisma.userAccessRule.create({data: {userId: manager.id, actionCode: 'objects.attendance.edit',
+      effect: 'deny', scope: 'selected', selectedIds: [objectId]}});
+    try {
+      assert.equal((await preview()).attendanceWindow, undefined);
+      assert.equal((await preview()).shifts[0].lateAssignmentStart, undefined);
+      await request(url, 'POST', accepted, 403, 'manager');
+      assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+    } finally {
+      await prisma.userAccessRule.delete({where: {id: deny.id}});
+    }
+    const fact = await request<Attendance>(url, 'POST', accepted, 201, 'manager');
+    assert.equal((await request<Attendance>(url, 'POST', accepted, 201, 'manager')).id, fact.id);
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 1);
+    assert.equal((await prisma.objectEmployeeAssignment.findUniqueOrThrow({where})).startDate?.toISOString(), joined.toISOString());
+    assert.ok(await entry(objectId));
+  });
+
+  await t.test('an interval ending at assignment is excluded, an interval starting at assignment is available', async () => {
+    const objectId = await fixture();
+    const joined = new Date(`${today}T08:00:00+03:00`);
+    await prisma.objectEmployeeAssignment.update({where: {objectId_employeeId: {objectId, employeeId}}, data: {startDate: joined}});
+    const input = plan();
+    input.groups[0].timeRanges.unshift({key: 'prior', start: '05:00', end: '08:00', endDayOffset: 0});
+    const saved = await position(objectId, input);
+    const result = await request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
+    assert.deepEqual(result.shifts.map(s => s.timeRangeKey), ['day']);
+    assert.equal(result.shifts[0].lateAssignmentStart, undefined);
+    assert.equal(result.coverage[0].uncovered, 1);
+    await confirm(objectId, saved, {timeRangeKey: 'prior'}, 409);
+    assert.equal(await prisma.objectShiftAttendance.count({where: {objectId}}), 0);
+  });
+
+  await t.test('overnight shifts keep the starting Moscow day and never borrow next-day membership', async () => {
+    const objectId = await fixture();
+    const where = {objectId_employeeId: {objectId, employeeId}};
+    const input = plan();
+    input.groups[0].timeRanges = [{key: 'night', start: '22:00', end: '06:00', endDayOffset: 1}];
+    const saved = await position(objectId, input);
+    const preview = () => request<PreviewResponse>(`${path(objectId)}/preview`, 'POST', {from: today, to: today}, 201);
+    const late = new Date(`${today}T23:00:00+03:00`);
+    await prisma.objectEmployeeAssignment.update({where, data: {startDate: late}});
+    assert.equal((await preview()).shifts[0].lateAssignmentStart, late.toISOString());
+    await prisma.objectEmployeeAssignment.update({where, data: {startDate: new Date(`${tomorrow}T01:00:00+03:00`)}});
+    assert.equal((await preview()).shifts.length, 0);
+    await confirm(objectId, saved, {timeRangeKey: 'night'}, 409);
+  });
 
   await t.test('pre-create and saved previews are bounded, side-effect free, phase-stable and temporal', async () => {
     const objectId = await fixture(); const input = plan();

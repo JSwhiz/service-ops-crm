@@ -1,10 +1,14 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
 import styles from './object-attendance.module.css';
 import { getAvailabilityLabel } from '@/shared/lib/employee-availability-label';
+import { ConfirmDialog } from '@/shared/ui/overlays';
 import { Select } from '@/shared/ui/searchable-select/select';
 import { Alert, Badge, Button, Surface } from '@/shared/ui/foundation';
 import { ObjectSubstitutionPanel } from './object-substitution-panel';
@@ -15,6 +19,8 @@ interface ObjectAttendancePanelProps {
   onSubstitutionSaved?: () => Promise<void>;
   employees: ObjectEmployeeOption[];
   initialEmployeeIds: string[];
+  suggestionDate?: string | null;
+  suggestedEmployeeIds?: string[];
   initialEmployeeFacts: Array<{
     employeeId: string;
     workedHours: number | null;
@@ -46,6 +52,8 @@ export function ObjectAttendancePanel({
   onSubstitutionSaved,
   employees,
   initialEmployeeIds,
+  suggestionDate,
+  suggestedEmployeeIds,
   initialEmployeeFacts,
   canEditRates,
   canAddExtraShift = false,
@@ -55,6 +63,7 @@ export function ObjectAttendancePanel({
   onSave,
 }: ObjectAttendancePanelProps): React.JSX.Element {
   const readOnly = !!readOnlyReason || !!scheduledAttendanceHref;
+  const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>(initialEmployeeIds);
   const [workedHoursById, setWorkedHoursById] = useState<Record<string, string>>({});
   const [specialRateById, setSpecialRateById] = useState<Record<string, { type: '' | 'complex_shift' | 'side_job'; amount: string; reason: string }>>({});
@@ -66,10 +75,36 @@ export function ObjectAttendancePanel({
   const [savedRevision, setSavedRevision] = useState(0);
   useEffect(() => { setCompensationResult(null); }, [operationDate, objectId]);
   const safeEmployees = useMemo(() => employees ?? [], [employees]);
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [rosterQuery, setRosterQuery] = useState('');
+  const [pageSize, setPageSize] = useState(20);
+  const large = (workspaceObjectDetail || workspacePeople) && safeEmployees.length > 12;
+  const query = large ? rosterQuery.trim().toLocaleLowerCase('ru') : '';
+  const checked = new Set(selectedIds);
+  const selectedOnly = large && onlySelected && checked.size > 0;
+  const matches = safeEmployees.filter(person => (!selectedOnly || checked.has(person.id)) &&
+    (!query || person.fullName.toLocaleLowerCase('ru').includes(query) ||
+      (workspacePeople && person.activeSubstitutions.some(pair => pair.counterpartEmployeeName.toLocaleLowerCase('ru').includes(query)))));
+  const visible = new Set((large ? matches.slice(0, pageSize) : matches).map(person => person.id));
+  // Keep checked controls mounted so filtering never bypasses native validation.
+  const rendered = large ? safeEmployees.filter(person => visible.has(person.id) || checked.has(person.id)) : safeEmployees;
   const employeeById = useMemo(
     () => new Map(safeEmployees.map((employee) => [employee.id, employee])),
     [safeEmployees],
   );
+  const proposal = [...new Set(suggestedEmployeeIds)].filter(id => {
+    const person = employeeById.get(id);
+    return person && !person.availability.isUnavailable;
+  });
+  const selectProposal = () => {
+    if (readOnly || isSubmitting || checked.size || !proposal.length) return;
+    dirty.current = true;
+    setRosterQuery('');
+    setOnlySelected(large);
+    setPageSize(20);
+    setSelectedIds(proposal);
+    setWorkedHoursById(current => Object.fromEntries(proposal.map(id => [id, current[id] ?? getDefaultWorkedHours(id)])));
+  };
   const initialFactsById = useMemo(
     () => new Map(initialEmployeeFacts.map((fact) => [fact.employeeId, fact])),
     [initialEmployeeFacts],
@@ -89,7 +124,7 @@ export function ObjectAttendancePanel({
 
   useEffect(() => {
     const scope = `${objectId}:${operationDate}`;
-    if (draftScope.current !== scope) { draftScope.current = scope; dirty.current = false; }
+    if (draftScope.current !== scope) { draftScope.current = scope; dirty.current = false; setConfirmEmpty(false); setOnlySelected(false); setRosterQuery(''); setPageSize(20); }
     if (dirty.current) return;
     setSelectedIds(initialEmployeeIds);
     setWorkedHoursById((current) => {
@@ -132,6 +167,7 @@ export function ObjectAttendancePanel({
   ]);
 
   const toggleEmployee = (employeeId: string): void => {
+    if (selectedOnly && checked.size === 1 && checked.has(employeeId)) setOnlySelected(false);
     setSelectedIds((prev) => {
       if (prev.includes(employeeId)) return prev.filter((id) => id !== employeeId);
 
@@ -143,8 +179,7 @@ export function ObjectAttendancePanel({
     });
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
+  const saveAttendance = async (): Promise<void> => {
     if (readOnly || isSubmitting || compensationResult?.status === 'pending') return;
     setError(null);
     setIsSubmitting(true);
@@ -178,7 +213,7 @@ export function ObjectAttendancePanel({
 
   if (scheduledAttendanceHref) return (
     <details className={styles.savedAttendance}>
-      <summary>Сохранённые отметки присутствия</summary>
+      <summary>{workspaceObjectDetail ? `Подмены и сохранённые отметки · ${initialEmployeeIds.length}` : 'Сохранённые отметки присутствия'}</summary>
       <Surface padding="md">
         {initialEmployeeIds.length === 0 ? <p className="ui-text-muted">Подтверждённых отметок пока нет.</p> : (
           <ul>{initialEmployeeIds.map(id => <li key={id}>{employeeById.get(id)?.fullName ?? 'Сотрудник из сохранённой отметки'}</li>)}</ul>
@@ -191,24 +226,53 @@ export function ObjectAttendancePanel({
   );
 
   return (
-    <Surface padding="md">
+    <Surface padding="md" data-people={workspacePeople ? 'presence' : undefined} data-manual-shift={workspaceObjectDetail || undefined}>
       <div className={`ui-section-header ${styles.header}`}>
         <div className={styles.headerCopy}>
-          <div className="ui-section-title">Отметить присутствие</div>
+          <div className="ui-section-title">{workspaceObjectDetail ? 'Присутствие' : 'Отметить присутствие'}</div>
           <div className="ui-section-subtitle">{new Date(`${operationDate}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' })}</div>
         </div>
       </div>
 
       {readOnlyReason ? <Alert tone="info">{readOnlyReason}</Alert> : null}
       {objectId && onSubstitutionSaved ? <ObjectSubstitutionPanel key={objectId} objectId={objectId} employees={safeEmployees} operationDate={operationDate} onSaved={onSubstitutionSaved} /> : null}
+      {!readOnly && !checked.size && proposal.length > 0 ? (
+        <div className="ui-inline">
+          <Button type="button" disabled={isSubmitting || !!query || compensationResult?.status === 'pending'}
+            onClick={selectProposal}>Выбрать состав{suggestionDate ? ' за ' + suggestionDate.split('-').reverse().join('.') : ''} · {proposal.length}</Button>
+          <span className="ui-text-muted">{query ? 'Сначала сбросьте поиск' : workspacePeople ? 'Выбор можно изменить до сохранения.' : 'Или отметьте вручную'}</span>
+        </div>
+      ) : null}
+      <ConfirmDialog open={confirmEmpty && !readOnly && !checked.size} onOpenChange={setConfirmEmpty}
+        title={initialEmployeeIds.length ? 'Снять все отметки за день?' : 'Сегодня никто не вышел?'}
+        consequence="Будет сохранён пустой состав. Проверьте дату и сотрудников перед подтверждением."
+        confirmLabel="Сохранить без выходов" tone="danger" onConfirm={() => {
+          setConfirmEmpty(false);
+          if (!selectedIds.length) void saveAttendance();
+        }} />
+      {workspacePeople && large && !scheduledAttendanceHref && <div role="group" className="people-segments" aria-label="Состав для отметки">
+        <Button type="button" variant="ghost" aria-pressed={!selectedOnly} onClick={() => { setOnlySelected(false); setRosterQuery(''); setPageSize(20); }}>Все {safeEmployees.length}</Button>
+        <Button type="button" variant="ghost" disabled={!checked.size} aria-pressed={selectedOnly}
+          onClick={() => { setOnlySelected(true); setRosterQuery(''); setPageSize(20); }}>Выбраны {checked.size}</Button>
+      </div>}
+      {large && <div className="object-person-search">
+        <input type="search" aria-label="Поиск для отметки присутствия" placeholder="Имя сотрудника"
+          value={rosterQuery} onChange={event => { setRosterQuery(event.target.value); setPageSize(20); }} />
+        {!workspacePeople || query ? <span role="status">{query ? `Найдено ${matches.length} из ${safeEmployees.length}` : `В составе ${safeEmployees.length}`}</span> : null}
+      </div>}
       {safeEmployees.length === 0 ? (
         <div className="ui-text-muted">Для объекта пока не задан состав сотрудников.</div>
       ) : (
-        <form onSubmit={handleSubmit} onChangeCapture={() => { dirty.current = true; }}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (!selectedIds.length) setConfirmEmpty(true);
+          else void saveAttendance();
+        }} onChangeCapture={() => { dirty.current = true; }}>
           <div className={`record-list ${styles.attendanceList}`}>
-            {safeEmployees.map((employee) => (
+            {rendered.map((employee) => (
               <Surface padding="sm"
                 key={employee.id}
+                data-outside-filter={!visible.has(employee.id) || undefined}
                 className={`${styles.employeeCard} ${employee.availability.isUnavailable ? styles.unavailable : ''} ${employee.availability.isUnavailable && !selectedIds.includes(employee.id) ? styles.unselectedUnavailable : ''}`}
                 title={getAvailabilityLabel(employee.availability) ?? undefined}
               >
@@ -279,12 +343,17 @@ export function ObjectAttendancePanel({
             ))}
           </div>
 
+          {large && matches.length > pageSize && <Button type="button" variant="ghost" onClick={() => setPageSize(n => n + 20)}>
+            Показать ещё · {matches.length - pageSize}
+          </Button>}
+          {large && !matches.length && <Button type="button" variant="ghost" onClick={() => setRosterQuery('')}>Сбросить поиск</Button>}
           {error ? <Alert tone="danger" className={styles.error}>{error}</Alert> : null}
           {compensationResult ? <Alert tone="info">{compensationResult.status === 'pending' ? 'Запрос ожидает согласования другим пользователем руководящего круга. Прежние факты и деньги сохраняются до решения.' : compensationResult.status === 'applied' ? 'Изменение применено.' : compensationResult.status === 'rejected' ? 'Запрос отклонён.' : 'Запрос отменён.'} <a href={`/approvals?${new URLSearchParams({ sourceEntityType: 'object_compensation_adjustment', sourceEntityId: compensationResult.adjustmentId })}`}>Открыть согласование</a></Alert> : null}
 
-          {!scheduledAttendanceHref ? <div className={styles.submit}>
-            <Button variant="primary" type="submit" disabled={isSubmitting || readOnly || compensationResult?.status === 'pending'}>
-              {isSubmitting ? 'Сохраняем...' : 'Сохранить присутствие'}
+          {!scheduledAttendanceHref ? <div className={styles.submit} data-people-save={workspacePeople || undefined}>
+            {workspaceObjectDetail || workspacePeople ? <span role="status">Выбрано {selectedIds.length} из {safeEmployees.length}</span> : null}
+            <Button variant={selectedIds.length ? 'primary' : 'ghost'} type="submit" disabled={isSubmitting || readOnly || compensationResult?.status === 'pending'}>
+              {isSubmitting ? 'Сохраняем...' : !selectedIds.length ? 'Нет выходов' : 'Сохранить присутствие'}
             </Button>
           </div> : null}
         </form>

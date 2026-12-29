@@ -1,5 +1,7 @@
 "use client";
 
+import { workspaceOrders } from '@/shared/config/workspace';
+import { OrderNavigation, OrdersOnDate } from '@/features/one-time-order-operations/ui/order-navigation';
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -203,6 +205,11 @@ export default function VisitPlansPage(): React.JSX.Element {
   const plan = data?.plan;
   const objectOptionsManagerId = managerId || plan?.manager.id || "";
   const currentDate = today();
+  const visited = plan?.entries.filter(entry => entry.visitedAt).length ?? 0;
+  const [remaining, setRemaining] = useState(false);
+  const canRecord = data?.capabilities.canManageVisits ?? data?.capabilities.canManage ?? false;
+  const canFilter = workspaceOrders && !canRecord && visited > 0;
+  useEffect(() => { setRemaining(false); }, [date, managerId, accessRevision]);
   const emptyPlanCopy = visitPlanEmptyCopy(date, Boolean(data?.capabilities.canManage), Boolean(managerId));
   if (savedWithoutAccess) return (
     <div className={`ui-page ${styles.page}`}>
@@ -212,8 +219,14 @@ export default function VisitPlansPage(): React.JSX.Element {
     </div>
   );
   return (
-    <div className={`ui-page ${styles.page}`}>
-      <PageHeader title="План посещений на день" />
+    <div data-orders={workspaceOrders ? 'visits' : undefined} className={`ui-page ${styles.page}`}>
+      {workspaceOrders ? <>
+        <div className="order-heading">
+          <h1>План на день</h1>
+          <OrdersOnDate date={date} managerId={managerId} locked={!data || loadedAccessRevision !== accessRevision || pending || reportDirty || loading || Boolean(error)} />
+        </div>
+        <OrderNavigation current="visits" calendarDay={{ date, managerId }} locked={pending || reportDirty} />
+      </> : <PageHeader title="План посещений на день" />}
       <Stack gap="lg">
         <div className={styles.dateToolbar} role="group" aria-label="Дата плана">
           <div className={styles.dateNavigation}>
@@ -240,6 +253,7 @@ export default function VisitPlansPage(): React.JSX.Element {
               <ChevronRightIcon />
             </IconButton>
             <Button
+              hidden={workspaceOrders && date === currentDate}
               size="sm"
               variant="ghost"
               disabled={pending || reportDirty || date === currentDate}
@@ -292,11 +306,18 @@ export default function VisitPlansPage(): React.JSX.Element {
         <AccessSnapshotBoundary blocked={loadedAccessRevision !== accessRevision}>
         {plan ? (
           <>
-            <Surface padding="md">
+            {workspaceOrders ? (
+              <nav className="work-links" aria-label="Разделы плана">
+                <a href="#visit-route">Визиты</a>
+                <a href="#visit-report">Дневной отчёт</a>
+                <a href="#visit-history">История</a>
+              </nav>
+            ) : null}
+            <Surface padding="md" id={workspaceOrders ? "visit-route" : undefined}>
               <h2 className="ui-section-title">{plan.manager.fullName}</h2>
               <div className="ui-text-muted">
                 Создал: {plan.createdBy.fullName} · Посещено{" "}
-                {plan.entries.filter((entry) => entry.visitedAt).length} из{" "}
+                {visited} из{" "}
                 {plan.entries.length}
               </div>
               {plan.reportDueAt ? (
@@ -312,11 +333,16 @@ export default function VisitPlansPage(): React.JSX.Element {
                 {plan.reportClosedAt ? "Отчёт закрыт" : "Отчёт не закрыт"}
               </div>
             </Surface>
-            {plan.entries.map((entry) => (
+            {canFilter && <div className={styles.filters} role="group" aria-label="Фильтр визитов">
+              <Button size="sm" variant="ghost" aria-pressed={!remaining} onClick={() => setRemaining(false)}>Все {plan.entries.length}</Button>
+              <Button size="sm" variant="ghost" aria-pressed={remaining} onClick={() => setRemaining(true)}>Осталось {plan.entries.length - visited}</Button>
+            </div>}
+            {canFilter && remaining && visited === plan.entries.length && <p role="status">Все визиты отмечены.</p>}
+            {plan.entries.filter(entry => !canFilter || !remaining || !entry.visitedAt).map((entry) => (
               <VisitEntry
                 key={entry.id}
                 entry={entry}
-                canManage={data.capabilities.canManageVisits ?? data.capabilities.canManage}
+                canManage={canRecord}
                 disabled={pending}
                 onSave={(visited, visitReport) =>
                   mutate(() =>
@@ -436,7 +462,7 @@ export default function VisitPlansPage(): React.JSX.Element {
                 </form>
               </Surface>
             ) : null}
-            <Surface padding="md">
+            <Surface padding="md" id={workspaceOrders ? "visit-report" : undefined}>
               <h2 className="ui-section-title">Дневной отчёт</h2>
               {(data.capabilities.canManageReports ?? data.capabilities.canManage) ? (
                 <Stack gap="md">
@@ -502,7 +528,7 @@ export default function VisitPlansPage(): React.JSX.Element {
                 <p className={styles.report}>{plan.report ?? "Отчёт пока не заполнен."}</p>
               )}
             </Surface>
-            <Surface padding="md">
+            <Surface padding="md" id={workspaceOrders ? "visit-history" : undefined}>
               <h2 className="ui-section-title">История</h2>
               {historyLoadFailed ? <p className="ui-text-muted">История не загружена. Обновите данные.</p> : history.length === 0 ? <p className="ui-text-muted">Записей истории пока нет.</p> : <ul>
                 {history.map((row) => (
@@ -572,8 +598,21 @@ function VisitEntry({
   onSave: (visited: boolean, report: string) => Promise<void>;
 }): React.JSX.Element {
   const [report, setReport] = useState(entry.visitReport ?? "");
+  if (workspaceOrders && !canManage) return (
+    <details className={styles.readVisit}>
+      <summary>
+        <strong>{entry.object?.name ?? entry.clientName}{entry.isUnplanned && " · Внеплановый"}</strong>
+        <span>{entry.visitedAt
+          ? "Посещён · " + new Date(entry.visitedAt).toLocaleTimeString("ru-RU", {timeZone:"Europe/Moscow", hour:"2-digit", minute:"2-digit"})
+          : "Не посещён"}</span>
+      </summary>
+      <div className="ui-text-muted">Добавил: {entry.createdBy.fullName}</div>
+      {entry.visitedAt && <div>{new Date(entry.visitedAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК</div>}
+      <p className={styles.report}>{entry.visitReport || "Отчёт о визите не заполнен."}</p>
+    </details>
+  );
   return (
-    <Surface padding="md">
+    <Surface padding="md" className={workspaceOrders ? "visit-entry" : undefined}>
       <Stack gap="md">
         <h3 className="ui-section-title">
           {entry.object?.name ?? entry.clientName}

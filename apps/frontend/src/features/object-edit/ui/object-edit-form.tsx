@@ -2,6 +2,7 @@
 
 import React, { useContext, useEffect, useRef, useState } from 'react';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
 import { getCounterparty, listCounterpartyReferences } from '@/entities/counterparty/api/counterparty-client';
 import type { UpdateObjectPayload } from '@/entities/object/api/object-client';
 import type { ServiceObject } from '@/entities/object/model/object.types';
@@ -341,6 +342,46 @@ export function ObjectEditForm({
     }
   };
 
+  const internalField = (
+    <label className={styles.field}>
+      <span className={styles.fieldLabel}>Внутреннее имя</span>
+      <input
+        value={form.internalName}
+        onChange={(event) => setForm((prev) => ({ ...prev, internalName: event.target.value }))}
+        disabled={!canEditObject || isSubmitting}
+      />
+    </label>
+  );
+  const addressField = (
+    <label className={`${styles.field} ${workspaceObjectDetail ? '' : styles.fullWidth}`}>
+      <span className={styles.fieldLabel}>Адрес</span>
+      <input
+        value={form.address}
+        onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))}
+        required={canEditObject}
+        disabled={!canEditObject || isSubmitting}
+      />
+    </label>
+  );
+  const ownerField = (
+    canChangeResponsible ? <div className={`${styles.field} ${workspaceObjectDetail ? '' : styles.fullWidth}`}>
+      {isCandidatesLoading ? (
+        <div className={styles.notice}>Загрузка ответственных...</div>
+      ) : candidatesError ? (
+        <div className={styles.error}>{candidatesError}</div>
+      ) : (
+        <UserSearchSelect
+          label="Ответственный"
+          options={responsibleCandidates}
+          value={form.responsibleUserId}
+          onChange={(responsibleUserId) => setForm((prev) => ({ ...prev, responsibleUserId }))}
+          disabled={isSubmitting}
+          required
+        />
+      )}
+    </div> : null
+  );
+
   return (
     <form className={`${styles.surface} ${styles.editForm}`} onSubmit={handleSubmit}>
       <div>
@@ -359,24 +400,9 @@ export function ObjectEditForm({
           />
         </label>
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Внутреннее имя</span>
-          <input
-            value={form.internalName}
-            onChange={(event) => setForm((prev) => ({ ...prev, internalName: event.target.value }))}
-            disabled={!canEditObject || isSubmitting}
-          />
-        </label>
-
-        <label className={`${styles.field} ${styles.fullWidth}`}>
-          <span className={styles.fieldLabel}>Адрес</span>
-          <input
-            value={form.address}
-            onChange={(event) => setForm((prev) => ({ ...prev, address: event.target.value }))}
-            required={canEditObject}
-            disabled={!canEditObject || isSubmitting}
-          />
-        </label>
+        {workspaceObjectDetail ? addressField : internalField}
+        {workspaceObjectDetail ? internalField : addressField}
+        {workspaceObjectDetail && ownerField}
 
         {canEditObject && (canLinkCounterparty || canChangeCounterparty) ? (
           <div className={`${styles.field} ${styles.fullWidth}`}>
@@ -419,22 +445,7 @@ export function ObjectEditForm({
         {!item.counterpartyAccessRestricted && visibleCounterparty && !canChangeCounterparty ? <div className={styles.notice}>Изменение связи недоступно без подтверждённого права для этого контрагента. Остальные поля можно сохранить без смены связи.</div> : null}
         {item.counterpartyAccessRestricted ? <div className={styles.notice}>Связанный контрагент недоступен. Изменение связи недоступно без доступа к нему. Остальные данные объекта можно сохранить, оставив прежнюю связь.</div> : null}
 
-        {canChangeResponsible ? <div className={`${styles.field} ${styles.fullWidth}`}>
-          {isCandidatesLoading ? (
-            <div className={styles.notice}>Загрузка ответственных...</div>
-          ) : candidatesError ? (
-            <div className={styles.error}>{candidatesError}</div>
-          ) : (
-            <UserSearchSelect
-              label="Ответственный"
-              options={responsibleCandidates}
-              value={form.responsibleUserId}
-              onChange={(responsibleUserId) => setForm((prev) => ({ ...prev, responsibleUserId }))}
-              disabled={isSubmitting}
-              required
-            />
-          )}
-        </div> : null}
+        {!workspaceObjectDetail && ownerField}
 
       </div>
       <div className={styles.formGrid}>

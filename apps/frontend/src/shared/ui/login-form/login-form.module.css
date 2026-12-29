@@ -132,3 +132,10 @@
     --ui-text-md: 16px;
   }
 }
+
+.form[data-workspace] .submit { border-radius: 24px !important; }
+.form[data-workspace] .submit:disabled { color: var(--ui-text-secondary) !important; }
+.form[data-workspace] .passwordToggle { right: 0; width: 44px; display: grid; place-items: center; }
+.form[data-workspace] .passwordControl input { padding-right: 46px; }
+.form[data-workspace] .fields { gap: 12px; }
+.form[data-workspace] .footer { font-size: 13px; padding: 0; border: 0; }

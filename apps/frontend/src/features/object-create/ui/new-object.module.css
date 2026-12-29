@@ -823,3 +823,46 @@
     scroll-margin-top: calc(var(--ui-topbar-height) + 76px);
   }
 }
+
+.page[data-object-editor] { gap:16px; max-width: 1216px; margin-inline:auto; }
+.page[data-object-editor] .pageHead { gap: 6px; }
+.page[data-object-editor] .workspace { border-top: 1px solid var(--ui-border); padding-top: 18px; }
+.page[data-object-editor] .sectionMenu button { border:0; border-radius: var(--ui-radius-md); font-size:14px; }
+.page[data-object-editor] .sectionMenu button[aria-current=step] {
+  background:var(--ui-accent-subtle); color:var(--ui-accent);
+  box-shadow:none;
+}
+.page[data-object-editor] .editorPanel { padding: 0; border:0; box-shadow:none; min-width: 0; }
+.page[data-object-editor] .editorPanel .sectionHeader h2 { font-size:18px; letter-spacing:-.02em; }
+.page[data-object-editor] .section { scroll-margin-block: 100px 140px; }
+.page[data-object-editor] .actions { padding-inline: 0; }
+.page[data-object-editor] .actionBar { z-index: 4; }
+.page[data-object-editor] .optionalLabel { padding-block: 12px 4px; }
+@media (min-width:861px) {
+  .page[data-object-editor] .editorPanel { padding-inline-start:24px; border-left:1px solid var(--ui-border); border-radius:0; }
+  .page[data-object-editor][data-basic=true] :global(.object-steps) { max-width:736px; }
+}
+@media (max-width:860px) {
+  .page[data-object-editor] .sectionMenu { display: none; }
+  .page[data-object-editor] .workspace { padding-top: 12px; gap:16px; }
+  .page[data-object-editor] .actionBar { padding-block: 8px; }
+  .page[data-object-editor] .actions { gap: 6px; }
+}
+
+@media (max-width:860px) {
+  .page[data-object-editor] .mobileSections { display: block; background: var(--ui-surface); }
+  .page[data-object-editor] .mobileSections :global(.ui-field) { gap: 4px; }
+  .page[data-object-editor] .actionBar { bottom: 0; }
+}
+
+.page[data-object-editor] { max-width: 1440px; width: 100%; }
+.page[data-object-editor] .pageHead { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.page[data-object-editor] .editorPanel { padding: 0; border: 0; box-shadow: none; }
+.page[data-object-editor] .actionBar { max-width: none; }
+@media (min-width: 1120px) {
+  .page[data-object-editor][data-basic=true] .workspace:has(:global(.object-review)) {
+    grid-template-columns: minmax(150px,18%) minmax(0,1fr) minmax(242px,24%);
+    gap: 28px;
+  }
+  .page[data-object-editor][data-basic=true] .actionBar { margin: 0; width: 100%; }
+}

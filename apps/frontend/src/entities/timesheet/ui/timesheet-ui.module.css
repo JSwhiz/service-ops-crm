@@ -992,3 +992,12 @@
 }
 
 /* Табель — moved from globals.css; classes are local to this module. */
+
+@media (max-width: 780px) {
+  :global([data-people=sheet]) .timesheetOverview { gap: 6px; }
+  :global([data-people=sheet]) .timesheetOverviewScroll { border: 0; border-radius: 0; }
+}
+
+:global([data-people=sheet]) .timesheetOverviewDesktop { border: 0; border-radius: 0; }
+:global([data-people=sheet]) .timesheetOverviewScroll { container-type: inline-size; }
+:global([data-people=sheet]) .timesheetOverviewTable thead th { min-height: 34px; }

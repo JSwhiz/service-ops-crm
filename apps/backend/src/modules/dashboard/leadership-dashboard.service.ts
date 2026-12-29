@@ -1,3 +1,4 @@
+import { collectDashboardRows, taskDay, objectCount } from './dashboard-data';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 
 import { loadAttendanceDaySignals } from '../object-operations/object-attendance-signals';
@@ -10,7 +11,7 @@ import { ObjectResponseDto } from '../objects/dto/object-response.dto';
 import { ObjectsService } from '../objects/objects.service';
 import { OneTimeOrderAttentionService } from '../one-time-orders/one-time-order-attention.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { TaskListResponseDto, TaskResponseDto } from '../tasks/dto/task-response.dto';
+import { TaskResponseDto } from '../tasks/dto/task-response.dto';
 import { TasksService } from '../tasks/tasks.service';
 
 import type { AccessSubject } from '../users-access/types/access-policy.type';
@@ -129,7 +130,7 @@ const LEADERSHIP_DASHBOARD_ROLE_CODES = new Set([
   'deputy_director',
 ]);
 const PREVIEW_LIMIT = 5;
-const EXPANDED_LIMIT = 14;
+
 const orderCountForms = new Intl.PluralRules('ru');
 
 function getRoleCodes(user: CurrentAuthUser): string[] {
@@ -162,9 +163,6 @@ function getMoscowClock(now = new Date()) {
   };
 }
 
-function dateKey(value: string | null): string | null {
-  return value ? value.slice(0, 10) : null;
-}
 
 function taskIsMine(task: TaskResponseDto, userId: string): boolean {
   return Boolean(
@@ -175,8 +173,8 @@ function taskIsMine(task: TaskResponseDto, userId: string): boolean {
 
 function rankTasks(items: TaskResponseDto[], userId: string, today: string): TaskResponseDto[] {
   const rank = (task: TaskResponseDto): number => {
-    if (dateKey(task.dueAt) === today) return 0;
-    if (dateKey(task.createdAt) === today) return 1;
+    if (taskDay(task.dueAt) === today) return 0;
+    if (taskDay(task.createdAt) === today) return 1;
     return task.dueAt ? 2 : 3;
   };
   return items
@@ -204,7 +202,7 @@ function formatShortDate(value: string | null): string {
 
 function taskMeta(task: TaskResponseDto, today: string): string {
   if (task.isOverdue) return task.dueAt ? `до ${formatShortDate(task.dueAt)}` : 'Просрочено';
-  if (dateKey(task.dueAt) === today) return 'Сегодня';
+  if (taskDay(task.dueAt) === today) return 'Сегодня';
   return formatShortDate(task.dueAt);
 }
 
@@ -241,6 +239,7 @@ export class LeadershipDashboardService {
   async getDashboard(
     user: CurrentAuthUser,
     expanded = false,
+    fullQueue = false,
   ): Promise<LeadershipDashboardResponse> {
     assertDashboardAccess(user,'leadership',getRoleCodes(user).some(code=>LEADERSHIP_DASHBOARD_ROLE_CODES.has(code)));
 
@@ -248,12 +247,9 @@ export class LeadershipDashboardService {
     const clock = getMoscowClock(now);
     const [objectsResult, tasksResult, ordersResult, approvals] = await Promise.all([
       dashboardSection(()=>this.objectsService.listObjects(user, { status: 'active' }), []),
-      dashboardSection(()=>this.tasksService.listTasks(user, {
-        page: 1,
-        limit: 100,
-        sortBy: 'dueAt',
-        sortDirection: 'asc',
-      }), []),
+      dashboardSection(()=>collectDashboardRows(page => this.tasksService.listTasks(user, {
+        page, limit: 100, sortBy: 'dueAt', sortDirection: 'asc',
+      }, true)), []),
       dashboardSection(
         () => this.orderAttention.getDashboardSummary(user, now, clock.date),
         { items: [], totalAccessible: 0, overdueTotal: 0, startingToday: 0 },
@@ -264,9 +260,7 @@ export class LeadershipDashboardService {
     const activeObjects: ObjectResponseDto[] = Array.isArray(objectsResult)
       ? objectsResult
       : objectsResult.items;
-    const taskItems = Array.isArray(tasksResult)
-      ? tasksResult
-      : (tasksResult as TaskListResponseDto).items;
+    const taskItems = tasksResult;
     const actionableApprovals = approvals.filter(({ capabilities }) =>
       capabilities.canApprove || capabilities.canReject,
     );
@@ -314,7 +308,7 @@ export class LeadershipDashboardService {
     });
     const attentionTaskIds = new Set(attentionItems.flatMap(item => item.taskId ? [item.taskId] : []));
     const rankedTasks = rankTasks(taskItems.filter(task => !attentionTaskIds.has(task.id)), user.id, clock.date);
-    const itemLimit = expanded ? EXPANDED_LIMIT : PREVIEW_LIMIT;
+    const itemLimit = expanded ? (fullQueue ? undefined : 14) : PREVIEW_LIMIT;
 
     return {
       generatedAt: now.toISOString(),
@@ -395,7 +389,7 @@ export class LeadershipDashboardService {
       'attendance_missing',
       'Объекты',
       'Нет отметки присутствия',
-      `${params.attendanceMissing} объектов без отправленной отметки`,
+      `${objectCount(params.attendanceMissing)} без отправленной отметки`,
       'Сегодня',
     );
     addObjectIssue(
@@ -403,7 +397,7 @@ export class LeadershipDashboardService {
       'daily_report_missing',
       'Отчёт',
       'Нет дневного отчёта',
-      `${params.dailyReportMissing} объектов без отчёта после 17:00`,
+      `${objectCount(params.dailyReportMissing)} без отчёта после 17:00`,
       'Сегодня',
     );
     if (params.overdueOrders > 0) {
@@ -424,7 +418,7 @@ export class LeadershipDashboardService {
       'no_responsible',
       'Объекты',
       'Нет ответственного',
-      `${params.noResponsible} активных объектов без ответственного`,
+      `${objectCount(params.noResponsible, true)} без ответственного`,
       'Сейчас',
     );
     addObjectIssue(
@@ -432,7 +426,7 @@ export class LeadershipDashboardService {
       'no_employees',
       'Объекты',
       'Нет сотрудников',
-      `${params.noEmployees} активных объектов без сотрудников`,
+      `${objectCount(params.noEmployees, true)} без сотрудников`,
       'Сейчас',
     );
 

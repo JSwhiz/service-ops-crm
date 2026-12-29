@@ -9,3 +9,16 @@
 .form { display: grid; gap: var(--ui-space-4); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-space-2); }
 .manualMarker { position: absolute; top: var(--ui-space-1); right: var(--ui-space-1); width: 6px; height: 6px; border-radius: var(--ui-radius-xs); background: var(--ui-accent); }
+
+.detail[data-people=correction] { gap: 12px; }
+.detail[data-people=correction] .facts > div {
+  padding-block: 7px;
+  border: 0;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+}
+.detail[data-people=correction] .facts dd { text-align: left; }
+.detail[data-people=correction] summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--ui-text-secondary); }
+:global(.people-cell-dialog) .actions { justify-content: space-between; }
+@media (max-width: 520px) {
+  :global(.people-cell-dialog) .actions > button { width: 100%; min-height: 44px; }
+}

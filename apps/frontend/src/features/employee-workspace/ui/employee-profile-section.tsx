@@ -43,16 +43,24 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 /** Read-only profile; editing happens through the header «Редактировать» action. */
-export function EmployeeProfileSection({ item }: { item: EmployeeDetail }): React.JSX.Element {
+export function EmployeeProfileSection({ item, shortcuts }: { item: EmployeeDetail; shortcuts?: React.ReactNode }): React.JSX.Element {
   const age = getEmployeeAge(item.birthDate);
   const documents = [
     ['passportReceived', 'Паспорт', item.passportReceivedByName] as const,
     ['contractReceived', 'Трудовой договор', item.contractReceivedByName] as const,
   ];
 
-  return (
-    <div className={styles.panel}>
-      <div className={styles.panelGrid}>
+  const schedule = (
+    <>
+            <Detail label="График">
+              {item.workScheduleCode ? getEmployeeScheduleLabel(item.workScheduleCode, item.workScheduleCustom) : null}
+            </Detail>
+            <Detail label="Время работы">{item.workTimeText}</Detail>
+            <Detail label="Предпочтения">{item.shiftPreferences}</Detail>
+    </>
+  );
+  const contactsAndWork = (
+    <>
         <Section id="employee-contacts" title="Контакты">
           <dl className={styles.details}>
             <Detail label={item.phones.length > 1 ? 'Телефоны' : 'Телефон'}>
@@ -82,19 +90,12 @@ export function EmployeeProfileSection({ item }: { item: EmployeeDetail }): Reac
             <Detail label="Базовая ставка">
               {item.baseDailyRate !== null ? `${formatEmployeeRate(item.baseDailyRate)} в день` : null}
             </Detail>
+            {shortcuts && schedule}
           </dl>
         </Section>
-
-        <Section id="employee-mode" title="Рабочий режим">
-          <dl className={styles.details}>
-            <Detail label="График">
-              {item.workScheduleCode ? getEmployeeScheduleLabel(item.workScheduleCode, item.workScheduleCustom) : null}
-            </Detail>
-            <Detail label="Время работы">{item.workTimeText}</Detail>
-            <Detail label="Предпочтения">{item.shiftPreferences}</Detail>
-          </dl>
-        </Section>
-
+    </>
+  );
+  const papers = (
         <Section id="employee-documents" title="Документы">
           <dl className={styles.details}>
             {documents.map(([field, label, authorName]) => {
@@ -114,11 +115,33 @@ export function EmployeeProfileSection({ item }: { item: EmployeeDetail }): Reac
             })}
           </dl>
         </Section>
-      </div>
-
+  );
+  const note = (
       <Section id="employee-note" title="Примечание">
         {item.notes ? <p className={styles.note}>{item.notes}</p> : <span className={styles.empty}>Примечаний нет</span>}
       </Section>
+
+  );
+
+  return (
+    <div className={styles.panel}>
+      {shortcuts ? (
+        <div className="person-panes">
+          <div>{contactsAndWork}</div>
+          <aside>{papers}{shortcuts}{note}</aside>
+        </div>
+      ) : (
+        <>
+          <div className={styles.panelGrid}>
+            {contactsAndWork}
+            <Section id="employee-mode" title="Рабочий режим">
+              <dl className={styles.details}>{schedule}</dl>
+            </Section>
+            {papers}
+          </div>
+          {note}
+        </>
+      )}
 
       <p className={styles.recordMeta}>
         Карточка создана {timestampFormatter.format(new Date(item.createdAt))} · изменена {timestampFormatter.format(new Date(item.updatedAt))}

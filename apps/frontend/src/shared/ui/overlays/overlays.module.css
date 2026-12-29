@@ -216,3 +216,113 @@
     min-height: 44px;
   }
 }
+
+
+/* Route-backed forms keep native modality, focus restoration and discard checks. */
+.dialog[data-workspace-create] {
+  --form-rail: var(--ui-sidebar-collapsed);
+  --form-top: 54px;
+  --form-width: 620px;
+  --form-pad: max(clamp(20px, 2.7%, 52px), (100% - 1430px) / 2);
+  --form-end: max(var(--form-pad), 100% - var(--form-width) - var(--form-pad));
+  margin: 0;
+  inset: var(--form-top) 0 0 var(--form-rail);
+  width: calc(100% - var(--form-rail));
+  height: calc(100dvh - var(--form-top));
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.dialog[data-workspace-create][data-create-layout=contract] { --form-width: 820px; --form-pad: clamp(16px,3.2%,52px); }
+.dialog[data-workspace-create][data-create-layout=absence] { --form-width: 680px; --form-pad: clamp(18px,3%,56px); }
+.dialog[data-workspace-create][data-create-layout=task] { --form-width: 816px; --form-pad: max(20px, (100% - var(--form-width)) / 2); }
+.dialog[data-workspace-create='wide'] { --form-width: 1420px; --form-pad: max(clamp(18px,3%,56px), (100% - 1420px) / 2); }
+.dialog[data-workspace-create]::backdrop { background: color-mix(in srgb, var(--ui-canvas) 18%, transparent); }
+@media (min-width: 761px) {
+  :global(body:has(.app-shell[data-sidebar-expanded=true])) .dialog[data-workspace-create] { --form-rail: 222px; }
+}
+.dialog[data-workspace-create] .header {
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 20px var(--form-end) 16px var(--form-pad);
+  border: none;
+}
+.dialog[data-workspace-create] .title { font-size: 32px; font-weight: 600; line-height: 1.13; letter-spacing: -.043em; }
+.dialog[data-workspace-create] .closeButton {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.dialog[data-workspace-create] .closeButton:hover { background: var(--ui-canvas); }
+.dialog[data-workspace-create] .closeButton > span[aria-hidden] { font-size: 0; }
+.dialog[data-workspace-create] .closeButton > span[aria-hidden]::after { content: '←'; font-size: 21px; }
+.dialog[data-workspace-create] .body { padding: 2px var(--form-end) 32px var(--form-pad); scroll-padding-block: 20px; }
+.dialog[data-workspace-create] .footer {
+  padding: 12px var(--form-end) max(12px, env(safe-area-inset-bottom)) var(--form-pad);
+  background: var(--ui-surface);
+}
+.dialog[data-workspace-create] .footer > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.dialog[data-workspace-create] .footer button { border-radius: 100px; min-height: 40px; padding-inline: 16px; }
+.dialog[data-workspace-create] .footer button:first-child:not(:only-child) { background: transparent; border-color: transparent; box-shadow: none; }
+.dialog[data-workspace-create] .footer button:first-child:not(:only-child):hover { background: var(--ui-canvas); }
+.dialog[data-workspace-create] .body :is(input:not([type='checkbox'],[type='radio'],[type='file']),textarea,select,button[role=combobox]):not([aria-invalid=true]):not(:disabled):not(:focus) {
+  background-color: var(--ui-canvas);
+  border: 1px solid transparent;
+  border-bottom-color: var(--ui-border-strong);
+  border-radius: 7px 7px 3px 3px;
+  box-shadow: none;
+}
+.dialog[data-workspace-create] .body :is(input:not([type='radio'],[type='checkbox']),select,button[role=combobox]) { min-height: 40px; }
+.dialog[data-workspace-create] .body :is(input,textarea,select,button[role=combobox]):focus-visible {
+  outline: 2px solid var(--ui-focus-border);
+  outline-offset: 1px;
+}
+@media (max-width: 760px) {
+  .dialog[data-workspace-create][data-create-layout] { --form-top: 0px; --form-rail: 0px; --form-pad: 16px; --form-end: 16px; }
+  .dialog[data-workspace-create] .header { padding-block: max(8px, env(safe-area-inset-top)) 12px; gap: 4px; }
+  .dialog[data-workspace-create] .footer button { min-height: 44px; padding-inline: 12px; }
+  .dialog[data-workspace-create] .body :is(input:not([type='radio'],[type='checkbox']),select,button[role=combobox],textarea) { font-size: 16px; min-height: 44px; }
+}
+
+.dialog[data-workspace-create] .footer > div { flex-direction: row; }
+.dialog[data-workspace-create] .footer > div > button { width: auto; max-width: 100%; }
+
+@media (max-width: 1080px) {
+  .dialog[data-workspace-create] .title { font-size: 25px; }
+}
+
+/* Let the footer follow short forms. Long forms still scroll inside the body. */
+@media (min-width: 761px) {
+  .dialog[data-workspace-create][open] {
+    grid-template-rows: auto minmax(0, auto) auto;
+    align-content: start;
+  }
+  .dialog[data-workspace-create] .body { padding-bottom: 12px; }
+  .dialog[data-workspace-create=compact] .body :is(input:not([type=checkbox],[type=radio]),select),
+  .dialog[data-workspace-create=regular][data-create-layout=single] .body :is(input:not([type=checkbox],[type=radio]),select) {
+    min-height: 39px;
+  }
+  .dialog[data-workspace-create] .footer { border-top: 0; }
+}
+
+.dialog[data-workspace-create] .heading:has(.description) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.dialog[data-workspace-create] .description { font-size: 12px; margin: 0; }
+
+@media (hover: hover) {
+  .dialog[data-workspace-create] .body :is(input:not([type=checkbox],[type=radio]),select,textarea,button[role=combobox]):enabled:hover:not(:focus):not([aria-invalid=true]) {
+    background-color: var(--ui-surface);
+    border-bottom-color: var(--ui-accent);
+  }
+}

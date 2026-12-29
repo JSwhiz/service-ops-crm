@@ -1,5 +1,8 @@
 'use client';
 
+import { getMoscowToday } from '@/features/timesheet-grid/model/matrix-navigation';
+import { PeopleNavigation } from '@/features/employee-workspace/ui/people-navigation';
+import { workspacePeople } from '@/shared/config/workspace';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -40,16 +43,16 @@ import timesheetStyles from '@/entities/timesheet/ui/timesheet-ui.module.css';
 const moneyFormatter = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
   currency: 'RUB',
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 
 function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
-  const now = new Date();
+  const now = getMoscowToday();
   const year = Number(searchParams.get('year'));
   const month = Number(searchParams.get('month'));
   return {
-    year: Number.isInteger(year) && year >= 2024 && year <= 2100 ? year : now.getFullYear(),
-    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : now.getMonth() + 1,
+    year: Number.isInteger(year) && year >= 2024 && year <= 2100 ? year : now.year,
+    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : now.month,
   };
 }
 
@@ -79,6 +82,7 @@ export default function TimesheetPage(): React.JSX.Element {
   const [selectedObject, setSelectedObject] = useState<SearchableSelectOption | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<SearchableSelectOption | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +101,7 @@ export default function TimesheetPage(): React.JSX.Element {
 
   const replaceFilters = (updates: Record<string, string | null>): void => {
     const next = new URLSearchParams(searchParams.toString());
+    if (updates.year || updates.month) next.delete('day');
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -105,7 +110,7 @@ export default function TimesheetPage(): React.JSX.Element {
   };
 
   useEffect(() => {
-    if (searchParams.has('year') && searchParams.has('month')) return;
+    if (Number(searchParams.get('year')) === year && Number(searchParams.get('month')) === month) return;
     const next = new URLSearchParams(searchParams.toString());
     next.set('year', String(year));
     next.set('month', String(month));
@@ -268,9 +273,40 @@ export default function TimesheetPage(): React.JSX.Element {
     </Alert>
   );
 
+  const exportButton = (
+        <Button
+          className={timesheetStyles.timesheetExportButton}
+          aria-label="Скачать Excel"
+          variant={workspacePeople ? 'ghost' : undefined}
+          size="md"
+          disabled={mutationsBlocked || isExporting || !overview?.capabilities.canExport}
+          onClick={() => {
+            const generation = getAccessGeneration();
+            setIsExporting(true);
+            setError(null);
+            void downloadTimesheetOverviewExcel({ year, month, objectId: objectId || undefined, employeeId: employeeId || undefined })
+              .then((blob) => { if (isAccessGenerationCurrent(generation)) saveBlob(blob, `timesheet-overview-${year}-${String(month).padStart(2, '0')}.xlsx`); })
+              .catch(() => setError('Не удалось скачать Excel.'))
+              .finally(() => setIsExporting(false));
+          }}
+        >
+          <DownloadIcon />
+          {isExporting ? 'Готовим Excel…' : workspacePeople ? 'Excel' : 'Скачать Excel'}
+        </Button>
+  );
+
   return (
-    <div className={timesheetStyles.timesheetPage}>
-      <Surface as="section" padding="md" className={timesheetStyles.timesheetOverviewFilters} aria-label="Фильтры табеля">
+    <div className={timesheetStyles.timesheetPage} data-people={workspacePeople ? 'sheet' : undefined}>
+      {workspacePeople && <header className="people-sheet-head">
+        <h1>Табель</h1>
+        <PeopleNavigation current="timesheet" />
+        <div className="people-export">{exportButton}</div>
+        <Button aria-expanded={filtersOpen} aria-controls="sheet-filters" onClick={() => setFiltersOpen(open => !open)}>
+          Фильтры{objectId || employeeId ? ` · ${Number(Boolean(objectId)) + Number(Boolean(employeeId))}` : ''}
+        </Button>
+      </header>}
+      <Surface as="section" padding="md" className={timesheetStyles.timesheetOverviewFilters} aria-label="Фильтры табеля"
+        id={workspacePeople ? 'sheet-filters' : undefined} data-expanded={workspacePeople ? filtersOpen : undefined}>
         <MonthPeriodPicker
           year={year}
           month={month}
@@ -300,25 +336,17 @@ export default function TimesheetPage(): React.JSX.Element {
           onChange={(value) => replaceFilters({ employeeId: value || null })}
           asyncSearch={async (query) => (await listTimesheetOverviewEmployees({ year, month, objectId: objectId || undefined, q: query })).map((item) => ({ value: item.id, label: item.name }))}
         />
-        <Button
-          className={timesheetStyles.timesheetExportButton}
-          size="md"
-          disabled={mutationsBlocked || isExporting || !overview?.capabilities.canExport}
-          onClick={() => {
-            const generation = getAccessGeneration();
-            setIsExporting(true);
-            setError(null);
-            void downloadTimesheetOverviewExcel({ year, month, objectId: objectId || undefined, employeeId: employeeId || undefined })
-              .then((blob) => { if (isAccessGenerationCurrent(generation)) saveBlob(blob, `timesheet-overview-${year}-${String(month).padStart(2, '0')}.xlsx`); })
-              .catch(() => setError('Не удалось скачать Excel.'))
-              .finally(() => setIsExporting(false));
-          }}
-        >
-          <DownloadIcon />
-          {isExporting ? 'Готовим Excel…' : 'Скачать Excel'}
-        </Button>
+        {!workspacePeople && exportButton}
       </Surface>
 
+      {workspacePeople && !filtersOpen && loadedAccessRevision === accessRevision && (objectId || employeeId) ? (
+        <div className="people-sheet-applied">
+          {objectId ? <Button variant="ghost" onClick={() => replaceFilters({ objectId: null, employeeId: null })}
+            aria-label="Снять фильтры объекта и сотрудника">{selectedObject?.value === objectId ? selectedObject.label : 'Объект'} ×</Button> : null}
+          {employeeId ? <Button variant="ghost" onClick={() => replaceFilters({ employeeId: null })}
+            aria-label="Снять фильтр сотрудника">{selectedEmployee?.value === employeeId ? selectedEmployee.label : 'Сотрудник'} ×</Button> : null}
+        </div>
+      ) : null}
       {loading && !overview ? <Surface padding="md">Загрузка табеля...</Surface> : null}
       {error ? <Surface padding="md" className="page-error">{error} <Button disabled={loading} onClick={refreshOverview}>Обновить табель</Button></Surface> : null}
       {loadedAccessRevision !== accessRevision && !error ? <Surface padding="md" role="status">Проверяем доступ к табелю…</Surface> : null}
@@ -327,6 +355,7 @@ export default function TimesheetPage(): React.JSX.Element {
         <TimesheetOverviewGrid
           key={`${year}:${month}:${objectId}:${employeeId}`}
           overview={overview}
+          initialDay={Number(searchParams.get('day'))}
           mutationsBlocked={mutationsBlocked}
           refreshing={loading}
           dataRevision={overviewSnapshot?.revision ?? 0}

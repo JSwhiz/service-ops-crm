@@ -1,12 +1,14 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, IconButton } from '@/shared/ui/foundation';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/shared/ui/icons/icons';
 import { getCellRevealScroll, getHorizontalOverflow, getMoscowToday, getNextMatrixCell } from '../model/matrix-navigation';
 import styles from './timesheet-scroll-region.module.css';
 
-export function TimesheetScrollRegion({ year, month, stickyWidth, className, children }: {
+export function TimesheetScrollRegion({ year, month, stickyWidth, className, children, single = false }: {
+  single?: boolean;
   year: number; month: number; stickyWidth: number; className: string; children: React.ReactNode;
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -14,6 +16,24 @@ export function TimesheetScrollRegion({ year, month, stickyWidth, className, chi
   const [overflow, setOverflow] = useState({ before: false, after: false });
   const today = getMoscowToday();
   const isCurrentMonth = year === today.year && month === today.month;
+
+  const initialPeriod = useRef('');
+  const frozen = useCallback((scroll: HTMLElement) => {
+    if (!workspacePeople || !scroll.querySelector('[data-people-grid]')) return stickyWidth;
+    const employee = scroll.querySelector<HTMLElement>('thead .is-employee');
+    const object = scroll.querySelector<HTMLElement>('thead .is-object');
+    return employee && object ? employee.offsetWidth + object.offsetWidth : stickyWidth;
+  }, [stickyWidth]);
+
+  const alignToday = useCallback((scroll: HTMLElement, header: HTMLElement) => {
+    const left = frozen(scroll);
+    const width = header.offsetWidth;
+    // Keep completed days visible for review and leave space for tomorrow.
+    const visibleDays = Math.floor((scroll.clientWidth - left) / Math.max(1, width));
+    const previous = workspacePeople && scroll.querySelector('[data-people-grid]')
+      ? Math.max(0, Math.floor((visibleDays - 1) / 2)) : 0;
+    scroll.scrollLeft += header.getBoundingClientRect().left - scroll.getBoundingClientRect().left - left - previous * width;
+  }, [frozen]);
 
   const measure = useCallback((): void => {
     const scroll = scrollRef.current;
@@ -31,14 +51,29 @@ export function TimesheetScrollRegion({ year, month, stickyWidth, className, chi
     const table = scroll.querySelector('table');
     if (table) observer.observe(table);
     // Focus is managed here, rather than by each financial cell.
-    const cells = scroll.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]');
+    const cells = scroll.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]:not(td[hidden] *)');
+    scroll.querySelectorAll<HTMLButtonElement>('td[hidden] [data-timesheet-cell]').forEach(cell => { cell.tabIndex = -1; });
     if (![...cells].some((cell) => cell.tabIndex === 0) && cells[0]) cells[0].tabIndex = 0;
     scroll.querySelectorAll<HTMLElement>('[data-timesheet-day]').forEach((cell) => {
       if (isCurrentMonth && Number(cell.dataset.timesheetDay) === today.day) cell.setAttribute('data-today', 'true');
       else cell.removeAttribute('data-today');
     });
+    const period = `${year}-${month}`;
+    if (!isCurrentMonth) initialPeriod.current = '';
+    if (single) initialPeriod.current = '';
+    if (!single && workspacePeople && isCurrentMonth && initialPeriod.current !== period && scroll.querySelector('[data-people-grid]')) {
+      const current = scroll.querySelector<HTMLElement>('thead [data-today]');
+      if (current) {
+        alignToday(scroll, current);
+        const firstToday = scroll.querySelector<HTMLButtonElement>(`[data-timesheet-cell="${today.day}"]`);
+        if (firstToday && !scroll.contains(document.activeElement)) {
+          cells.forEach(cell => { cell.tabIndex = cell === firstToday ? 0 : -1; });
+        }
+        initialPeriod.current = period;
+      }
+    }
     return () => observer.disconnect();
-  }, [children, isCurrentMonth, measure, today.day]);
+  }, [alignToday, single, children, isCurrentMonth, measure, month, today.day, year]);
 
   const revealCell = (cell: HTMLElement): void => {
     const scroll = scrollRef.current;
@@ -53,23 +88,23 @@ export function TimesheetScrollRegion({ year, month, stickyWidth, className, chi
       right: rect.left + scroll.clientLeft + scroll.clientWidth,
       top: rect.top + scroll.clientTop,
       bottom: rect.top + scroll.clientTop + scroll.clientHeight,
-    }, { left: stickyWidth, right: rightInset, top: headerHeight }));
+    }, { left: frozen(scroll), right: rightInset, top: headerHeight }));
   };
 
   const scrollToToday = (): void => {
     const scroll = scrollRef.current;
     const header = scroll?.querySelector<HTMLElement>(`thead [data-timesheet-day="${today.day}"]`);
-    if (scroll && header) scroll.scrollBy({ left: header.getBoundingClientRect().left - scroll.getBoundingClientRect().left - stickyWidth });
+    if (scroll && header) alignToday(scroll, header);
   };
 
   return <>
-    <div className={styles.controls} role="group" aria-label="Прокрутка дней табеля">
+    {!single && <div className={styles.controls} role="group" aria-label="Прокрутка дней табеля">
       <IconButton aria-label="Прокрутить дни влево" disabled={!overflow.before} onClick={() => scrollRef.current?.scrollBy({ left: -400 })}><ChevronLeftIcon /></IconButton>
-      <Button size="sm" disabled={!isCurrentMonth} onClick={scrollToToday}>К сегодняшнему дню</Button>
+      <Button size="sm" disabled={!isCurrentMonth} onClick={scrollToToday}>{workspacePeople ? 'Сегодня' : 'К сегодняшнему дню'}</Button>
       <IconButton aria-label="Прокрутить дни вправо" disabled={!overflow.after} onClick={() => scrollRef.current?.scrollBy({ left: 400 })}><ChevronRightIcon /></IconButton>
       {!isCurrentMonth ? <span>Сегодня — в другом месяце</span> : null}
-      {overflow.before || overflow.after ? <span id={hintId}>Часть столбцов скрыта — прокрутите таблицу по горизонтали</span> : null}
-    </div>
+      {overflow.before || overflow.after ? <span id={hintId}>{workspacePeople ? 'Прокрутите дни вбок' : 'Часть столбцов скрыта — прокрутите таблицу по горизонтали'}</span> : null}
+    </div>}
     <div ref={scrollRef} className={`${className} ${styles.region}`} role="region" aria-label="Дни табеля" aria-describedby={overflow.before || overflow.after ? hintId : undefined} tabIndex={0} onScroll={measure}
       onFocusCapture={(event) => {
         const cell = event.target.closest<HTMLButtonElement>('[data-timesheet-cell]');
@@ -86,7 +121,7 @@ export function TimesheetScrollRegion({ year, month, stickyWidth, className, chi
       }}
       onKeyDown={(event) => {
         if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-timesheet-cell') || event.altKey || event.shiftKey) return;
-        const rows = [...(scrollRef.current?.querySelectorAll('tbody tr') ?? [])].map((row) => [...row.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]')]);
+        const rows = [...(scrollRef.current?.querySelectorAll('tbody tr:not(.sheet-object)') ?? [])].map((row) => [...row.querySelectorAll<HTMLButtonElement>('[data-timesheet-cell]:not(td[hidden] *)')]);
         const row = rows.findIndex((items) => items.includes(event.target as HTMLButtonElement));
         const column = rows[row]?.indexOf(event.target) ?? -1;
         const next = getNextMatrixCell(row, column, event.key, rows.length, rows[row]?.length ?? 0, event.ctrlKey || event.metaKey);

@@ -48,7 +48,7 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
             {contours.map((contour) => <option key={contour.value} value={contour.value}>{contour.label}</option>)}
           </Select>
         </Field> : <PayConditionsSummary label="Условия оплаты позиции" />}
-        <Field label="Количество мест">
+        <Field label="Количество мест" description="Плановый штат по всем группам.">
           <input type="number" min={0} max={10000} step={1} value={value.headcount} disabled={disabled} onChange={(event) => patch({ headcount: event.target.value })} />
         </Field>
         <Field label="Нужно одновременно на смене" description="По умолчанию — 1 сотрудник.">
@@ -91,6 +91,7 @@ export function PositionEditor({ value, onChange, disabled = false, canAssignEmp
         {!canAssignEmployees ? <Alert tone="info">{employeeAccessMessage ?? 'Выбор сотрудников недоступен с текущими правами.'}</Alert> : null}
         {employeeError ? <Alert tone="danger">{employeeError}</Alert> : null}
         {value.groups.map((group, groupIndex) => <section key={group.key} className={styles.section} aria-label={`Группа ${groupIndex + 1}`}>
+          <h4 className="ui-section-title">{group.name || 'Группа '+(groupIndex+1)} · назначений {group.assignments.length}</h4>
           <div className={styles.grid}>
             <Field label="Название группы"><input value={group.name} disabled={disabled} onChange={(event) => changeGroup(group.key, { name: event.target.value })} /></Field>
             <Field label="Сдвиг, дней" description="От первого дня цикла."><input type="number" min={-3660} max={3660} step={1} value={group.offset} disabled={disabled || value.preset === 'weekly'} onChange={(event) => changeGroup(group.key, { offset: event.target.value })} /></Field>

@@ -986,3 +986,16 @@
     border-bottom: 0;
   }
 }
+
+.createColumn { display: contents; }
+:global([data-orders=create]) .oneTimeOrderFormFields:has(> .createColumn) { grid-template-columns: minmax(0, 1fr); }
+:global([data-orders=create]) .createColumn { display: grid; align-content: start; gap: 24px; min-width: 0; }
+:global([data-orders=create]) .orderFormGroupHeading { border: none; color: var(--ui-text); font-size: var(--ui-text-lg); padding: 0; }
+:global([data-orders=create]) .createColumn:last-child .orderCreateSection,
+:global([data-orders=create]) .orderCreateSection[data-create-section=basic] { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1080px) {
+  :global([data-orders=create]) .oneTimeOrderFormFields:has(> .createColumn) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 60px;
+  }
+}

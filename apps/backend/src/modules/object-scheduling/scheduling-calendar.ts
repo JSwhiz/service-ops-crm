@@ -3,6 +3,12 @@ import { BadRequestException } from '@nestjs/common';
 import type { PositionFieldsDto, TemplateDto } from './scheduling.dto';
 import type { PositionView, PreviewResponse } from './scheduling.types';
 
+export const EARLY_CHECK_IN_MINUTES = 15;
+
+export function requiresEarlyReason(startsAt: string, now: number): boolean {
+  return Date.parse(startsAt) - now > EARLY_CHECK_IN_MINUTES * 60_000;
+}
+
 const DAY = 86400000;
 export function dateOnly(value: string): Date {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -77,7 +83,17 @@ export function isWorkingScheduleDay(template: TemplateDto, date: string, offset
   const day = (dateOnly(date).getTime() - dateOnly(template.anchorDate).getTime()) / DAY - offset;
   return template.sequence[((day % template.sequence.length) + template.sequence.length) % template.sequence.length];
 }
-export function calendarPreview(positions: PositionView[], from: string, to: string): PreviewResponse {
+// A night shift belongs to its starting Moscow date. Joining the following
+// day does not grant attendance for the preceding operational day.
+export function assignmentTiming(joined: Date | null | undefined, date: string, start: string, end: string) {
+  if (!joined || joined.getTime() <= Date.parse(start)) return 'regular';
+  if (joined.getTime() >= Date.parse(end) || joined.getTime() >= Date.parse(date + 'T00:00:00+03:00') + DAY) {
+    return 'outside';
+  }
+  return 'late';
+}
+
+export function calendarPreview(positions: PositionView[], from: string, to: string, joinedAt?: ReadonlyMap<string, Date>): PreviewResponse {
   const dates = boundedDates(from, to);
   const result: PreviewResponse = {from, to, shifts: [], coverage: [], warnings: [], recommendedGroups: null};
   for (const position of positions) for (const date of dates) {
@@ -96,7 +112,17 @@ export function calendarPreview(positions: PositionView[], from: string, to: str
       if (!assignments.length) warning('UNFILLED_GROUP', `В группе «${group.name}» нет назначенных сотрудников`);
       for (const range of group.timeRanges) for (const assignment of assignments) {
         const endDate = new Date(dateOnly(date).getTime() + range.endDayOffset * DAY).toISOString().slice(0, 10);
-        dayShifts.push({positionId: position.id, revisionId: revision.id, groupKey: group.key, timeRangeKey: range.key, employeeId: assignment.employeeId, operationDate: date, startsAt: `${date}T${range.start}:00+03:00`, endsAt: `${endDate}T${range.end}:00+03:00`, contourId: range.contourId ?? null});
+        const startsAt = `${date}T${range.start}:00+03:00`;
+        const endsAt = `${endDate}T${range.end}:00+03:00`;
+        const joined = joinedAt?.get(assignment.employeeId);
+        const timing = assignmentTiming(joined, date, startsAt, endsAt);
+        if (timing === 'outside') {
+          warning('BEFORE_ASSIGNMENT', 'Есть смены до назначения сотрудника на объект');
+          continue;
+        }
+        dayShifts.push({positionId: position.id, revisionId: revision.id, groupKey: group.key, timeRangeKey: range.key,
+          employeeId: assignment.employeeId, operationDate: date, startsAt, endsAt, contourId: range.contourId ?? null,
+          ...(timing === 'late' && joined ? {lateAssignmentStart: joined.toISOString()} : {})});
       }
       for (const range of group.timeRanges) {
         const endDate = new Date(dateOnly(date).getTime() + range.endDayOffset * DAY).toISOString().slice(0, 10);
@@ -106,11 +132,12 @@ export function calendarPreview(positions: PositionView[], from: string, to: str
     }
     // Sweep planned AND assigned boundaries so empty/partly covered time ranges remain visible.
     const planned = [...plannedRanges.values()];
-    const boundaries = [...new Set([...planned, ...dayShifts].flatMap(s => [Date.parse(s.startsAt), Date.parse(s.endsAt)]))].sort((a,b) => a-b);
+    const boundaries = [...new Set([...planned.flatMap(s => [Date.parse(s.startsAt), Date.parse(s.endsAt)]),
+      ...dayShifts.flatMap(s => s.lateAssignmentStart ? [Date.parse(s.lateAssignmentStart)] : [])])].sort((a,b) => a-b);
     const intervals = boundaries.slice(0,-1).flatMap((t, i) => {
       const required = planned.filter(s => Date.parse(s.startsAt) <= t && Date.parse(s.endsAt) > t).length * revision.requiredPerShift;
       if (!required) return [];
-      const assigned = new Set(dayShifts.filter(s => Date.parse(s.startsAt) <= t && Date.parse(s.endsAt) > t).map(s => s.employeeId)).size;
+      const assigned = new Set(dayShifts.filter(s => Date.parse(s.lateAssignmentStart ?? s.startsAt) <= t && Date.parse(s.endsAt) > t).map(s => s.employeeId)).size;
       return [{startsAt: new Date(t).toISOString(), endsAt: new Date(boundaries[i+1]).toISOString(), required, assigned, uncovered: Math.max(0, required - assigned)}];
     });
     const assigned = intervals.length ? Math.min(...intervals.map(x => x.assigned)) : 0;

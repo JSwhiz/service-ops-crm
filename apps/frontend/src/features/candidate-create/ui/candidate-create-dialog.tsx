@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceHR } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 
@@ -74,19 +75,29 @@ export function CandidateCreateDialog(): React.JSX.Element {
   const saving = localSaving || draft.submitting;
 
   const canCreate = user?.capabilities?.canCreateCandidate ?? false;
+  const phoneFields = (
+    <div className={createStyles.phoneArea}>
+      <PhoneListField
+        required
+        phones={phones}
+        onChange={setPhones}
+        disabled={saving}
+      />
+    </div>
+  );
 
   const regularReferencesMissing =
     candidateType === 'regular' && (!objectId || managers.length === 0);
 
   return (
-    <FormDialog open title="Новый кандидат" size="regular" busy={saving} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
+    <FormDialog requiredHint={canCreate} workspace={workspaceHR} open title="Новый кандидат" size="regular" busy={saving} dirty={draft.dirty} closeContext={closeContext} clearDraft={draft.clear}
       footer={({ requestClose }) => <div className={createStyles.footer}>
         <Button disabled={saving} onClick={() => void requestClose()}>Отмена</Button>
         {canCreate ? <Button variant="primary" type="submit" form="candidate-create-form" pending={saving} disabled={Boolean(createdId) || fullName.trim().length < 2 || !phoneDraftsValid(phones, true) || !candidateManagersValid(managers, candidateType === 'regular') || regularReferencesMissing}>{createdId ? 'Создано' : 'Создать'}</Button> : null}
       </div>}>
       {canCreate ?
-      <form id="candidate-create-form"
-        className={styles.form}
+      <form data-workspace-form={workspaceHR || undefined} id="candidate-create-form"
+        className={`${styles.form} ${workspaceHR ? createStyles.workspace : ''}`}
         onSubmit={(event) => {
           if (submitLock.current || saving || createdId || !canCreate) { event.preventDefault(); return; }
           event.preventDefault();
@@ -120,12 +131,13 @@ export function CandidateCreateDialog(): React.JSX.Element {
           });
         }}
       >
-        <p className={`${styles.full} ui-text-muted`}>* — обязательные поля</p>
+        {!workspaceHR && <p className={`${styles.full} ui-text-muted`}>* — обязательные поля</p>}
         <fieldset className={`${styles.section} ${styles.full}`} disabled={saving}>
           <legend>Основное</legend>
           <div className={styles.sectionGrid}>
             <Field className={`${styles.field} ${styles.full}`} label="ФИО" required>
               <input
+                autoComplete="off"
                 required
                 minLength={2}
                 maxLength={200}
@@ -134,8 +146,9 @@ export function CandidateCreateDialog(): React.JSX.Element {
               />
             </Field>
 
+            {workspaceHR && phoneFields}
             <SearchableSelect
-              label="Тип *"
+              label="Тип *" searchable={false}
               value={candidateType}
               options={CANDIDATE_TYPE_OPTIONS}
               clearable={false}
@@ -143,14 +156,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
               onChange={(value) => setCandidateType(value as CandidateType)}
             />
 
-            <div className={createStyles.phoneArea}>
-              <PhoneListField
-                required
-                phones={phones}
-                onChange={setPhones}
-                disabled={saving}
-              />
-            </div>
+            {!workspaceHR && phoneFields}
           </div>
         </fieldset>
 
@@ -182,9 +188,12 @@ export function CandidateCreateDialog(): React.JSX.Element {
               draft.setDirty(true);
             }}
           />
-          <div className={styles.hint}>
+          {workspaceHR && selectedObject?.address && (
+            <div className={styles.hint}>{selectedObject.address}</div>
+          )}
+          {!workspaceHR && <div className={styles.hint}>
             Этот объект подставляется каждому менеджеру. При необходимости укажите другой объект в его строке.
-          </div>
+          </div>}
           <section>
             <h2 className="ui-section-title">
               Ответственные менеджеры{candidateType === 'regular' ? ' *' : ''}
@@ -203,7 +212,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
           <legend>Дополнительно</legend>
           <Field className={styles.field} label="Комментарий">
             <textarea
-              rows={4}
+              rows={workspaceHR ? 2 : 4}
               maxLength={2000}
               value={comment}
               onChange={(event) => setComment(event.target.value)}

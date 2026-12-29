@@ -306,3 +306,65 @@
   .exportControls > :global(*) { flex: 1 1 170px; }
   .sectionNav a { min-height: 40px; }
 }
+
+.root[data-orders='team'] .orderContext h1 {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 260px;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.root[data-orders='team'] .addRow[hidden] { display: none; }
+.root[data-orders='team'] .head .count {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  background: transparent;
+}
+@media (max-width: 760px) {
+  .root[data-orders='team'] .orderContext { gap: 6px 10px; }
+  .root[data-orders='team'] .orderContext h1 { flex-basis: 100%; font-size: 21px; }
+  .root[data-orders='team'] .toolbar { gap: 6px; }
+  .root[data-orders='team'] .card { border: 0; border-radius: 0; }
+  .root[data-orders='team'] .head {
+    background: transparent;
+    border-radius: 0;
+    padding: 8px 0;
+    gap: 8px;
+  }
+  .root[data-orders='team'] .card[id='roster'] .head { flex-direction: row; align-items: center; }
+  .root[data-orders='team'] .head > button { flex-shrink: 0; min-height: 44px; }
+  .root[data-orders='team'] .body { padding: 8px 0 16px; gap: 10px; }
+}
+
+.root[data-orders] .formActions[data-submit-day] {
+  justify-content: space-between;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+.root[data-orders] .missingDates button { min-height: 44px; }
+.root[data-orders] .exportControls { width: 100%; }
+.root[data-orders] .exportControls > :first-child { min-width: min(100%, 220px); }
+.root[data-orders] .head:has(> .exportControls) { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .root[data-orders] .exportControls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .root[data-orders] .exportControls > :first-child { grid-column: 1 / -1; }
+  .root[data-orders] .exportControls > :last-child { min-height: 44px; }
+  .root[data-orders] .card[id="attendance"] .body { display: flex; flex-direction: column; }
+  .root[data-orders] .formActions[data-submit-day] {
+    position: sticky;
+    top: var(--ui-topbar-height, 52px);
+    z-index: 3;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-border);
+    padding-block: 8px;
+  }
+  .root[data-orders] .formActions[data-submit-day] button { min-height: 44px; }
+  .root[data-orders] .attendanceRow, .root[data-orders] textarea {
+    scroll-margin-block-end: calc(var(--ws-dock-height, 56px) + 72px);
+  }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
@@ -93,7 +94,7 @@ export function RubberMatSizeCreateDialog(): React.JSX.Element {
   };
 
   return (
-    <FormDialog
+    <FormDialog requiredHint={Boolean(canManage) && !created} workspace={workspaceResources}
       open
       title="Новый размер ковра"
       size="compact"
@@ -116,8 +117,8 @@ export function RubberMatSizeCreateDialog(): React.JSX.Element {
       )}
     >
       {canManage ? (
-        <form id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
-          <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>
+        <form data-workspace-form={workspaceResources || undefined} id={FORM_ID} className={styles.form} onSubmit={(event) => void submit(event)}>
+          {!workspaceResources && <p className={styles.requiredNote}><span aria-hidden="true">*</span> — обязательные поля</p>}
           <div className={styles.fields}>
             <Field label="Длина, см" required className={styles.dimension}>
               <input required type="number" min="0.01" max="99999999.99" step="0.01" value={draft.value.length} disabled={busy} onChange={(event) => update('length', event.target.value)} />

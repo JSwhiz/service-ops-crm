@@ -1,5 +1,12 @@
 'use client';
 
+import { inventoryPeriod } from '@/shared/lib/inventory-presentation';
+
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Dialog } from '@/shared/ui/overlays';
+import { useWorkspaceLayer } from '@/shared/ui/app-shell/use-workspace-layer';
+import { InventoryHeading } from '../inventory-heading';
+import { workspaceResources } from '@/shared/config/workspace';
 import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/fetcher';
 
@@ -73,7 +80,14 @@ export default function InventoryMovementsPage(): React.JSX.Element {
   const [selectedSnapshot, setSelectedSnapshot] = useState<ReadSnapshot<InventoryItem[]> | null>(null);
   const [objectSnapshot, setObjectSnapshot] = useState<ReadSnapshot<InventoryObjectReference[]> | null>(null);
   const [orderSnapshot, setOrderSnapshot] = useState<ReadSnapshot<InventoryOneTimeOrderReference[]> | null>(null);
+  const layer = useWorkspaceLayer(accessRevision, !canAccessInventory || !workspaceResources);
   const [createOpen, setCreateOpen] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const directCreate = workspaceResources && searchParams.get('create') === '1' && capabilities?.canCreateInventoryMovement === true;
+  const [draftOpened, setDraftOpened] = useState(false);
+  useEffect(() => { if (directCreate) setDraftOpened(true); }, [directCreate]);
+  const [movementQuery, setMovementQuery] = useState('');
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [movementType, setMovementType] = useState('');
   const [movementStatus, setMovementStatus] = useState('');
@@ -105,6 +119,12 @@ export default function InventoryMovementsPage(): React.JSX.Element {
   const items = mergeInventoryChoices((catalog?.data?.items ?? []).filter((item) => !selectedItemIds.includes(item.id)), selection?.data ?? []);
   const objectOptions = objects?.data ?? [];
   const oneTimeOrderOptions = orders?.data ?? [];
+  // The catalog is paginated. An absent permission on the first page cannot rule out a scoped grant.
+  const showMovementAction = draftOpened || capabilities?.canCreateInventoryMovement ||
+    !catalog?.data || !objects?.data || !orders?.data || catalog.data.totalPages > 1 ||
+    objectOptions.some(item => item.capabilities?.canIssueToObject) ||
+    oneTimeOrderOptions.some(item => item.capabilities?.canIssueToOneTimeOrder) ||
+    items.some(({ capabilities: caps }) => caps?.canCreateReceipt || caps?.canReturn || caps?.canWriteoff || caps?.canAdjust);
   const scopeReady = canAccessInventory && selection?.data !== null && selection !== null;
   const rememberSelection = useCallback((ids: string[]) => {
     setSelectedItemIds((current) => JSON.stringify(current) === JSON.stringify(ids) ? current : ids);
@@ -171,8 +191,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
               ...(selectedObjectId ? { objectId: selectedObjectId } : {}),
               ...(selectedOrderId ? { oneTimeOrderId: selectedOrderId } : {}),
               ...(approvalBridgeOnly ? { approvalBridge: 'true' } : {}),
-              ...(dateFrom ? { dateFrom } : {}),
-              ...(dateTo ? { dateTo } : {}),
+              ...inventoryPeriod(dateFrom, dateTo),
               page,
               limit: pageSize,
             });
@@ -224,7 +243,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
 
   const movementTypeOptions = INVENTORY_MOVEMENT_TYPE_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
   const movementStatusOptions = [
-    { value: 'applied', label: 'Применено' },
+    { value: 'applied', label: 'Учтено' },
     { value: 'pending_approval', label: 'Ожидает согласования' },
     { value: 'rejected', label: 'Отклонено' },
     { value: 'cancelled', label: 'Отменено' },
@@ -236,7 +255,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
     objectFilterActive || selectedObjectId ? { id: 'object', label: 'Объект', value: selectedObjectId, options: objectOptions.map((item) => ({ value: item.id, label: item.name })), onChange: (value: string) => { setSelectedObjectId(value); setPage(1); }, onRemove: () => { setSelectedObjectId(''); setObjectFilterActive(false); setPage(1); }, customControl: <SearchableSelect label="Объект" hideLabel value={selectedObjectId} options={objectOptions.map((item) => ({ value: item.id, label: item.name }))} placeholder="Все объекты" searchPlaceholder="Введите название объекта" minimumSearchLength={2} searchPromptText="Введите не менее 2 символов, чтобы найти объект" searchInputVariant="registry" onChange={(value) => { setSelectedObjectId(value); setPage(1); }} /> } : null,
     selectedOrderId ? { id: 'order', label: 'Разовый заказ', value: selectedOrderId, options: oneTimeOrderOptions.map((item) => ({ value: item.id, label: item.title })), onChange: (value: string) => { setSelectedOrderId(value); setPage(1); }, onRemove: () => { setSelectedOrderId(''); setPage(1); } } : null,
     periodFilterActive ? { id: 'period', label: 'Период', value: dateFrom || dateTo ? `${dateFrom || '…'} — ${dateTo || '…'}` : 'Любые даты', options: [], onChange: () => undefined, onRemove: () => { setDateFrom(''); setDateTo(''); setPeriodFilterActive(false); setPage(1); }, customControl: <div className="registry-date-range"><DatePicker aria-label="Дата с" max={dateTo || undefined} value={dateFrom} onChange={(nextValue) => { setDateFrom(nextValue); setPage(1); }} /><span>—</span><DatePicker aria-label="Дата по" min={dateFrom || undefined} value={dateTo} onChange={(nextValue) => { setDateTo(nextValue); setPage(1); }} /></div> } : null,
-    approvalBridgeOnly ? { id: 'bridge', label: 'Фото', value: 'true', options: [{ value: 'true', label: 'Только без фото / bridge' }], onChange: () => undefined, onRemove: () => { setApprovalBridgeOnly(false); setPage(1); } } : null,
+    approvalBridgeOnly ? { id: 'bridge', label: 'Фото', value: 'true', options: [{ value: 'true', label: 'Без фото · требуется проверка' }], onChange: () => undefined, onRemove: () => { setApprovalBridgeOnly(false); setPage(1); } } : null,
   ].filter((filter): filter is NonNullable<typeof filter> => filter !== null);
   const availableFilters = [
     !movementType ? { id: 'type', label: 'Тип движения', options: movementTypeOptions, onAdd: (value: string) => { setMovementType(value); setPage(1); } } : null,
@@ -245,7 +264,7 @@ export default function InventoryMovementsPage(): React.JSX.Element {
     !objectFilterActive && !selectedObjectId ? { id: 'object', label: 'Объект', options: [{ value: 'object', label: 'Выбрать объект' }], onAdd: () => { setObjectFilterActive(true); setPage(1); } } : null,
     !selectedOrderId ? { id: 'order', label: 'Разовый заказ', options: oneTimeOrderOptions.map((item) => ({ value: item.id, label: item.title })), onAdd: (value: string) => { setSelectedOrderId(value); setPage(1); } } : null,
     !periodFilterActive ? { id: 'period', label: 'Период', options: [{ value: 'period', label: 'Выбрать даты' }], onAdd: () => { setPeriodFilterActive(true); setPage(1); } } : null,
-    !approvalBridgeOnly ? { id: 'bridge', label: 'Фото', options: [{ value: 'true', label: 'Только без фото / bridge' }], onAdd: () => { setApprovalBridgeOnly(true); setPage(1); } } : null,
+    !approvalBridgeOnly ? { id: 'bridge', label: 'Фото', options: [{ value: 'true', label: 'Без фото · требуется проверка' }], onAdd: () => { setApprovalBridgeOnly(true); setPage(1); } } : null,
   ].filter((filter): filter is NonNullable<typeof filter> => filter !== null);
 
   const visiblePhotoAcknowledgement = photoAcknowledgement?.actorId === user?.id && photoAcknowledgement?.session === getAccessSessionGeneration();
@@ -256,9 +275,61 @@ export default function InventoryMovementsPage(): React.JSX.Element {
     </div>
   );
 
+  // The form stays mounted during a dismissal. Keep in-flight uploads and
+  // completed row ids while the current actor can access this page.
+  const movementForm = (
+    <div className="ui-stack">
+      <Surface padding="md">
+        <Field label={workspaceResources ? 'Поиск по каталогу' : 'Поиск номенклатуры на сервере'}>
+          <input value={itemSearch} onChange={(event) => { setItemSearch(event.target.value); setItemPage(1); }} placeholder="Название, категория или единица" />
+        </Field>
+        {!catalog ? <LoadingState label="Загружаем страницу номенклатуры…" /> : catalog.error ? <Alert tone="warning">{catalog.error}</Alert> : catalog.data ? <TablePagination
+          page={catalog.data.page} totalPages={catalog.data.totalPages} label="Страницы номенклатуры для движения"
+          summary={workspaceResources && catalog.data.totalPages < 2 ? `Найдено позиций: ${catalog.data.total}` : `На этой странице ${catalog.data.items.length} из ${catalog.data.total} позиций. Выбранные позиции сохраняются отдельно.`}
+          onPageChange={setItemPage}
+        /> : null}
+        {selection?.error ? <Alert tone="warning">{selection.error}</Alert> : null}
+        {!objects ? <LoadingState label="Проверяем объекты…" /> : objects.error ? <Alert tone="warning">{objects.error}</Alert> : null}
+        {!orders ? <LoadingState label="Проверяем заказы…" /> : orders.error ? <Alert tone="warning">{orders.error}</Alert> : null}
+        <Button onClick={() => setReload((value) => value + 1)}>Обновить списки и права</Button>
+      </Surface>
+      <InventoryMovementForm
+        strictScope
+        scopeReady={scopeReady}
+        onSelectedItemIdsChange={rememberSelection}
+        items={items}
+        objectOptions={objectOptions}
+        oneTimeOrderOptions={oneTimeOrderOptions}
+        canCreateMovement={capabilities?.canCreateInventoryMovement ?? false}
+        canCreateReceipt={capabilities?.canCreateInventoryReceipt ?? false}
+        canIssueToObject={capabilities?.canIssueInventoryToObject ?? false}
+        canIssueToOneTimeOrder={
+          capabilities?.canIssueInventoryToOneTimeOrder ?? false
+        }
+        canReturn={capabilities?.canReturnInventory ?? false}
+        canWriteoff={capabilities?.canWriteoffInventory ?? false}
+        canAdjust={capabilities?.canAdjustInventory ?? false}
+        onSubmit={async ({ payload }) => {
+          const created = await createInventoryMovement(payload);
+          return created;
+        }}
+        onAttachEvidence={async (movementId, files) => {
+          await Promise.all(files.map((file) => uploadFileToEntity({
+            entityType: 'inventory_movement',
+            entityId: movementId,
+            file,
+          })));
+        }}
+        onRefresh={async () => {
+          setReload((value) => value + 1);
+        }}
+      />
+    </div>
+  );
+
   return (
     <div className={`ui-page ${inventoryStyles.inventoryWorkspace}`}>
-      <BackLink href="/inventory">Расходники</BackLink>
+      {!workspaceResources && <BackLink href="/inventory">Расходники</BackLink>}
       {visiblePhotoAcknowledgement ? <Alert tone="success" role="status" title="Фото прикреплено">Повторная загрузка не требуется.</Alert> : null}
 
       {!canAccessInventory ? (
@@ -266,15 +337,21 @@ export default function InventoryMovementsPage(): React.JSX.Element {
       ) : null}
       <AccessSnapshotBoundary blocked={!canAccessInventory}>
         <div className="ui-stack ui-stack--lg">
-          <RegistryToolbar
-            showSearch={false}
-            searchValue=""
-            searchLabel=""
-            searchPlaceholder=""
-            onSearchChange={() => undefined}
+          {workspaceResources && <InventoryHeading current="movements">
+            {showMovementAction && <Button variant="primary" icon={<PlusIcon />} aria-haspopup="dialog"
+              onClick={() => { setDraftOpened(true); layer.open('movement'); }}>
+              Движение
+            </Button>}
+          </InventoryHeading>}
+          <RegistryToolbar layout={workspaceResources ? 'workspace' : 'default'}
+            showSearch={workspaceResources && canReadMovements}
+            searchValue={movementQuery}
+            searchLabel="Поиск по движениям на странице"
+            searchPlaceholder="Позиция, автор, объект, заказ"
+            onSearchChange={setMovementQuery}
             activeFilters={activeFilters}
             availableFilters={availableFilters}
-            actions={(
+            actions={workspaceResources ? undefined : (
               <Button
                 variant={createOpen ? 'default' : 'primary'}
                 icon={createOpen ? undefined : <PlusIcon />}
@@ -285,60 +362,27 @@ export default function InventoryMovementsPage(): React.JSX.Element {
             )}
           />
 
-          {createOpen ? <Surface padding="md">
-            <Field label="Поиск номенклатуры на сервере">
-              <input value={itemSearch} onChange={(event) => { setItemSearch(event.target.value); setItemPage(1); }} placeholder="Название, категория или единица" />
-            </Field>
-            {!catalog ? <LoadingState label="Загружаем страницу номенклатуры…" /> : catalog.error ? <Alert tone="warning">{catalog.error}</Alert> : catalog.data ? <TablePagination
-              page={catalog.data.page} totalPages={catalog.data.totalPages} label="Страницы номенклатуры для движения"
-              summary={`На этой странице ${catalog.data.items.length} из ${catalog.data.total} позиций. Выбранные позиции сохраняются отдельно.`}
-              onPageChange={setItemPage}
-            /> : null}
-            {selection?.error ? <Alert tone="warning">{selection.error}</Alert> : null}
-            {!objects ? <LoadingState label="Проверяем объекты…" /> : objects.error ? <Alert tone="warning">{objects.error}</Alert> : null}
-            {!orders ? <LoadingState label="Проверяем заказы…" /> : orders.error ? <Alert tone="warning">{orders.error}</Alert> : null}
-            <Button onClick={() => setReload((value) => value + 1)}>Обновить списки и права</Button>
-          </Surface> : null}
-          {createOpen ? <InventoryMovementForm
-            strictScope
-            scopeReady={scopeReady}
-            onSelectedItemIdsChange={rememberSelection}
-            items={items}
-            objectOptions={objectOptions}
-            oneTimeOrderOptions={oneTimeOrderOptions}
-            canCreateMovement={capabilities?.canCreateInventoryMovement ?? false}
-            canCreateReceipt={capabilities?.canCreateInventoryReceipt ?? false}
-            canIssueToObject={capabilities?.canIssueInventoryToObject ?? false}
-            canIssueToOneTimeOrder={
-              capabilities?.canIssueInventoryToOneTimeOrder ?? false
-            }
-            canReturn={capabilities?.canReturnInventory ?? false}
-            canWriteoff={capabilities?.canWriteoffInventory ?? false}
-            canAdjust={capabilities?.canAdjustInventory ?? false}
-            onSubmit={async ({ payload }) => {
-              const created = await createInventoryMovement(payload);
-              return created;
-            }}
-            onAttachEvidence={async (movementId, files) => {
-              await Promise.all(files.map((file) => uploadFileToEntity({
-                entityType: 'inventory_movement',
-                entityId: movementId,
-                file,
-              })));
-            }}
-            onRefresh={async () => {
-              setReload((value) => value + 1);
-            }}
-          /> : null}
+          {workspaceResources ? (
+            <Dialog key={user?.id} open={directCreate || layer.layer === 'movement'}
+              onOpenChange={(open) => {
+                if (open) return;
+                if (directCreate) router.replace('/inventory/movements', { scroll: false });
+                else layer.close();
+              }}
+              title="Движение расходников" className={inventoryStyles.movementDialog}>
+              {draftOpened && movementForm}
+            </Dialog>
+          ) : createOpen ? movementForm : null}
 
           {!canReadMovements ? <Alert tone="info">Просмотр истории движений недоступен. Разрешённые операции можно выполнить в форме.</Alert> : isLoading || (loadedHistoryKey !== historyKey && !error) ? (
             <LoadingState label="Загружаем движения…" />
           ) : error ? (
             <Alert tone="danger" role="alert">
-              {error}
+              {error} <Button onClick={() => setReload(value => value + 1)}>Повторить</Button>
             </Alert>
           ) : (
             <InventoryMovementList
+                  search={movementQuery}
                   items={loadedHistoryKey === historyKey ? movements : []}
                   onAttachStandalonePhoto={async (movementId, file) => {
                     if (!photoContextIsCurrent()) throw new ApiError('Сессия или страница изменились. Обновите данные.', 409, 'ACCESS_VERSION_CHANGED');

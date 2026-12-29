@@ -13,3 +13,12 @@
   .footer { flex-direction: column-reverse; }
   .footer > * { width: 100%; }
 }
+
+.form[data-workspace-form] .fields { gap: 16px 12px; }
+.form[data-workspace-form] .dateField { width: 100%; }
+.form[data-workspace-form] .fields :is(input, select):not(:focus):not(:disabled):not([aria-invalid=true]) {
+  background: var(--ui-canvas);
+  border-color: transparent transparent var(--ui-border);
+}
+.form[data-workspace-form] textarea { min-height: 96px; padding: 12px; resize: vertical; }
+.form[data-workspace-form] > button:last-child { justify-self: start; }

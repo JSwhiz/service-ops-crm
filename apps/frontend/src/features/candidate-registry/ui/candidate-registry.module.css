@@ -43,3 +43,96 @@
 }
 
 /* Реестр кандидатов — moved from globals.css; classes are local to this module. */
+
+@media (max-width: 990px) {
+  :global([data-directory=true]) .candidateTableWrap { display: none; }
+  :global([data-directory=true]) .candidateMobileList { display: grid; }
+}
+@media (min-width: 991px) and (max-width: 1280px) {
+  :global([data-directory=true]) .candidateTable { min-width: 0; table-layout: fixed; }
+  :global([data-directory=true]) .candidateTable :is(th,td) {
+    padding-inline: 5px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 991px) {
+  :global([data-directory=true]) .candidateTable th:nth-child(4) { width: 15%; }
+  :global([data-directory=true]) .candidateTable th:nth-child(5) { width: 18%; }
+  :global([data-directory=true]) .candidateTable th:last-child { width: 44px; }
+  :global([data-directory=true]) .candidateTable .noWrap { white-space: normal; }
+}
+
+:global([data-directory=true]) .candidateTableWrap { border: 0; box-shadow: none; border-radius: 0; }
+:global([data-directory=true]) .candidateTable th { background: var(--ui-canvas); font-weight: 550; }
+:global([data-directory=true]) .candidateTable td:first-child a:not(:hover) { color: var(--ui-text); }
+:global([data-directory=true]) .candidateMobileList { gap: 0; }
+:global([data-directory=true]) .candidateMobileCard {
+  display: grid; gap: 5px; padding: 12px 0; border: 0; border-radius: 0;
+  border-bottom: 1px solid var(--ui-border); box-shadow: none; color: var(--ui-text);
+  overflow-wrap: anywhere; min-width: 0;
+}
+
+:global([data-directory=true]) .candidateMobileList .candidateMobileCard {
+  grid-template-columns: minmax(0,1fr);
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.35;
+  padding-block: 12px;
+}
+:global([data-directory=true]) .candidateMobileCard :global(.ui-section-header) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,34%);
+  align-items: baseline;
+  gap: 10px;
+}
+:global([data-directory=true]) .candidateMobileCard strong { font-size: 15px; font-weight: 600; }
+:global([data-directory=true]) .candidateMobileCard :global(.ui-section-header) > span { text-align: right; }
+:global([data-directory=true]) .candidateMobileCard > div:nth-child(2) { color: var(--ui-text-secondary); }
+:global([data-directory=true]) .candidateTable th { font-size: 12px; }
+:global([data-directory=true]) .candidateTable tbody td { padding-block: 10px; vertical-align: top; }
+
+@media (min-width: 1001px) {
+  :global([data-directory=true]) .candidateTable :is(th,td) {
+    padding: 10px 8px;
+    vertical-align: middle;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  :global([data-directory=true]) .candidateTable td { font-size: 13px; }
+  :global([data-directory=true]) .candidateTable td:first-child a { font-size: 14px; font-weight: 600; }
+}
+
+@media (min-width: 1001px) {
+  :global([data-directory=true]) .candidateTable th:first-child { width: 30%; }
+  :global([data-directory=true]) .candidateTable th:nth-child(4) { width: 23%; }
+  :global([data-directory=true]) .candidateTable th:last-child { width: 44px; }
+}
+
+:global([data-directory=true]) .candidateTable td { overflow-wrap: anywhere; }
+:global([data-directory=true]) .candidateTable .feedback > summary { cursor: pointer; color: var(--ui-accent); padding-block: 6px; }
+
+:global([data-directory=true]) .candidateMobileList .candidateMobileCard:has(.summary) {
+  margin: 0;
+  padding: 12px 2px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(92px, 35%);
+  gap: 12px;
+}
+.summary > div {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.summary > div:first-child span { color: var(--ui-text-secondary); }
+.summary > div:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+:global([data-directory=true]) .candidateMobileCard .summary strong { font-size: 15px; }
+:global([data-directory=true]) .candidateTable th:last-child { min-width: 44px; width: 44px; }
+:global([data-directory=true]) .candidateTable th:nth-child(3) { min-width: 110px; width: 16%; }
+:global([data-directory=true]) .candidateTable td:first-child :global(.ui-text-muted) > span:first-child { white-space: normal; }

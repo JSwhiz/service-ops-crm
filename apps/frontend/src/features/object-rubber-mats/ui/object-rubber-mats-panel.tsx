@@ -1,4 +1,6 @@
 'use client';
+import { formatUiDate } from '@/shared/lib/format-date';
+
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -28,6 +30,7 @@ function RubberMatWorkspace({ objectId }: { objectId: string }): React.JSX.Eleme
   const [history, setHistory] = useState<{ accessRevision: string; changes: RubberMatQuantityChange[] } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -60,6 +63,7 @@ function RubberMatWorkspace({ objectId }: { objectId: string }): React.JSX.Eleme
       const result = await getRubberMatAggregate(objectId);
       if (!isAccessGenerationCurrent(accessGeneration)) return;
       setData(result); setLoadedAccessRevision(accessRevision);
+      setEditing(null);
       setDrafts((previous) => {
         if (previous[sizeId]?.value !== value || previous[sizeId]?.version !== version) return previous;
         const next = { ...previous }; delete next[sizeId]; return next;
@@ -105,17 +109,21 @@ function RubberMatWorkspace({ objectId }: { objectId: string }): React.JSX.Eleme
         <thead><tr><th>Размер</th><th>Стоимость замены за ковёр</th><th>Количество</th>{data.canManage ? <th>Изменить</th> : null}</tr></thead>
         <tbody>{data.items.length === 0 ? <tr><td colSpan={data.canManage ? 4 : 3}>В каталоге пока нет размеров. Добавьте согласованные размеры в каталоге.</td></tr> : data.items.map((item) => <tr key={item.id}>
           <td>{matSizeLabel(item)}</td><td>{matMoney(item.replacementCost)}</td><td>{item.quantity}</td>
-          {data.canManage ? <td><form className={styles.serviceForm} onSubmit={(event) => { event.preventDefault(); void save(item.id); }}>
-            <Field label={'Количество ' + matSizeLabel(item)} description={drafts[item.id]?.version !== undefined && drafts[item.id]?.version !== item.quantityVersion ? 'Количество изменилось. Сравните с текущим значением и введите новое количество.' : undefined}><input type="number" min="0" max="2147483647" step="1" value={drafts[item.id]?.value ?? String(item.quantity)} disabled={busy} onChange={(event) => setDrafts((previous) => ({ ...previous, [item.id]: { value: event.target.value, version: item.quantityVersion } }))} /></Field>
-            <Button type="submit" disabled={busy || drafts[item.id] === undefined || drafts[item.id]?.value === String(item.quantity) || drafts[item.id]?.version !== item.quantityVersion}>Сохранить</Button>
+          {data.canManage ? <td className={styles.editCell}>
+            {editing !== item.id ? <Button variant="ghost" disabled={busy} aria-label={'Изменить количество ' + matSizeLabel(item)} onClick={() => setEditing(item.id)}>
+              {drafts[item.id] ? 'Черновик' : 'Изменить'}
+            </Button> : <form className={styles.serviceForm} onSubmit={(event) => { event.preventDefault(); void save(item.id); }}>
+            <Field label={'Количество ' + matSizeLabel(item)} description={drafts[item.id]?.version !== undefined && drafts[item.id]?.version !== item.quantityVersion ? 'Количество изменилось. Сравните с текущим значением и введите новое количество.' : undefined}><input type="number" inputMode="numeric" required min="0" max="2147483647" step="1" value={drafts[item.id]?.value ?? String(item.quantity)} disabled={busy} onChange={(event) => setDrafts((previous) => ({ ...previous, [item.id]: { value: event.target.value, version: item.quantityVersion } }))} /></Field>
+            <Button type="submit" disabled={busy || !drafts[item.id]?.value || Number(drafts[item.id]?.value) === item.quantity || drafts[item.id]?.version !== item.quantityVersion}>Сохранить</Button>
             {drafts[item.id] ? <Button variant="ghost" disabled={busy} onClick={() => setDrafts((previous) => { const next = { ...previous }; delete next[item.id]; return next; })}>Отменить ввод</Button> : null}
-          </form></td> : null}
+            <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Свернуть</Button>
+          </form>}</td> : null}
         </tr>)}</tbody>
       </DataTable>
       {data.canReadHistory ? <Button disabled={busy} onClick={() => { void loadHistory(); }}>История количества</Button> : null}
       {data.canReadHistory && history?.accessRevision === accessRevision ? <ol className={styles.history}>{history.changes.length === 0 ? <li>Изменений пока нет.</li> : history.changes.map((change) => <li key={change.id}>
         <strong>{matSizeLabel(change)}: {change.beforeQuantity} → {change.afterQuantity}</strong>
-        <span>{new Date(change.occurredAt).toLocaleString('ru-RU')} · {change.actorName ?? 'Перенос прежних записей'}</span>
+        <span>{formatUiDate(change.occurredAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'} · {change.actorName ?? 'Перенос прежних записей'}</span>
         <span>Цена на момент изменения: {matMoney(change.replacementCostSnapshot)}</span>
       </li>)}</ol> : null}
     </> : null}

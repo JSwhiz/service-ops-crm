@@ -48,13 +48,13 @@ export function AuthenticatedAppShell({ children }: { children: React.ReactNode 
     if (!isLoading && !isAuthenticated) router.replace('/login');
   }, [isAuthenticated, isLoading, router]);
 
-  if (isLoading) return <div style={{ padding: 24 }}>Загрузка...</div>;
+  if (isLoading) return <div role="status" style={{ padding: 24 }}>Загрузка...</div>;
   if (!isAuthenticated || !user) return null;
 
   return (
     <CreateDraftProvider userId={user.id}>
       <CreateNavigationProvider>
-        {capabilitiesRefreshError ? <main className="app-content">
+        {capabilitiesRefreshError ? <main className="app-content" data-access-recovery>
           <Surface padding="md" className="ui-stack ui-stack--md">
             <Alert tone="warning" role="alert">Не удалось проверить актуальные права. Данные и действия временно скрыты; личные черновики сохранены.</Alert>
             {recoveryError ? <Alert tone="danger" role="alert">{recoveryError}</Alert> : null}

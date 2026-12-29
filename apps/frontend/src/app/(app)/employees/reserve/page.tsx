@@ -1,3 +1,4 @@
+import { workspacePeople } from '@/shared/config/workspace';
 import Link from 'next/link';
 import React from 'react';
 
@@ -7,7 +8,13 @@ import { PageHeader } from '@/shared/ui/foundation';
 
 export default function EmployeesReservePage(): React.JSX.Element {
   return (
-    <div className={styles.page}>
+    <div data-people={workspacePeople ? "reserve" : undefined} className={styles.page}>
+      {workspacePeople ? (
+        <div className="ws-registry-heading">
+          <h1 className="ws-module-title">Резерв кандидатов</h1>
+          <Link href="/employees">К реестру</Link>
+        </div>
+      ) : <>
       <PageHeader title="Сотрудники" />
       <nav className={styles.registryNav} aria-label="Разделы реестра">
         <Link href="/employees">Все</Link>
@@ -17,6 +24,7 @@ export default function EmployeesReservePage(): React.JSX.Element {
         <Link href="/employees?archiveState=archived">Архив</Link>
         <Link href="/employees/reserve" aria-current="page">Резерв</Link>
       </nav>
+      </>}
       <CandidateRegistry fixedType="reserve" />
     </div>
   );

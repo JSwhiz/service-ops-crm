@@ -27,6 +27,8 @@ export interface PositionDraft {
   headcount: string;
   requiredPerShift: string;
   preset: string;
+  // Preserve a saved cycle when only dates, times or assignments change.
+  savedCycle?: boolean[];
   cycle: boolean[];
   weekdays: number[];
   anchorDate: string;
@@ -89,6 +91,10 @@ export function newPositionDraft(): PositionDraft {
 export function positionPayload(value: PositionDraft): CreatePositionInput {
   if (!value.name.trim()) throw new Error('Укажите название позиции.');
   if (!value.effectiveDate) throw new Error('Укажите дату начала действия графика.');
+  if (value.preset === 'weekly' ? !value.weekdays.length : !value.cycle.length) throw new Error('Выберите рабочие дни или задайте цикл.');
+  const dates = value.exceptions.map(item => item.date);
+  if (dates.some(date => !date)) throw new Error('Укажите дату каждого исключения.');
+  if (new Set(dates).size !== dates.length) throw new Error('Одна дата указана в исключениях дважды.');
   const integer = (input: string, label: string, min: number, max: number): number => {
     const number = Number(input);
     if (input.trim() === '' || !Number.isInteger(number) || number < min || number > max) throw new Error(`Проверьте поле «${label}».`);
@@ -100,16 +106,25 @@ export function positionPayload(value: PositionDraft): CreatePositionInput {
     ...(value.requiredPerShift.trim() === '' ? {} : { requiredPerShift: integer(value.requiredPerShift, 'Нужно одновременно на смене', 1, 10000) }),
     effectiveFrom: value.effectiveDate,
     template: {
-      kind: value.preset === 'weekly' ? 'weekly' : value.preset === 'custom' ? 'custom' : 'cycle',
+      kind: value.preset === 'weekly' ? 'weekly' :
+        value.preset === 'custom' && value.savedCycle?.join() !== value.cycle.join() ? 'custom' : 'cycle',
       ...(value.preset === 'weekly' ? { weekdays: value.weekdays } : { anchorDate: value.anchorDate || null, sequence: value.cycle }),
       exceptions: value.exceptions,
     },
     groups: value.groups.map((group) => {
       if (!group.name.trim()) throw new Error('Укажите название каждой группы.');
+      const lastEnd = new Map<string,string>();
+      for (const a of [...group.assignments].sort((a,b)=>a.startDate.localeCompare(b.startDate))) {
+        if (a.startDate && (lastEnd.get(a.employeeId) ?? '') >= a.startDate) throw new Error('Пересекаются назначения в группе «'+group.name+'» у сотрудника '+a.employeeName+'.');
+        lastEnd.set(a.employeeId,a.endDate||'9999-12-31');
+      }
       return {
         key: group.key, name: group.name.trim(), offsetDays: integer(group.offset, 'Сдвиг группы', -3660, 3660),
         timeRanges: group.intervals.map((interval) => {
           if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(interval.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(interval.end)) throw new Error('Укажите время в формате ЧЧ:ММ.');
+          if (interval.nextDay ? interval.end > interval.start : interval.end <= interval.start) {
+            throw new Error('Проверьте время в группе «'+group.name+'». Смена должна длиться от минуты до суток. Для ночной смены укажите переход на следующий день.');
+          }
           return { key: interval.key, start: interval.start, end: interval.end, endDayOffset: interval.nextDay ? 1 : 0, contourId: interval.contourId };
         }),
         assignments: group.assignments.map((assignment) => {
@@ -127,6 +142,7 @@ export function revisionDraft(clientKey: string, revision: ScheduleRevision, emp
   return {
     key: clientKey, name: revision.name, headcount: revision.headcount === null ? '' : String(revision.headcount),
     requiredPerShift: String(revision.requiredPerShift), preset: revision.template.kind === 'weekly' ? 'weekly' : 'custom',
+    savedCycle: revision.template.kind === 'cycle' ? revision.template.sequence : undefined,
     cycle: revision.template.sequence ?? [], weekdays: revision.template.weekdays ?? [],
     anchorDate: revision.template.anchorDate ?? '', effectiveDate: '', intervals,
     exceptions: revision.template.exceptions ?? [],

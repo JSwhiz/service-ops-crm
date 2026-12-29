@@ -7,6 +7,9 @@ import type { LeadershipDashboardResponse } from '@/entities/dashboard/model/das
 import { formatOrderDeadline } from '@/entities/one-time-order/model/order-deadline';
 import { getTaskById } from '@/entities/task/api/task-client';
 import type { TaskItem } from '@/entities/task/model/task.types';
+import { workspaceShell } from '@/shared/config/workspace';
+import { useWorkspaceLayer } from '@/shared/ui/app-shell/use-workspace-layer';
+import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { Drawer } from '@/shared/ui/overlays';
 
 import styles from './leadership-preview-drawer.module.css';
@@ -20,6 +23,7 @@ export interface LeadershipSummaryPreview {
   eyebrow: string;
   title: string;
   subtitle?: string;
+  destinations?: { id: string; href: string; label: string; detail: string }[];
   facts?: Array<{ label: string; value: string }>;
   href: string;
   actionLabel?: string;
@@ -115,6 +119,19 @@ function TaskSignalFacts({ item }: { item: Extract<LeadershipPreviewTarget, { ki
   );
 }
 
+export function useDashboardPreview() {
+  const layers = useWorkspaceLayer(useAccessRevision(), !workspaceShell);
+  const [target, setTarget] = useState<LeadershipPreviewTarget | null>(null);
+  const visible = !workspaceShell || layers.layer === 'dashboard-preview';
+  function select(next: LeadershipPreviewTarget | null) {
+    setTarget(next);
+    if (!workspaceShell) return;
+    if (next) layers.open('dashboard-preview');
+    else layers.close();
+  }
+  return [visible ? target : null, select] as const;
+}
+
 export function LeadershipPreviewDrawer({ target, onClose }: Props): React.JSX.Element | null {
   if (!target) return null;
 
@@ -149,11 +166,11 @@ export function LeadershipPreviewDrawer({ target, onClose }: Props): React.JSX.E
       }}
       footer={
         <div className={styles.actions}>
-          {target.kind === 'object' ? <Link className={styles.secondary} href="/objects">Все объекты</Link> : null}
-          {isTask ? <Link className={styles.secondary} href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">Мои задачи</Link> : null}
-          {target.kind === 'order' ? <Link className={styles.secondary} href="/one-time-orders/attention">Горящие заказы</Link> : null}
-          {target.kind === 'summary' && target.item.secondaryHref ? <Link className={styles.secondary} href={target.item.secondaryHref}>{target.item.secondaryLabel ?? 'Открыть раздел'}</Link> : null}
-          <Link className={styles.primary} href={fullHref}>{target.kind === 'summary' ? target.item.actionLabel ?? 'Открыть выборку →' : 'Открыть полностью →'}</Link>
+          {target.kind === 'object' ? <Link replace={workspaceShell} className={styles.secondary} href="/objects">Все объекты</Link> : null}
+          {isTask ? <Link replace={workspaceShell} className={styles.secondary} href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc">Мои задачи</Link> : null}
+          {target.kind === 'order' ? <Link replace={workspaceShell} className={styles.secondary} href="/one-time-orders/attention">Горящие заказы</Link> : null}
+          {target.kind === 'summary' && target.item.secondaryHref ? <Link replace={workspaceShell} className={styles.secondary} href={target.item.secondaryHref}>{target.item.secondaryLabel ?? 'Открыть раздел'}</Link> : null}
+          <Link replace={workspaceShell} className={styles.primary} href={fullHref}>{target.kind === 'summary' ? target.item.actionLabel ?? 'Открыть выборку →' : 'Открыть полностью →'}</Link>
         </div>
       }
     >
@@ -185,6 +202,11 @@ export function LeadershipPreviewDrawer({ target, onClose }: Props): React.JSX.E
         </>
       ) : (
         <>
+          {target.item.destinations?.map(row => (
+            <Link replace={workspaceShell} key={row.id} href={row.href} className={styles.fact}>
+              <span>{row.label}</span><strong>{row.detail} →</strong>
+            </Link>
+          ))}
           {(target.item.facts ?? []).map((fact) => (
             <div className={styles.fact} key={`${fact.label}-${fact.value}`}><span>{fact.label}</span><strong>{fact.value}</strong></div>
           ))}

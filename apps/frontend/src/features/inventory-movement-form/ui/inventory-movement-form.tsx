@@ -11,7 +11,7 @@ import type {
   InventoryOneTimeOrderReference,
 } from '@/entities/inventory/model/inventory.types';
 import { getInventoryItemById, listInventoryObjectReferenceOptions } from '@/entities/inventory/api/inventory-client';
-import { INVENTORY_MOVEMENT_TYPE_OPTIONS } from '@/shared/lib/inventory-presentation';
+import { INVENTORY_MOVEMENT_TYPE_OPTIONS, formatInventoryQuantity } from '@/shared/lib/inventory-presentation';
 import { ApiError } from '@/shared/api/fetcher';
 import { MediaActionPicker } from '@/shared/ui/media-entry/media-action-picker';
 import { PendingMediaList } from '@/shared/ui/media-entry/pending-media-list';
@@ -138,6 +138,17 @@ export function InventoryMovementForm({
   const [isSaving, setIsSaving] = useState(false);
   const [singleMovementId, setSingleMovementId] = useState<string | undefined>();
   const submitLock = useRef(false);
+  const uploaded = useRef(new Map<string, Set<File>>());
+  const attachRemaining = async (id: string) => {
+    const done = uploaded.current.get(id) ?? new Set<File>();
+    uploaded.current.set(id, done);
+    for (const file of pendingEvidence) {
+      if (done.has(file)) continue;
+      await onAttachEvidence(id, [file]);
+      done.add(file);
+    }
+    uploaded.current.delete(id);
+  };
   useEffect(() => { if (strictScope && scopeReady) setError(null); }, [strictScope, scopeReady]);
 
   const supportsObjectRelation =
@@ -166,6 +177,7 @@ export function InventoryMovementForm({
   const lines = supportsMultipleItems ? issueLines : [{ inventoryItemId, quantity, movementId: singleMovementId }];
   const scopeError = strictScope ? strictMovementError(scope, lines) : null;
   const hasCreatedRows = Boolean(singleMovementId) || issueLines.some((line) => Boolean(line.movementId));
+  const missingPrice = movementType === 'receipt' && !singleMovementId && !unitPrice.trim();
   const fieldsLocked = isSaving || isCheckingAccess || hasCreatedRows;
   const canCheckObjectIssue = strictScope && movementType === 'issue_to_object';
   const canCheckAccess = movementType === 'receipt' || canCheckObjectIssue;
@@ -234,7 +246,7 @@ export function InventoryMovementForm({
       style={{ display: 'grid', gap: 16 }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (submitLock.current || isSaving || isCheckingAccess || accessDenial || (strictScope ? scopeError !== null : !canCreateMovement)) return;
+        if (submitLock.current || missingPrice || isSaving || isCheckingAccess || accessDenial || (strictScope ? scopeError !== null : !canCreateMovement)) return;
         submitLock.current = true;
         const accessGeneration = getAccessGeneration();
         setIsSaving(true);
@@ -288,7 +300,7 @@ export function InventoryMovementForm({
                 }
                 if (pendingEvidence.length) {
                   attachingEvidence = true;
-                  await onAttachEvidence(movementId, pendingEvidence);
+                  await attachRemaining(movementId);
                   attachingEvidence = false;
                 }
                 setIssueLines((current) => current.filter((entry) => entry.key !== line.key));
@@ -313,7 +325,7 @@ export function InventoryMovementForm({
               }
               if (pendingEvidence.length) {
                 attachingEvidence = true;
-                await onAttachEvidence(movementId, pendingEvidence);
+                await attachRemaining(movementId);
                 attachingEvidence = false;
               }
               setSingleMovementId(undefined);
@@ -337,6 +349,10 @@ export function InventoryMovementForm({
               setAccessDenial(completed > 0 ? `Создано движений: ${completed}. ${reason} ${draft}` : `${reason} ${draft}`);
               return;
             }
+            if (attachingEvidence) {
+              setError('Движение уже записано. Проверьте вложения и продолжите загрузку. Успешные файлы повторно не отправятся.');
+              return;
+            }
             setError(completed > 0
               ? `Создано движений: ${completed}. Оставшиеся позиции не потеряны в форме. ${getErrorMessage(submitError, 'Не удалось завершить операцию.')}`
               : getErrorMessage(submitError, 'Не удалось создать движение.'));
@@ -347,7 +363,7 @@ export function InventoryMovementForm({
         })();
       }}
     >
-      <div style={{ fontWeight: 600 }}>Новое движение</div>
+      <div className="movement-form-heading" style={{ fontWeight: 600 }}>Новое движение</div>
 
       <div
         style={{
@@ -363,7 +379,7 @@ export function InventoryMovementForm({
               return (
                 <Surface padding="sm" key={line.key} style={{ display: 'grid', gap: 10 }}>
                   <div className="ui-section-header">
-                    <strong>Позиция {index + 1}{line.movementId ? ' · движение создано, ожидает подтверждения' : ''}</strong>
+                    <strong>Позиция {index + 1}{line.movementId ? ' · движение создано, осталось прикрепить файлы' : ''}</strong>
                     {!line.movementId && issueLines.length > 1 ? <Button disabled={isSaving || isCheckingAccess} onClick={() => setIssueLines((current) => current.filter((entry) => entry.key !== line.key))}>Убрать</Button> : null}
                   </div>
                   {line.movementId ? <div className="ui-text-muted">Операция уже записана. Повторная отправка не создаст дубликат.</div> : (
@@ -374,8 +390,9 @@ export function InventoryMovementForm({
                           {items.filter((item) => item.id === line.inventoryItemId || !issueLines.some((other) => other.key !== line.key && other.inventoryItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.category}</option>)}
                         </Select>
                       </Field>
-                      <Field label="Количество">
-                        <input type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setIssueLines((current) => current.map((entry) => entry.key === line.key ? { ...entry, quantity: event.target.value } : entry))} required disabled={isSaving || isCheckingAccess || Boolean(line.movementId)} />
+                      <Field label={selectedItem ? 'Количество, ' + selectedItem.unit : 'Количество'}
+          description={selectedItem ? 'На складе ' + formatInventoryQuantity(selectedItem.currentStock, selectedItem.unit) : undefined}>
+                        <input type="number" inputMode="decimal" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setIssueLines((current) => current.map((entry) => entry.key === line.key ? { ...entry, quantity: event.target.value } : entry))} required disabled={isSaving || isCheckingAccess || Boolean(line.movementId)} />
                       </Field>
                       <div><div className="ui-text-muted">Цена</div><div>{selectedLineItem?.currentUnitPrice == null ? 'Не указана' : `${selectedLineItem.currentUnitPrice.toLocaleString('ru-RU')} ₽ / ${selectedLineItem.unit}`}</div></div>
                     </div>
@@ -433,9 +450,10 @@ export function InventoryMovementForm({
           </Select>
         </Field>
 
-        {!supportsMultipleItems ? <Field label="Количество">
+        {!supportsMultipleItems ? <Field label={selectedItem ? 'Количество, ' + selectedItem.unit : 'Количество'}
+          description={selectedItem ? 'На складе ' + formatInventoryQuantity(selectedItem.currentStock, selectedItem.unit) : undefined}>
    <input
-            type="number"
+            type="number" inputMode="decimal"
             min="0.001"
             step="0.001"
             value={quantity}
@@ -448,7 +466,7 @@ export function InventoryMovementForm({
         {movementType === 'receipt' ? (
           <Field label="Цена за единицу">
             <input
-              type="number"
+              type="number" inputMode="decimal"
               min="0"
               step="0.01"
               value={unitPrice}
@@ -460,7 +478,7 @@ export function InventoryMovementForm({
         ) : (
           <div>
             <div className="ui-text-muted">
-              Максимальная цена применённых приходов
+              Цена последнего прихода
             </div>
             <div>
               {selectedItem?.currentUnitPrice === null ||
@@ -614,8 +632,8 @@ export function InventoryMovementForm({
             Проверить доступ
           </Button>
         ) : null}
-        <Button variant="primary" type="submit" disabled={isSaving || isCheckingAccess || Boolean(accessDenial) || (strictScope ? scopeError !== null : !canCreateMovement) || (supportsMultipleItems && issueLines.some((line) => !line.inventoryItemId || (!line.movementId && Number(line.quantity) < 0.001)))}>
-          {isSaving ? 'Сохраняем...' : supportsMultipleItems ? `Создать движений: ${issueLines.length}` : 'Создать движение'}
+        <Button variant="primary" type="submit" disabled={missingPrice || isSaving || isCheckingAccess || Boolean(accessDenial) || (strictScope ? scopeError !== null : !canCreateMovement) || (supportsMultipleItems && issueLines.some((line) => !line.inventoryItemId || (!line.movementId && Number(line.quantity) < 0.001)))}>
+          {isSaving ? 'Сохраняем...' : singleMovementId ? 'Продолжить прикрепление' : hasCreatedRows ? 'Продолжить выдачу' : supportsMultipleItems ? `Создать движений: ${issueLines.length}` : 'Создать движение'}
         </Button>
       </div>
     </form>

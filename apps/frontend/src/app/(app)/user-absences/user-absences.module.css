@@ -560,3 +560,92 @@
     min-height: 44px;
   }
 }
+
+.weekBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between; padding-block: 8px; }
+.weekBar button { min-width: 44px; min-height: 44px; padding: 6px 10px; }
+.weekBar strong { font-size: 13px; }
+.gridScroll[data-week] .calendarGrid { width: 100%; }
+.gridScroll[data-week] :is(.personHeader,.personCell) { width: 34%; min-width: 0; padding: 6px 4px; overflow-wrap: anywhere; }
+.gridScroll[data-week] :is(.dayHeader,.dayCell) { width: auto; min-width: 0; padding: 0; }
+.gridScroll[data-week] .event { min-height: 44px; font-size: 11px; text-align: center; }
+.gridScroll[data-week] .addDay { opacity: 1; }
+
+@media (max-width: 760px) {
+  :global([data-module=user-absences]) .summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 8px;
+    border: 0;
+    background: var(--ui-canvas);
+    padding: 8px 10px;
+  }
+  :global([data-module=user-absences]) .summaryItem { align-items: baseline; gap: 6px; }
+  :global([data-module=user-absences]) .summaryItem strong { font-size: 16px; }
+  :global([data-module=user-absences]) .summaryItem span { font-size: 12px; line-height: 1.35; }
+}
+
+.person { display: flex; align-items: center; gap: 10px; text-align: left; }
+.person > div { min-width: 0; }
+.weekBar { justify-content: flex-start; }
+.weekBar a { font-size: 13px; display: inline-flex; min-height: 44px; align-items: center; }
+.weekBar button:nth-of-type(3) { margin-left: auto; }
+.gridScroll[data-week] .calendarGrid { table-layout: fixed; }
+.gridScroll[data-week] :is(th,td) { border-inline: 0; height: 54px; }
+.gridScroll[data-week] .personCell strong { white-space: normal; overflow-wrap: anywhere; }
+.gridScroll[data-week] .personCell small { overflow: hidden; text-overflow: ellipsis; }
+.gridScroll[data-week] .addDay { color: var(--ui-text-secondary); min-height: 44px; }
+.gridScroll[data-single] :is(.personCell,.personHeader) { width: 64%; }
+.gridScroll[data-single] .event { font-size: 13px; }
+.dayPicker { display: flex; border-bottom: 1px solid var(--ui-border); padding: 4px 0 8px; }
+.dayPicker button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 calc(100% / 7);
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-text-secondary);
+  background: var(--ui-surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+.dayPicker strong { font-size: 15px; }
+.dayPicker button[aria-current] { color: var(--ui-accent); }
+.dayPicker button[aria-pressed=true] { background: var(--ui-accent); color: var(--ui-surface); }
+:global([data-module=user-absences]) .filters > .searchField { order: -1; flex-grow: 2; max-width: none; }
+:global([data-module=user-absences]) .filters input[type=search]:not(:focus) {
+  background: var(--ui-canvas);
+  border-color: transparent;
+  border-radius: 24px;
+}
+@media (max-width: 1000px) {
+  :global([data-module=user-absences]) .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
+  :global([data-module=user-absences]) .filters > div { max-width: none; width: 100%; }
+  :global([data-module=user-absences]) .searchField { grid-column: 1 / -1; }
+  .weekBar { justify-content: space-between; gap: 0; }
+  .weekBar button:nth-of-type(3) { margin: 0; }
+}
+:global([data-module=user-absences]) .calendarSurface { border: 0; border-radius: 0; overflow: visible; }
+:global([data-module=user-absences]) .toolbar :global(.ui-field__label),
+:global([data-module=user-absences]) .periodControls > div > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:global([data-module=user-absences]) .filters :global(.searchable-select__trigger):not(:focus-visible):not(:hover):not([aria-expanded=true]),
+:global([data-module=user-absences]) .periodControls > div > div:first-of-type:not(:focus-within),
+.weekBar button:not(:hover):not(:focus-visible) { border-color: transparent; }
+:global([data-module=user-absences]) .periodControls button { min-height: 44px; }
+.gridScroll[data-week] .dayCell { text-align: center; color: var(--ui-text-tertiary); }
+.gridScroll[data-week] :is(.dayHeader,.dayCell,.personCell,.personHeader) { border-inline: 0; }
+.gridScroll[data-week] .dayHeader > * { display: inline; margin-inline: 2px; }
+@media (max-width: 760px) {
+  :global([data-module=user-absences]) .periodControls,
+  :global([data-module=user-absences]) .periodControls > div { grid-column: 1 / -1; width: 100%; }
+  :global([data-module=user-absences]) .periodControls > div > div:first-of-type { width: 100%; justify-content: space-between; }
+  .weekBar > button { padding: 2px 6px; font-size: 13px; }
+  .weekBar strong { font-size: 12px; }
+  .weekBar { padding-block: 0 6px; }
+}

@@ -12,3 +12,6 @@
   .footer { flex-direction: column-reverse; }
   .footer > * { width: 100%; }
 }
+
+.form[data-workspace-form] .fields { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+ .form[data-workspace-form] .cost { max-width: none; }

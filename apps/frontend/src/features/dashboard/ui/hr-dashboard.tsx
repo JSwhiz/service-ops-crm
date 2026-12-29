@@ -1,5 +1,8 @@
 'use client';
 
+import { moscowDateKey } from '@/shared/ui/date-picker/date-input';
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import React, { useEffect, useState } from 'react';
 
 import { getHrDashboard } from '@/entities/dashboard/api/dashboard-client';
@@ -8,6 +11,7 @@ import { useAuth } from '@/shared/auth/use-auth';
 import { getUserGreetingName } from '@/shared/lib/display-name';
 
 import {
+  DashboardHeading,
   DashboardEmpty,
   DashboardLoadState,
   DashboardKpi,
@@ -20,7 +24,7 @@ import {
 } from './dashboard-primitives';
 import {
   LeadershipPreviewDrawer,
-  type LeadershipPreviewTarget,
+  useDashboardPreview,
 } from './leadership-preview-drawer';
 import styles from './operation-manager-dashboard.module.css';
 
@@ -46,13 +50,12 @@ export function HrDashboard(): React.JSX.Element {
   const [data, setData] = useState<HrDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [preview, setPreview] = useState<LeadershipPreviewTarget | null>(null);
+  const [preview, setPreview] = useDashboardPreview();
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     setLoading(true);
-    setPreview(null);
     void getHrDashboard()
       .then((response) => { if (!cancelled) setData(response); })
       .catch(() => { if (!cancelled) setData(null); })
@@ -62,35 +65,42 @@ export function HrDashboard(): React.JSX.Element {
 
   if (!data) return <DashboardLoadState loading={loading} onRetry={() => setLoadAttempt(attempt => attempt + 1)} />;
 
+  const highlighted = new Set(data.attention.items.filter(item => item.kind === 'task').map(item => item.entityId));
+  const remainingTasks = workspaceOperations ? data.tasks.items.filter(task => !highlighted.has(task.id)) : data.tasks.items;
   const name = user ? getUserGreetingName(user) : '';
 
   return (
     <>
-      <div className={styles.root}>
-        <section className={styles.intro}>
+      <div className={styles.root} data-ops={workspaceOperations ? 'dashboard' : undefined}>
+        {workspaceOperations ? <DashboardHeading generatedAt={data.generatedAt}
+          title={name ? `${greeting()}, ${name}` : greeting()} /> : <section className={styles.intro}>
           <div>
             <h1>{greeting()}{name ? `, ${name}` : ''}</h1>
             <p>{loading ? 'Обновляем кадровую сводку…' : data?.attention.total ? `${data.attention.total} кадровых вопросов требуют внимания` : 'На сегодня срочных кадровых вопросов нет'}</p>
           </div>
           <span className={`${styles.health} ${data?.attention.total ? styles.healthAttention : ''}`}><i />{loading ? 'Обновление' : data?.attention.total ? 'Есть приоритеты' : 'Спокойный контур'}</span>
-        </section>
+        </section>}
 
         <DashboardSummaryStrip label="Сегодня">
           <DashboardMetric value={data?.today.activeEmployees ?? '—'} label="активных сотрудников" href="/employees?archiveState=active" />
           <DashboardMetric value={data?.today.employeesWithoutObject ?? '—'} label="без объекта" alert={Boolean(data?.today.employeesWithoutObject)} href="/employees?archiveState=active&hasActiveObjectAssignment=false" />
           <DashboardMetric value={data?.today.newCandidates ?? '—'} label="новых кандидатов" href="/candidates?status=new" />
-          <DashboardMetric value={data?.today.overdueCandidateSla ?? '—'} label="просрочено SLA" alert={Boolean(data?.today.overdueCandidateSla)} href="/candidates?sla=overdue" />
+          <DashboardMetric value={data?.today.overdueCandidateSla ?? '—'} label="просрочено SLA" alert={Boolean(data?.today.overdueCandidateSla)} href={workspaceOperations ? '/candidates?slaState=overdue' : '/candidates?sla=overdue'} />
           <DashboardMetric value={data?.today.userAbsencesToday ?? '—'} label="отсутствуют сегодня" href="/user-absences?period=today" />
-          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="моих задач" href="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" />
+          <DashboardMetric value={data?.today.myTasksToday ?? '—'} label="задач со сроком сегодня" href={`/tasks?mode=assigned&openDueOn=${moscowDateKey(new Date(data.generatedAt))}&sortBy=dueAt&sortDirection=asc`} />
         </DashboardSummaryStrip>
 
         <div className={styles.grid}>
           <div className={styles.column}>
             <div className={styles.wide}>
-              <DashboardPanel title="Требует внимания" count={data?.attention.total ?? 0}>
+              <DashboardPanel title="Требует внимания" previewCount={workspaceOperations ? data.attention.items.length : undefined} count={data?.attention.total ?? 0}>
                 <DashboardRows>
                   {loading ? <DashboardEmpty>Загружаем сигналы…</DashboardEmpty> : (data?.attention.items ?? []).length === 0 ? <DashboardEmpty><strong>Нет срочных вопросов</strong></DashboardEmpty> : (data?.attention.items ?? []).map((item) => (
                     <DashboardRow key={item.id} badge={item.badge} tone={item.tone} title={item.title} subtitle={item.subtitle} meta={item.meta} onClick={() => {
+                      if (workspaceOperations && item.kind === 'task' && item.entityId) {
+                        const task = data.tasks.items.find(candidate => candidate.id === item.entityId);
+                        if (task) { setPreview({ kind: 'task', item: task }); return; }
+                      }
                       const href = item.kind === 'candidate_sla' && item.entityId
                         ? `/candidates/${item.entityId}`
                         : item.kind === 'task' && item.entityId
@@ -111,7 +121,7 @@ export function HrDashboard(): React.JSX.Element {
               <DashboardKpiGrid columns={3}>
                 <DashboardKpi value={data?.candidates.newCount ?? '—'} label="Новые" href="/candidates?status=new" />
                 <DashboardKpi value={data?.candidates.inProgressCount ?? '—'} label="В работе" href="/candidates?status=in_progress" />
-                <DashboardKpi value={data?.candidates.overdueSlaCount ?? '—'} label="SLA просрочено" href="/candidates?sla=overdue" />
+                <DashboardKpi value={data?.candidates.overdueSlaCount ?? '—'} label="SLA просрочено" href={workspaceOperations ? '/candidates?slaState=overdue' : '/candidates?sla=overdue'} />
               </DashboardKpiGrid>
               <DashboardRows>
                 {(data?.candidates.items ?? []).map((candidate) => (
@@ -156,7 +166,9 @@ export function HrDashboard(): React.JSX.Element {
 
             <DashboardPanel title="Мои задачи" count={data?.tasks.totalRelevant ?? 0} actionHref="/tasks?mode=assigned&sortBy=dueAt&sortDirection=asc" actionLabel="В реестр →">
               <DashboardRows>
-                {(data?.tasks.items ?? []).length === 0 && !loading ? <DashboardEmpty>Ближайших задач нет.</DashboardEmpty> : (data?.tasks.items ?? []).map((task) => (
+                {remainingTasks.length === 0 && !loading ? <DashboardEmpty>
+                  {data.tasks.items.length ? 'Задачи показаны в разделе «Требует внимания».' : 'Ближайших задач нет.'}
+                </DashboardEmpty> : remainingTasks.map((task) => (
                   <DashboardRow key={task.id} badge="Моя" tone={task.isOverdue ? 'danger' : 'neutral'} title={task.title} subtitle={task.targetName || 'Без привязки'} meta={task.dueAt ? new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: 'short' }).format(new Date(task.dueAt)) : 'Без срока'} onClick={() => setPreview({ kind: 'task', item: task })} />
                 ))}
               </DashboardRows>

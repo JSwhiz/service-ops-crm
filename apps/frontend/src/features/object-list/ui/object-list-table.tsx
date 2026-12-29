@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { objectDesignation } from '@/entities/object/lib/object-designation';
 import React, { useEffect, useState } from 'react';
 
 import type {
@@ -14,7 +15,8 @@ import { getUserDisplayName } from '@/shared/lib/display-name';
 import { DataTable } from '@/shared/ui/data-table/data-table';
 
 import styles from './object-list-table.module.css';
-import { ChevronRightIcon } from '@/shared/ui/icons/icons';
+import { workspaceRegistry, useRegistryPhone } from './workspace';
+import { ChevronRightIcon, PreviewIcon } from '@/shared/ui/icons/icons';
 import { Button, IconButton } from '@/shared/ui/foundation';
 import { SearchableSelect } from '@/shared/ui/searchable-select/searchable-select';
 import { SortableHeader } from '@/shared/ui/data-table/sortable-header';
@@ -77,7 +79,10 @@ const REPORT_LABELS = {
 function renderTodaySignal(signal: ObjectRegistrySignal, now: Date): React.JSX.Element {
   const { attendance, report, reportNeedsAttention } = classifyObjectRegistrySignal(signal, now);
   return (
-    <span className={styles.signals}>
+    <span className={styles.signals} data-state={
+      attendance === 'missing' || reportNeedsAttention ? 'due'
+        : (attendance === 'submitted' || attendance === 'not_required') && report === 'submitted' ? 'done' : undefined
+    }>
       <span className={styles.todaySignal} data-attention={attendance === 'missing'}>{ATTENDANCE_LABELS[attendance]}</span>
       <span className={styles.todaySignal} data-attention={reportNeedsAttention}>{REPORT_LABELS[report]}</span>
     </span>
@@ -98,6 +103,29 @@ const COMPACT_SORT_OPTIONS = [
   ['createdAt:desc', 'Сначала новые'], ['createdAt:asc', 'Сначала старые'],
 ] as const;
 
+const sortOptions = COMPACT_SORT_OPTIONS.map(([value, label]) => ({ value, label }));
+
+export function ObjectSort({
+  sortBy, sortDirection, onSortChange,
+}: Pick<ObjectListTableProps, 'sortBy' | 'sortDirection' | 'onSortChange'>): React.JSX.Element {
+  return (
+    <SearchableSelect
+      label="Сортировка"
+      hideLabel
+      clearable={false}
+      searchable={false}
+      value={`${sortBy}:${sortDirection}`}
+      options={sortOptions}
+      onChange={value => {
+        const option = COMPACT_SORT_OPTIONS.find(([key]) => key === value);
+        if (!option) return;
+        const [field, direction] = option[0].split(':') as [ObjectSortField, 'asc' | 'desc'];
+        onSortChange(field, direction);
+      }}
+    />
+  );
+}
+
 export function ObjectListTable({
   items,
   signals,
@@ -108,6 +136,7 @@ export function ObjectListTable({
   onSortChange,
   registryKey,
 }: ObjectListTableProps): React.JSX.Element {
+  const phone = useRegistryPhone();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const previewItem = items.find(item => item.id === previewId) ?? null;
 
@@ -144,21 +173,21 @@ export function ObjectListTable({
     return <div className="ui-empty-state">Объекты не найдены.</div>;
   }
 
+  const previewButton = (item: ServiceObject) => (
+    <IconButton aria-label={`Быстрый просмотр объекта ${item.name}`} aria-expanded={previewId === item.id}
+      aria-haspopup="dialog" title="Быстрый просмотр"
+      onClick={(event) => openPreview(item.id, event.currentTarget)}>
+      {workspaceRegistry ? <PreviewIcon size={18} /> : <ChevronRightIcon />}
+    </IconButton>
+  );
+
   return (
-    <div className={styles.workspace}>
-      <div className={styles.compactSort}>
-        <SearchableSelect label="Сортировка" hideLabel clearable={false} searchable={false} value={`${sortBy}:${sortDirection}`}
-          options={COMPACT_SORT_OPTIONS.map(([value, label]) => ({ value, label }))}
-          onChange={value => {
-            const option = COMPACT_SORT_OPTIONS.find(([key]) => key === value);
-            if (option) {
-              const [field, direction] = option[0].split(':') as [ObjectSortField, 'asc' | 'desc'];
-              onSortChange(field, direction);
-            }
-          }} />
-      </div>
+    <div className={styles.workspace} data-pilot={workspaceRegistry || undefined}>
+      {!workspaceRegistry && <div className={styles.compactSort}>
+        <ObjectSort sortBy={sortBy} sortDirection={sortDirection} onSortChange={onSortChange} />
+      </div>}
       <div className={styles.listPane}>
-        <DataTable
+        {!phone && <DataTable
           label="Таблица объектов"
           className={`object-registry-table ${styles.table}`}
           frameClassName={`object-table-scroll ${styles.desktopTable}`}
@@ -178,6 +207,7 @@ export function ObjectListTable({
 
             <tbody>
               {items.map((item) => {
+                const designation = workspaceRegistry ? objectDesignation(item) : item.internalName;
                 const href = `/objects/${item.id}`;
                 const today = signals?.get(item.id);
                 const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : null;
@@ -185,10 +215,10 @@ export function ObjectListTable({
                 return (
                   <tr key={item.id} className={styles.row} data-selected={previewId === item.id}>
                     <td className={styles.objectCell}>
-                      <Link href={href} className={styles.objectLink}>{item.name}</Link>
-                      <div className={styles.primaryMeta} title={[item.internalName, item.address].filter(Boolean).join(' · ')}>
-                        {item.internalName ? <span className={styles.internalName}>{item.internalName}</span> : null}
-                        {item.internalName && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
+                      <Link href={href} title={workspaceRegistry ? item.name : undefined} className={styles.objectLink}>{item.name}</Link>
+                      <div className={styles.primaryMeta} title={[designation, item.address].filter(Boolean).join(' · ')}>
+                        {designation ? <span className={styles.internalName}>{designation}</span> : null}
+                        {designation && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
                         <span className={styles.addressText}>{item.address || 'Адрес не указан'}</span>
                       </div>
                       <ObjectStatus status={item.status} className={styles.compactStatus} />
@@ -217,20 +247,17 @@ export function ObjectListTable({
                       {shortDateFormatter.format(updatedAt)}
                     </td>
                     <td className={styles.previewCell}>
-                      <IconButton aria-label={`Быстрый просмотр объекта ${item.name}`} aria-expanded={previewId === item.id}
-                        aria-haspopup="dialog" title="Быстрый просмотр"
-                        onClick={(event) => openPreview(item.id, event.currentTarget)}>
-                        <ChevronRightIcon />
-                      </IconButton>
+                      {previewButton(item)}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
-        </DataTable>
+        </DataTable>}
 
-        <div className={styles.mobileList} role="list" aria-label="Список объектов">
+        {(!workspaceRegistry || phone) && <div className={styles.mobileList} role="list" aria-label="Список объектов">
           {items.map((item) => {
+            const designation = workspaceRegistry ? objectDesignation(item) : item.internalName;
             const today = signals?.get(item.id);
             const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : 'Не назначен';
 
@@ -238,30 +265,30 @@ export function ObjectListTable({
               <article className={styles.mobileItem} role="listitem" key={`mobile-${item.id}`}>
                 <div className={styles.mobileTopline}>
                   <div className={styles.mobileIdentity}>
-                    <strong>{item.name}</strong>
-                    <span>{[item.internalName, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
+                    <strong>{workspaceRegistry ? <Link className={styles.objectLink} href={`/objects/${item.id}`}>{item.name}</Link> : item.name}</strong>
+                    <span>{[designation, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
                   </div>
-                  <span className={styles.status} data-status={item.status}>
+                  {workspaceRegistry ? previewButton(item) : <span className={styles.status} data-status={item.status}>
                     <span className={styles.statusDot} aria-hidden="true" />
                     {getStatusLabel(item.status)}
-                  </span>
+                  </span>}
                 </div>
                 <div className={styles.mobileFacts}>
-                  <span><span>Ответственный</span><strong>{responsibleName}</strong></span>
+                  {workspaceRegistry && <ObjectStatus status={item.status} />}
+                  <span className={styles.responsible}><span>Ответственный</span><strong>{responsibleName}</strong></span>
                   <span><span>Команда</span><strong>{item.capabilities.canViewEmployees === false ? 'Недоступна' : `${item.employees.length} ${getEmployeeLabel(item.employees.length)}`}</strong></span>
                   {item.capabilities.canViewOperationalSections ? (
                     <span><span>Сегодня</span><strong>{today ? renderTodaySignal(today, now) : unavailableSignal}</strong></span>
                   ) : null}
                 </div>
-                <div className={styles.mobileActions}>
+                {!workspaceRegistry && <div className={styles.mobileActions}>
                   <Button aria-haspopup="dialog" aria-expanded={previewId === item.id} onClick={(event) => openPreview(item.id, event.currentTarget)}>Быстрый просмотр</Button>
                   <Link href={`/objects/${item.id}`}>Открыть карточку</Link>
-                </div>
+                </div>}
               </article>
             );
           })}
-        </div>
-
+        </div>}
       </div>
       <ObjectPreviewDrawer item={previewItem} onClose={closePreview} />
     </div>

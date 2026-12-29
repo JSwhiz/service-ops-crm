@@ -1,7 +1,9 @@
 'use client';
 
+import { workspaceResources } from '@/shared/config/workspace';
+import { formatUiDate } from '@/shared/lib/format-date';
 import Link from 'next/link';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ApiError } from '@/shared/api/fetcher';
 
 import type {
@@ -30,15 +32,18 @@ export function EquipmentMovementPanel({
   movements,
   objects,
   orders,
+  attachmentsPending,
   onCreateMovement,
 }: {
   unit: EquipmentUnit;
   movements: EquipmentMovement[];
   objects: ServiceObject[];
   orders: OneTimeOrderListItem[];
+  attachmentsPending: boolean;
   onCreateMovement: (params: CreateEquipmentMovementFormPayload) => Promise<void>;
 }): React.JSX.Element {
-  const [requestedMovementType, setMovementType] = useState('issue_to_object');
+  const submitting = useRef(false);
+  const [requestedMovementType, setMovementType] = useState('');
   const [toObjectId, setToObjectId] = useState('');
   const [toOneTimeOrderId, setToOneTimeOrderId] = useState('');
   const [comment, setComment] = useState('');
@@ -55,22 +60,26 @@ export function EquipmentMovementPanel({
       case 'send_to_repair': return unit.capabilities.canSendToRepair;
       case 'return_from_repair': return unit.capabilities.canReturnFromRepair;
       case 'mark_broken': return unit.capabilities.canMarkBroken;
-      case 'mark_lost': return unit.capabilities.canMarkLost ?? unit.capabilities.canMarkBroken;
+      case 'mark_lost': return unit.capabilities.canMarkLost === true;
       case 'writeoff': return unit.capabilities.canWriteoff;
     }
   });
   const movementType = allowedTypes.find((value) => value === requestedMovementType) ?? '';
   const requestedOperationUnavailable = !!requestedMovementType && !movementType;
 
+  const Frame = workspaceResources ? 'details' : 'div';
   return (
     <Stack gap="lg">
-      <AccessSnapshotBoundary key={unit.id} blocked={!canSubmit || allowedTypes.length === 0}>
+      {!attachmentsPending && <AccessSnapshotBoundary key={unit.id} blocked={!canSubmit || allowedTypes.length === 0}>
+        <Frame className={workspaceResources ? "ws-movement" : undefined} style={workspaceResources ? undefined : { display: 'contents' }}>
+          {workspaceResources && <summary className="ui-button ui-button--primary">Операция</summary>}
         <form
           className="ui-surface ui-surface--padded"
           style={{ display: 'grid', gap: 12 }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (isSaving || !canSubmit || !allowedTypes.some((type) => type === movementType)) return;
+            if (submitting.current || attachmentsPending || isSaving || !canSubmit || !allowedTypes.some((type) => type === movementType)) return;
+            submitting.current = true;
             setIsSaving(true);
             setSubmitError(null);
             const payload: CreateEquipmentMovementPayload = {
@@ -86,6 +95,9 @@ export function EquipmentMovementPanel({
               payload,
               evidenceFiles,
             }).then(() => {
+              setMovementType('');
+              setToObjectId('');
+              setToOneTimeOrderId('');
               setComment('');
               setEvidenceFiles([]);
             }).catch((failure: unknown) => {
@@ -93,18 +105,11 @@ export function EquipmentMovementPanel({
                 ? 'Нет доступа к этой операции. Черновик сохранён.'
                 : 'Не удалось записать операцию. Черновик сохранён.');
             }).finally(() => {
+              submitting.current = false;
               setIsSaving(false);
             });
           }}
         >
-          <div className="ui-section-header">
-            <div>
-              <div className="ui-section-title">Операция с оборудованием</div>
-              <div className="ui-section-subtitle">
-                Выдача, возврат, ремонт или списание оборудования.
-              </div>
-            </div>
-          </div>
           {requestedOperationUnavailable ? <Alert tone="warning" role="status">Выбранная операция «{getEquipmentMovementLabel(requestedMovementType)}» недоступна. Черновик сохранён. Выберите другую разрешённую операцию или дождитесь возврата доступа.</Alert> : null}
           <SearchableSelect label="Операция" value={movementType} onChange={setMovementType} placeholder="Выберите операцию" clearable={false} searchable={false} viewportAware disabled={isSaving} options={allowedTypes.map((type) => ({ value: type, label: getEquipmentMovementLabel(type) }))} />
           {movementType === 'issue_to_object' ? (
@@ -114,43 +119,52 @@ export function EquipmentMovementPanel({
             <SearchableSelect label="Заказ" value={toOneTimeOrderId} onChange={setToOneTimeOrderId} required viewportAware disabled={isSaving} placeholder="Выберите заказ" options={orders.map((order) => ({ value: order.id, label: order.title }))} />
           ) : null}
           <Field label="Комментарий">
-            <textarea value={comment} onChange={(event) => setComment(event.target.value)} rows={2} placeholder="Комментарий" />
+            <textarea disabled={isSaving} value={comment} onChange={(event) => setComment(event.target.value)} rows={2} placeholder="Комментарий" />
           </Field>
           <div style={{ display: 'grid', gap: 8 }}>
-            <div className="ui-text-muted">
-              Можно приложить фото или документы к операции.
-            </div>
+            <span className="ui-text-muted">Фото и документы</span>
             <MediaActionPicker
               disabled={isSaving || !canSubmit || allowedTypes.length === 0}
               onPick={async (file) =>
                 setEvidenceFiles((current) => [...current, file])
               }
             />
-            <PendingMediaList
+            {evidenceFiles.length > 0 && <PendingMediaList
               files={evidenceFiles}
               onRemove={(index) =>
                 setEvidenceFiles((current) =>
                   current.filter((_, currentIndex) => currentIndex !== index),
                 )
               }
-            />
+            />}
           </div>
           {submitError ? <Alert tone="warning" role="alert">{submitError}</Alert> : null}
           <div className="ui-inline">
-            <Button type="submit" variant="primary" pending={isSaving} disabled={!movementType || (movementType === 'issue_to_object' && !toObjectId) || (movementType === 'issue_to_one_time_order' && !toOneTimeOrderId)}>
+            <Button type="submit" variant="primary" pending={isSaving} disabled={attachmentsPending || !movementType || (movementType === 'issue_to_object' && !toObjectId) || (movementType === 'issue_to_one_time_order' && !toOneTimeOrderId)}>
               {isSaving ? 'Сохраняем...' : 'Записать операцию'}
             </Button>
           </div>
         </form>
-      </AccessSnapshotBoundary>
+        </Frame>
+      </AccessSnapshotBoundary>}
+      {unit.capabilities.canViewHistory && <>
+      {workspaceResources && <h2 className="ui-section-title">История оборудования</h2>}
 
       <div className="record-list local-scroll local-scroll--lg">
         {movements.length === 0 ? (
           <Surface padding="md">История пока пуста.</Surface>
         ) : (
           movements.map((movement) => (
-            <Surface padding="sm" key={movement.id} style={{ display: 'grid', gap: 8 }}>
-              <strong>{getEquipmentMovementLabel(movement.movementType)}</strong>
+            <details key={movement.id} className="gear-entry">
+              <summary>
+                <span><strong>{getEquipmentMovementLabel(movement.movementType)}</strong>
+                  <small>{[movement.fromObject?.name ?? movement.fromOneTimeOrder?.title,
+                    movement.toObject?.name ?? movement.toOneTimeOrder?.title].filter(Boolean).join(' → ')}{(movement.fromObject || movement.fromOneTimeOrder || movement.toObject || movement.toOneTimeOrder) && ' · '}{getUserDisplayName(movement.createdBy)}</small>
+                  {movement.status !== 'applied' && <small>{movement.status === 'pending_approval' ? 'Ждёт решения' : movement.status === 'cancelled' ? 'Отменено' : 'Отклонено'}</small>}
+                </span>
+                <time dateTime={movement.createdAt}>{formatUiDate(movement.createdAt, { timeZone: 'Europe/Moscow' })}</time>
+              </summary>
+            <Surface padding="sm"  style={{ display: 'grid', gap: 8 }}>
               <div className="ui-text-muted">
                 {movement.fromStatus ? (
                   <StatusBadge status={movement.fromStatus}>
@@ -165,7 +179,7 @@ export function EquipmentMovementPanel({
                 </StatusBadge>
               </div>
               <div className="ui-text-muted">
-                {new Date(movement.createdAt).toLocaleString('ru-RU')} ·{' '}
+                {formatUiDate(movement.createdAt, { timeZone: 'Europe/Moscow', time: true }) + ' МСК'} ·{' '}
                 {getUserDisplayName(movement.createdBy)}
               </div>
               <div className="ui-text-muted">
@@ -189,9 +203,11 @@ export function EquipmentMovementPanel({
               ) : null}
               <AttachmentPreviewList files={movement.attachments} emptyText="Файлы не приложены." />
             </Surface>
+            </details>
           ))
         )}
       </div>
+      </>}
     </Stack>
   );
 }

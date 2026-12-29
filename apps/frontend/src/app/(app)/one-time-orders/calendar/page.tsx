@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
 import React from 'react';
 
 import { OneTimeOrderCalendar } from '@/features/one-time-order-calendar/ui/one-time-order-calendar';
@@ -8,8 +9,8 @@ import calendarStyles from '@/features/one-time-order-calendar/ui/one-time-order
 
 export default function OneTimeOrderCalendarPage(): React.JSX.Element {
   return (
-    <div className={`ui-page ${calendarStyles.oneTimeCalendarPage}`}>
-      <BackLink href="/one-time-orders">Разовые заказы</BackLink>
+    <div data-orders={workspaceOrders ? "calendar" : undefined} className={`ui-page ${calendarStyles.oneTimeCalendarPage}`}>
+      {!workspaceOrders && <BackLink href="/one-time-orders">Разовые заказы</BackLink>}
       <OneTimeOrderCalendar />
     </div>
   );

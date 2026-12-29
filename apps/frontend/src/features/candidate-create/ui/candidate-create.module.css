@@ -5,3 +5,27 @@
   .footer > * { width: 100%; }
   .phoneArea { width: 100%; }
 }
+
+.workspace .phoneArea { width: 100%; }
+.workspace.workspace > fieldset { gap: 10px; padding-top: 12px; }
+.workspace.workspace > fieldset > legend { margin-bottom: 0; }
+.workspace.workspace > fieldset:first-of-type { padding-top: 0; }
+.workspace.workspace > fieldset:first-of-type > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.workspace.workspace > fieldset:first-of-type > div { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.workspace.workspace :global(.ui-section-title) { font-size: 15px; }
+
+.workspace.workspace > fieldset:not(:first-of-type) > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.workspace.workspace > fieldset { border: 0; padding-block: 0; }
+.workspace.workspace > fieldset :is(input,textarea) { font-size: 16px; }

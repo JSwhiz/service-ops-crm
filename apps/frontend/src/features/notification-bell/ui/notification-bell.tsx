@@ -1,9 +1,15 @@
 'use client';
 
+import Link from 'next/link';
+
+import { workspaceOperations } from '@/shared/config/workspace';
+
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 
-import { buildChatRealtimeUrl, listChatRooms } from '@/entities/chat/api/chat-client';
+import { useAuth } from '@/shared/auth/use-auth';
+import { subscribeChatRealtime } from '@/entities/chat/api/chat-realtime';
+import { listChatRooms } from '@/entities/chat/api/chat-client';
 import { dismissNotification, getNotificationUnreadCount, listNotifications, markAllNotificationsRead, markNotificationRead } from '@/entities/notification/api/notification-client';
 import type { AppNotification, NotificationListResponse } from '@/entities/notification/model/notification.types';
 import { ApiError, fetcher } from '@/shared/api/fetcher';
@@ -71,6 +77,7 @@ export function NotificationBell({ open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }): React.JSX.Element {
   const router = useRouter();
+  const { user } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -80,7 +87,8 @@ export function NotificationBell({ open, onOpenChange }: {
   const titleId = useId();
   const [hasNativeNotifications, setHasNativeNotifications] = useState(false);
   useOpenAccessRefresh(open || hasNativeNotifications, undefined, hasNativeNotifications);
-  const [count, setCount] = useState(0);
+  const [confirmedCount, setCount] = useState<number | null>(null);
+  const count = confirmedCount ?? 0;
   const [list, setList] = useState<NotificationListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [listFailure, setListFailure] = useState<ListRequest | null>(null);
@@ -302,9 +310,8 @@ export function NotificationBell({ open, onOpenChange }: {
   }, []);
 
   useEffect(() => {
+    if (!user?.id) return;
     let stopped = false;
-    let retryTimer: number | undefined;
-    let socket: WebSocket | null = null;
     const nativeNotifications = new Map<Notification, number>();
     setHasNativeNotifications(false);
     const closeNative = (notification: Notification): void => {
@@ -315,60 +322,49 @@ export function NotificationBell({ open, onOpenChange }: {
       if (!stopped && nativeNotifications.size === 0) setHasNativeNotifications(false);
       notification.close();
     };
-    const connect = (): void => {
+    const unsubscribe = subscribeChatRealtime(user.id, (message) => {
       if (stopped) return;
-      socket = new WebSocket(buildChatRealtimeUrl());
-      socket.onmessage = (message): void => {
-        if (stopped) return;
-        try {
-          const event = JSON.parse(String(message.data)) as {
-            type?: string;
-            payload?: AppNotification;
-          };
-          if (event.type !== 'notification.created' || !event.payload?.id) return;
-          const item = { ...event.payload, readAt: null };
-          void refreshCount();
-          if (!busyRef.current && !listLoading.current) refreshList();
-          if (!seenNotificationIds.current.has(item.id)) {
-            seenNotificationIds.current.add(item.id);
-            setToasts((current) => [...current, item].slice(-3));
-            window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== item.id)), 6_000);
-            if (document.hidden && browserNotificationsEnabled && window.Notification.permission === 'granted') {
-              const browserNotification = new window.Notification(item.title, { body: item.body ?? undefined });
-              const expiry = window.setTimeout(() => closeNative(browserNotification), 30_000);
-              nativeNotifications.set(browserNotification, expiry);
-              setHasNativeNotifications(true);
-              browserNotification.onclose = () => {
-                window.clearTimeout(expiry);
-                nativeNotifications.delete(browserNotification);
-                if (!stopped && nativeNotifications.size === 0) setHasNativeNotifications(false);
-              };
-              browserNotification.onclick = () => {
-                if (stopped || !nativeNotifications.has(browserNotification)) return;
-                window.focus();
-                void openNotification(item);
-                closeNative(browserNotification);
-              };
-            }
+      try {
+        const event = JSON.parse(String(message.data)) as {
+          type?: string;
+          payload?: AppNotification;
+        };
+        if (event.type !== 'notification.created' || !event.payload?.id) return;
+        const item = { ...event.payload, readAt: null };
+        void refreshCount();
+        if (!busyRef.current && !listLoading.current) refreshList();
+        if (!seenNotificationIds.current.has(item.id)) {
+          seenNotificationIds.current.add(item.id);
+          setToasts((current) => [...current, item].slice(-3));
+          window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== item.id)), 6_000);
+          if (document.hidden && browserNotificationsEnabled && window.Notification.permission === 'granted') {
+            const browserNotification = new window.Notification(item.title, { body: item.body ?? undefined });
+            const expiry = window.setTimeout(() => closeNative(browserNotification), 30_000);
+            nativeNotifications.set(browserNotification, expiry);
+            setHasNativeNotifications(true);
+            browserNotification.onclose = () => {
+              window.clearTimeout(expiry);
+              nativeNotifications.delete(browserNotification);
+              if (!stopped && nativeNotifications.size === 0) setHasNativeNotifications(false);
+            };
+            browserNotification.onclick = () => {
+              if (stopped || !nativeNotifications.has(browserNotification)) return;
+              window.focus();
+              void openNotification(item);
+              closeNative(browserNotification);
+            };
           }
-        } catch {
-          // Ignore malformed or unrelated realtime frames.
         }
-      };
-      socket.onclose = () => {
-        if (!stopped) retryTimer = window.setTimeout(connect, 3_000);
-      };
-      socket.onerror = () => socket?.close();
-    };
-    connect();
+      } catch {
+        // Ignore malformed or unrelated realtime frames.
+      }
+    });
     return () => {
       stopped = true;
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-      socket?.close();
-      // The header remounts this component when the access revision changes.
+      unsubscribe();
       for (const notification of nativeNotifications.keys()) closeNative(notification);
     };
-  }, [browserNotificationsEnabled, openNotification, refreshCount, refreshList]);
+  }, [browserNotificationsEnabled, openNotification, refreshCount, refreshList, user?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -441,7 +437,7 @@ export function NotificationBell({ open, onOpenChange }: {
   const items = list?.items.filter((item) => !dismissedIds.current.has(item.id)) ?? [];
 
   return (
-    <div className="notification-bell" ref={rootRef} onKeyDown={(event) => {
+    <div className="notification-bell" data-ops={workspaceOperations ? 'bell' : undefined} ref={rootRef} onKeyDown={(event) => {
       if (open && event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -456,7 +452,7 @@ export function NotificationBell({ open, onOpenChange }: {
         type="button"
         className="notification-bell__trigger"
         onClick={() => onOpenChange(!open)}
-        aria-label={`Уведомления, непрочитанных: ${count}`}
+        aria-label={workspaceOperations && confirmedCount === null ? 'Уведомления' : `Уведомления, непрочитанных: ${count}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         title="Уведомления"
@@ -478,12 +474,16 @@ export function NotificationBell({ open, onOpenChange }: {
               </Button>
             ) : null}
           </div>
+          {workspaceOperations && <IconButton className="ops-close" aria-label="Закрыть уведомления" onClick={() => {
+            triggerRef.current?.focus({ preventScroll: true });
+            onOpenChange(false);
+          }}><CloseIcon /></IconButton>}
           {browserPermission !== 'unsupported' && browserPermission !== 'denied' ? (
             <button type="button" className="notification-browser-permission" onClick={requestBrowserPermission}>
               {browserNotificationsEnabled ? 'Отключить уведомления браузера' : 'Включить уведомления браузера'}
             </button>
           ) : browserPermission === 'denied' ? (
-            <div className="notification-browser-permission" role="status">Разрешите уведомления для сайта в настройках браузера.</div>
+            <div className="notification-browser-permission" role="status">Уведомления сайта отключены в браузере. {workspaceOperations && <Link href="/settings/notifications" onClick={() => onOpenChange(false)}>Настройки устройства</Link>}</div>
           ) : null}
           <div className="notification-popover__list" ref={scrollRef}>
             {error ? <Alert tone="warning" role="alert">{error}</Alert> : null}
@@ -493,7 +493,10 @@ export function NotificationBell({ open, onOpenChange }: {
                   aria-disabled={busy} onClick={() => void openNotification(item)}>
                   <strong>{item.title}</strong>
                   {item.body ? <span>{item.body}</span> : null}
-                  <small>{new Date(item.createdAt).toLocaleString('ru-RU')}</small>
+                  <small>
+                    {workspaceOperations && !item.readAt && <span className="ops-unread">Новое · </span>}
+                    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ru-RU')}</time>
+                  </small>
                 </button>
                 {item.readAt ? <IconButton aria-label={`Скрыть уведомление: ${item.title}`} aria-disabled={busy}
                   onClick={() => void dismiss(item)}><CloseIcon /></IconButton> : null}

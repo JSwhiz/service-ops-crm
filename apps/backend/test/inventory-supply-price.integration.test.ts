@@ -7,7 +7,7 @@ import { loginAndGetCookieHeader } from './helpers/auth';
 import { createCoreTestObject } from './helpers/core-fixtures';
 import { createTestApp } from './helpers/create-test-app';
 
-test('inventory supply price is the atomic maximum of applied receipts', async (t) => {
+test('inventory supply price is the last applied receipt, including decreases', async (t) => {
   const prisma = new PrismaClient();
   const { app, baseUrl } = await createTestApp();
   const { objectId } = await createCoreTestObject(prisma);
@@ -85,7 +85,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
     unitPrice: 80,
   });
   assert.equal(cheaperReceipt.status, 201);
-  assert.equal(await loadPrice(item.id), 100);
+  assert.equal(await loadPrice(item.id), 80);
 
   const issue = await createMovement(item.id, {
     movementType: 'issue_to_object',
@@ -93,7 +93,13 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
     relatedObjectId: objectId,
   });
   assert.equal(issue.status, 201);
-  assert.equal(await loadPrice(item.id), 100);
+  assert.equal(await loadPrice(item.id), 80);
+
+  const issued = await prisma.inventoryMovement.findFirstOrThrow({
+    where: { inventoryItemId: item.id, movementType: 'issue_to_object' },
+  });
+  assert.equal(Number(issued.unitPriceSnapshot), 80);
+  assert.equal(Number(issued.totalAmountSnapshot), 160);
 
   const returned = await createMovement(item.id, {
     movementType: 'return',
@@ -101,7 +107,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
     relatedObjectId: objectId,
   });
   assert.equal(returned.status, 201);
-  assert.equal(await loadPrice(item.id), 100);
+  assert.equal(await loadPrice(item.id), 80);
 
   const pendingWriteoff = await createMovement(item.id, {
     movementType: 'writeoff',
@@ -110,7 +116,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
   });
   assert.equal(pendingWriteoff.status, 201);
   const pendingWriteoffBody = (await pendingWriteoff.json()) as { id: string };
-  assert.equal(await loadPrice(item.id), 100);
+  assert.equal(await loadPrice(item.id), 80);
 
   const expensiveReceipt = await createMovement(item.id, {
     movementType: 'receipt',
@@ -136,7 +142,15 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
     parallelReceipts.map((response) => response.status),
     [201, 201],
   );
-  assert.equal(await loadPrice(item.id), 175);
+  const receipts = await prisma.inventoryMovement.findMany({
+    where: { inventoryItemId: item.id, movementType: 'receipt', status: 'applied' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  const lastPrice = Number(receipts[0].unitPriceSnapshot);
+  assert.deepEqual(receipts.slice(0, 2).map(row => Number(row.unitPriceSnapshot)).sort(), [140, 175]);
+  assert.ok(receipts[0].createdAt > receipts[1].createdAt);
+  assert.equal(await loadPrice(item.id), lastPrice);
+  assert.equal(Number(receipts.at(-1)?.totalAmountSnapshot), 1000);
 
   const reportSummaryResponse = await fetch(
     `${baseUrl}/api/v1/inventory/reports/summary`,
@@ -147,7 +161,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
     totalItems: 1,
     totalActiveItems: 1,
     movementCount: 8,
-    totalStockValueEstimate: 2975,
+    totalStockValueEstimate: 17 * lastPrice,
     missingPhotoBridgeCount: 1,
   });
 
@@ -240,8 +254,9 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
         movementType: 'receipt',
         status: 'applied',
         quantity: 1,
-        unitPriceSnapshot: 10,
-        totalAmountSnapshot: 10,
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+        unitPriceSnapshot: 50,
+        totalAmountSnapshot: 50,
         createdByUserId: founder.id,
       },
       {
@@ -249,6 +264,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
         movementType: 'receipt',
         status: 'applied',
         quantity: 1,
+        createdAt: new Date('2026-01-01T11:00:00Z'),
         unitPriceSnapshot: 20,
         totalAmountSnapshot: 20,
         createdByUserId: founder.id,
@@ -301,4 +317,7 @@ test('inventory supply price is the atomic maximum of applied receipts', async (
   ]);
   assert.equal(Number(backfilled.currentUnitPrice), 20);
   assert.equal(cleared.currentUnitPrice, null);
+  assert.equal(await loadPrice(item.id), lastPrice);
+  const historical = await prisma.inventoryMovement.findUniqueOrThrow({ where: { id: issued.id } });
+  assert.equal(Number(historical.totalAmountSnapshot), 160);
 });

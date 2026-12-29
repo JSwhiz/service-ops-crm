@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceObjectDetail } from '@/shared/config/workspace';
+
 import React, { useContext, useEffect, useRef, useState } from 'react';
 
 import type { CorrectDailyReportAttachmentsPayload, ObjectDailyReport } from '@/entities/object/model/object-operations.types';
@@ -182,7 +184,7 @@ export function ObjectDailyReportPanel({ objectId, item, canSave, canSubmit, onS
     <Surface padding="md" className={`${styles.workPanel}`}>
       <div className={styles.panelHeader}>
         <div className="ui-section-title">Ежедневный отчёт</div>
-        <span className={styles.panelState} data-ready={report ? 'true' : 'false'}>
+        <span className={styles.panelState} data-ready={(workspaceObjectDetail ? report?.publicationState === 'submitted' : !!report) ? 'true' : 'false'}>
           {submitted ? needsSubmission ? 'Есть черновик изменений' : 'Отправлен' : report ? 'Черновик' : 'Не заполнен'}
         </span>
       </div>

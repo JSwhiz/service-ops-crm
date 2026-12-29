@@ -8,6 +8,7 @@ import {
   resolveGlobalSearchRecent,
   type GlobalSearchEntityType,
 } from '@/shared/api/global-search';
+import { workspaceShell } from '@/shared/config/workspace';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useOpenAccessRefresh } from '@/shared/auth/use-open-access-refresh';
 import { useCreateNavigation } from '@/shared/create-navigation';
@@ -22,9 +23,11 @@ import {
   resolveGlobalNavigation,
 } from './global-command-registry';
 import {
+  isResolvableRecent,
   readRecentRefs,
   recordRecentCommand,
 } from './global-command-recent';
+import { NavigationIcon } from '../app-shell/app-sidebar';
 import { IconButton } from '@/shared/ui/foundation';
 import { ArrowRightIcon, CloseIcon, PlusIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import { useActionMenu } from '@/shared/ui/overflow-menu/use-action-menu';
@@ -65,7 +68,8 @@ function toCommandItem(item: {
   };
 }
 
-export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
+export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef, onRun }: {
+  onRun?: (resume: () => void) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   returnFocusRef: React.RefObject<HTMLButtonElement>;
@@ -75,13 +79,14 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
   const { user } = useAuth();
   const canSearch = user?.capabilities?.canAccessSearch !== false;
   useOpenAccessRefresh(open && canSearch);
-  const navigation = useMemo(() => resolveGlobalNavigation(user), [user]);
+  const navigation = useMemo(() => resolveGlobalNavigation(user, workspaceShell), [user]);
   const actions = useMemo(() => resolveGlobalActions(user), [user]);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null | undefined>(undefined);
   const resultsId = useId();
   const recentRequestRef = useRef(0);
+  const [category, setCategory] = useState<'all' | CommandItem['kind']>('all');
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [searchResult, setSearchResult] = useState<{ query: string; items: CommandItem[]; failed: boolean } | null>(null);
@@ -98,6 +103,7 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
     if (open && canSearch) {
       const active = document.activeElement;
       restoreFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      setCategory('all');
       setQuery('');
       setSearchResult(null);
       setRecent([]);
@@ -105,7 +111,8 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
       setActiveIndex(0);
       const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
 
-      const refs = readRecentRefs(user?.id);
+      const history = readRecentRefs(user?.id);
+      const refs = workspaceShell ? history.filter(isResolvableRecent) : history;
       const requestId = ++recentRequestRef.current;
       if (refs.length > 0) {
         void resolveGlobalSearchRecent(refs)
@@ -175,23 +182,28 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
 
   const rawItems = useMemo<CommandItem[]>(() => {
     if (!normalized) {
-      return [...recent, ...actions, ...navigation.slice(0, 6)];
+      return [...recent, ...actions, ...(workspaceShell ? navigation : navigation.slice(0, 6))];
     }
-    return [...(currentResult?.items ?? []), ...staticMatches];
-  }, [actions, currentResult, navigation, normalized, recent, staticMatches]);
+    const matches = [...(currentResult?.items ?? []), ...staticMatches];
+    if (!workspaceShell) return matches;
+    // Keep an exact section match first when remote results arrive.
+    const exact = staticMatches.find(item => item.kind === 'navigation' && item.label.toLocaleLowerCase('ru') === normalizedLower);
+    return exact ? [exact, ...matches.filter(item => item !== exact)] : matches;
+  }, [actions, currentResult, navigation, normalized, normalizedLower, recent, staticMatches]);
 
   const grouped = useMemo(() => {
-    const groupOrder = normalized
+    const groupOrder = workspaceShell && !normalized
+      ? (['Недавние', 'Навигация', 'Действия'] as const) : normalized
       ? Array.from(new Set(rawItems.map((item) => item.group)))
       : COMMAND_GROUP_ORDER;
 
     return groupOrder
       .map((group) => ({
         group,
-        items: rawItems.filter((item) => item.group === group),
+        items: rawItems.filter(item => item.group === group && (category === 'all' || item.kind === category)),
       }))
       .filter((section) => section.items.length > 0);
-  }, [normalized, rawItems]);
+  }, [normalized, rawItems, category]);
 
   const orderedItems = useMemo(
     () => grouped.flatMap((section) => section.items),
@@ -209,12 +221,18 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
 
   const run = (item: CommandItem): void => {
     recordRecentCommand(user?.id, item);
-    onOpenChange(false);
-    if (item.kind === 'action') {
-      returnFocusRef.current?.focus({ preventScroll: true });
-      createNavigation.open(item.href);
-    } else {
-      router.push(item.href);
+    const navigate = () => {
+      if (item.kind === 'action') {
+        returnFocusRef.current?.focus({ preventScroll: true });
+        createNavigation.open(item.href);
+      } else if (!workspaceShell || item.href !== (item.kind === 'navigation' ? location.pathname : location.pathname + location.search + location.hash)) {
+        router.push(item.href);
+      }
+    };
+    if (onRun) onRun(navigate);
+    else {
+      onOpenChange(false);
+      navigate();
     }
   };
 
@@ -260,7 +278,8 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
               }
               setQuery(next);
             }}
-            placeholder="Найти объект, заказ, человека, контрагента, расходник или оборудование…"
+            autoComplete="off"
+            placeholder={workspaceShell ? 'Раздел, запись или действие…' : 'Найти объект, заказ, человека, контрагента, расходник или оборудование…'}
             aria-label="Поиск"
             role="combobox"
             aria-autocomplete="list"
@@ -284,6 +303,13 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
           <IconButton className="command-close" aria-label="Закрыть поиск" onClick={() => onOpenChange(false)}><CloseIcon /></IconButton>
         </div>
 
+        {workspaceShell && <div className="ops-scopes ws-search-modes" role="group" aria-label="Категория поиска">
+          {([['all', 'Все'], ['navigation', 'Разделы'], ['entity', 'Записи'], ['action', 'Создать']] as const).map(([key, label]) =>
+            (key !== 'action' || actions.length > 0) && <button type="button" key={key} aria-pressed={category === key}
+              onClick={() => { setCategory(key); setActiveIndex(0); inputRef.current?.focus(); }}>{label}</button>)}
+        </div>}
+        {workspaceShell && !normalized && category === 'entity' && !orderedItems.length &&
+          <div className="command-status" role="status">Введите название или имя для поиска записей</div>}
         {!normalized && recentError ? <div className="command-status" role="status">{recentError}</div> : null}
         {loading ? <div className="command-status" role="status">Ищем…</div> : null}
         {searchFailed ? <div className="command-status command-error">
@@ -318,11 +344,11 @@ export function GlobalCommandPalette({ open, onOpenChange, returnFocusRef }: {
                     data-command-index={index}
                     className={`command-item${selectedIndex === index ? ' is-active' : ''}`}
                     key={`${section.group}-${item.id}`}
-                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseMove={() => setActiveIndex(index)}
                     onClick={() => run(item)}
                   >
                     <span className={`command-item__icon command-item__icon--${item.kind}`} aria-hidden="true">
-                      {item.kind === 'action' ? <PlusIcon /> : item.kind === 'navigation' ? <ArrowRightIcon /> : <SearchIcon />}
+                      {item.kind === 'action' ? <PlusIcon /> : item.kind === 'navigation' ? workspaceShell ? <NavigationIcon item={item} unread={0} /> : <ArrowRightIcon /> : <SearchIcon />}
                     </span>
                     <span className="command-item__copy">
                       <strong>{item.label}</strong>
@@ -366,7 +392,7 @@ export function GlobalCreateMenu({ open, onOpenChange }: { open: boolean; onOpen
     <div className="global-create" ref={menu.rootRef}>
       <button type="button" className="global-create__trigger" ref={menu.triggerRef} aria-label="Создать" title="Создать"
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menu.menuId : undefined}
-        onKeyDown={menu.onTriggerKeyDown} onClick={() => onOpenChange(!open)}><PlusIcon /></button>
+        onKeyDown={menu.onTriggerKeyDown} onClick={() => onOpenChange(!open)}><PlusIcon />{workspaceShell && <span>Создать</span>}</button>
       {open ? (
         <div className="global-create__menu" role="menu" aria-label="Создать" id={menu.menuId} ref={menu.menuRef}
           onKeyDown={menu.onMenuKeyDown} onBlur={menu.onMenuBlur}>
@@ -396,5 +422,5 @@ export function GlobalCommandTrigger({ onClick, triggerRef }: {
   triggerRef: React.RefObject<HTMLButtonElement>;
 }): React.JSX.Element {
   return <button type="button" ref={triggerRef} className="global-command-trigger" onClick={onClick}
-    aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" aria-label="Глобальный поиск, Cmd или Ctrl + K"><SearchIcon /><span>Поиск</span><kbd>⌘K</kbd></button>;
+    aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" aria-label="Глобальный поиск, Cmd или Ctrl + K"><SearchIcon /><span>{workspaceShell ? 'Поиск по CRM' : 'Поиск'}</span><kbd>⌘K</kbd></button>;
 }

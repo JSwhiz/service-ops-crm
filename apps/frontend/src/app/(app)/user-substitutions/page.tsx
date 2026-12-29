@@ -11,10 +11,12 @@ import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 
 import styles from './user-substitutions.module.css';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
-import { PlusIcon } from '@/shared/ui/icons/icons';
+import { PlusIcon, SearchIcon } from '@/shared/ui/icons/icons';
 import { useCreateDraft } from '@/shared/drafts';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { isSavedWithoutAccess } from '@/shared/api/saved-without-access';
+import { AbsenceNavigation } from '@/features/employee-workspace/ui/people-navigation';
+import { workspaceSystem } from '@/shared/config/workspace';
 import { useAuth } from '@/shared/auth/use-auth';
 
 const STATUS_LABELS = { active: 'Действует', scheduled: 'Запланировано', expired: 'Завершено', revoked: 'Прекращено' };
@@ -83,6 +85,7 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
   const [eligibleSelectedObjectIds, setEligibleSelectedObjectIds] = useState<string[]>([]);
   const selectedIdsKey = selected.map(item => item.id).sort().join(',');
   const optionsScope = JSON.stringify([scope, principal, objectSearch, selectedIdsKey]);
+  const [direction, setDirection] = useState<'all' | 'principal' | 'replacement'>('all');
   const ownPrincipalId = user?.id;
   const ownPrincipalName = user?.fullName;
   const currentOptionsScope = useRef(optionsScope);
@@ -196,13 +199,46 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
     <Button onClick={() => { setSavedWithoutAccess(false); setReloadKey(key => key + 1); }}>Обновить данные</Button>
   </div>;
 
+  const records = accessCurrent ? list?.items.filter(item =>
+    direction === 'all' || item[direction].id === ownPrincipalId
+  ) : undefined;
   return <div className={styles.page}>
+    {workspaceSystem ? (
+      <>
+        <div className="ws-registry-heading">
+          <h1 className="ws-module-title">Замещения доступа</h1>
+          {canCreate && <Button variant="primary" icon={<PlusIcon />} aria-label="Создать замещение"
+            title="Создать замещение" onClick={start} />}
+        </div>
+        <AbsenceNavigation current="delegation" />
+        <div className="access-options">
+          <div role="group" aria-label="Направление замещения">
+            {(['all', 'principal', 'replacement'] as const).map(key => (
+              <button type="button" key={key} aria-pressed={key === direction} onClick={() => setDirection(key)}>
+                {{ all: 'Все', principal: 'Передал', replacement: 'Получил' }[key]}
+              </button>
+            ))}
+          </div>
+          <details>
+            <summary>Как работает замещение</summary>
+            Передайте свой доступ к выбранным объектам на определённый срок. Собственные права заместителя сохраняются.
+            Замещение не выдаёт глобальных прав на деньги, зарплаты, кадровые данные или согласования.
+            Автором действий остаётся заместитель. Время указано по Москве.
+          </details>
+        </div>
+        {accessCurrent && list && list.totalPages > 1 && <small>Направление фильтрует записи текущей страницы.</small>}
+      </>
+    ) : <>
     <PageHeader title="Замещения" description="Передайте свой доступ к выбранным объектам на определённый срок. Собственные права заместителя сохраняются." actions={canCreate ? <Button variant="primary" icon={<PlusIcon />} onClick={start}>Создать замещение</Button> : undefined} />
     <Alert>Замещение не выдаёт глобальных прав на деньги, зарплаты, кадровые данные или согласования. Автором действий остаётся заместитель. Время указано по Москве.</Alert>
+    </>}
     {error ? <Alert tone="danger" role="alert" action={<Button onClick={() => setReloadKey((key) => key + 1)}>Повторить</Button>}>{error}</Alert> : null}
-    {loading ? <p aria-live="polite">Загрузка замещений…</p> : !error && !list?.items.length ? <p className={styles.muted}>У вас пока нет замещений.</p> : null}
-    <div className={styles.records} aria-busy={loading}>
-      {accessCurrent && list?.items.map((item) => <article className={styles.card} key={item.id}>
+    {loading ? <p aria-live="polite">Загрузка замещений…</p> : !error && !records?.length ? (
+      workspaceSystem ? <div className="access-empty" role="status"><SearchIcon size={24} />{list?.total ? 'Нет подходящих замещений на странице' : 'Нет замещений доступа'}</div>
+        : <p className={styles.muted}>У вас пока нет замещений.</p>
+    ) : null}
+    <div className={styles.records} data-workspace={workspaceSystem || undefined} aria-busy={loading}>
+      {accessCurrent && records?.map((item) => <article className={styles.card} key={item.id}>
         <div className={styles.cardHeader}><h2>{item.principal.fullName} <span className={styles.muted}>→</span> {item.replacement.fullName}</h2><Badge tone={item.status === 'active' ? 'success' : 'neutral'}>{STATUS_LABELS[item.status]}</Badge></div>
         <p className={styles.muted}>{formatPeriod(item.startsAt)} — {formatPeriod(item.endsAt)} · Москва</p>
         <div className={styles.objectLinks}>{item.objects.map((object) => <Link key={object.id} href={`/objects/${object.id}`}>{object.name}{object.archived ? ' · архив' : ''}</Link>)}</div>
@@ -211,10 +247,10 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
         {item.revocationReason ? <p className={styles.muted}>Причина прекращения: {item.revocationReason}</p> : null}
       </article>)}
     </div>
-    {accessCurrent && list ? <TablePagination page={page} totalPages={list.totalPages} pending={loading} label="Страницы замещений"
-      summary={list.total > 0 ? `Показано ${(page - 1) * 20 + 1}–${Math.min(page * 20, list.total)} из ${list.total}` : 'Замещения не найдены'}
+    {accessCurrent && list && (!workspaceSystem || list.total > 0) ? <TablePagination page={page} totalPages={list.totalPages} pending={loading} label="Страницы замещений"
+      summary={direction !== 'all' ? `На странице подходит: ${records?.length ?? 0} из ${list.items.length}` : list.total > 0 ? `Показано ${(page - 1) * 20 + 1}–${Math.min(page * 20, list.total)} из ${list.total}` : 'Замещения не найдены'}
       onPageChange={setPage} /> : null}
-    <Dialog open={open} onOpenChange={(value) => { if (!value) void requestClose(); }} busy={pending} title="Создать замещение" description="Собственный доступ выбранного пользователя. Полученные по замещению права передать дальше нельзя." footer={<div className={styles.actions}><Button disabled={pending} onClick={() => void requestClose()}>Отмена</Button><Button variant="primary" type="submit" form="substitution-form" pending={pending} disabled={!canSubmit || !replacement || !selected.length || !reason.trim()}>Создать замещение</Button></div>}>
+    <Dialog open={open} className={workspaceSystem ? 'access-dialog' : undefined} onOpenChange={(value) => { if (!value) void requestClose(); }} busy={pending} title="Создать замещение" description="Собственный доступ выбранного пользователя. Полученные по замещению права передать дальше нельзя." footer={<div className={styles.actions}><Button disabled={pending} onClick={() => void requestClose()}>Отмена</Button><Button variant="primary" type="submit" form="substitution-form" pending={pending} disabled={!canSubmit || !replacement || !selected.length || !reason.trim()}>Создать замещение</Button></div>}>
       <form id="substitution-form" className={styles.form} onSubmit={(event) => { void save(event); }}>
         {formError ? <Alert tone="danger" role="alert" action={<Button disabled={pending} onClick={() => setReloadKey((key) => key + 1)}>Повторить загрузку</Button>}>{formError}</Alert> : null}
         {!canCreate ? <Alert action={<Button disabled={pending || loading} onClick={() => setReloadKey((key) => key + 1)}>Обновить доступ</Button>}>Доступ к созданию обновляется или недоступен. Черновик сохранён.</Alert> : null}

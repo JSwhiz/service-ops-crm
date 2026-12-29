@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceOrders } from '@/shared/config/workspace';
+import { OrderNavigation } from '@/features/one-time-order-operations/ui/order-navigation';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
@@ -69,8 +71,8 @@ export default function OneTimeOrderAttentionPage(): React.JSX.Element {
   }, [overdue, page, pageSize, requestKey]);
 
   return (
-    <div className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
-      <BackLink href="/one-time-orders">Все разовые заказы</BackLink>
+    <div data-orders={workspaceOrders ? "attention" : undefined} className={`ui-page ${orderStyles.oneTimeOrderRegistry}`}>
+      {!workspaceOrders && <BackLink href="/one-time-orders">Все разовые заказы</BackLink>}
       <Surface padding="md" className="ui-section-header registry-header">
         <div>
           <h1 className="ui-section-title">{overdue ? 'Просроченные разовые заказы' : 'Горящие заказы'}</h1>
@@ -78,6 +80,7 @@ export default function OneTimeOrderAttentionPage(): React.JSX.Element {
         </div>
         <ButtonLink href={attentionUrl(!overdue, pageSize)}>{overdue ? 'Все открытые' : 'Только просроченные'}</ButtonLink>
       </Surface>
+      {workspaceOrders && <OrderNavigation current="attention" />}
       {error ? <Alert tone="warning">{error}</Alert> : !result ? <LoadingState label="Загружаем заказы…" /> : result.items.length === 0 ? (
         <div className="ui-empty-state">{overdue ? 'Просроченных заказов нет.' : 'Открытых разовых заказов нет.'}</div>
       ) : (
@@ -92,18 +95,18 @@ export default function OneTimeOrderAttentionPage(): React.JSX.Element {
           <tbody>
             {result.items.map(item => (
               <tr key={item.id}>
-                <td>
+                <td data-label="Приоритет">
                   <Badge tone={item.isOverdue ? 'danger' : 'neutral'}>
                     {item.isOverdue ? 'Просрочен' : item.deadlineAt ? 'Срок не истёк' : 'Без срока'}
                   </Badge>
                 </td>
-                <td><strong>{item.title}</strong></td>
-                <td>{formatDate(item.executionStartDate)}</td>
-                <td>{item.deadlineAt ? <time dateTime={item.deadlineAt}>{formatOrderDeadline(item.deadlineAt)}</time> : '—'}</td>
-                <td>{getOneTimeOrderStatusLabel(item.status)}</td>
-                <td>{item.linkedObject?.name ?? item.executionAddress}</td>
-                <td>{item.managers.map(manager => manager.fullName || manager.login).join(', ') || '—'}</td>
-                <td><Link href={`/one-time-orders/${item.id}`}>Открыть</Link></td>
+                <td data-label="Заказ"><strong>{item.title}</strong></td>
+                <td data-label="Старт">{formatDate(item.executionStartDate)}</td>
+                <td data-label="Срок (МСК)">{item.deadlineAt ? <time dateTime={item.deadlineAt}>{formatOrderDeadline(item.deadlineAt)}</time> : '—'}</td>
+                <td data-label="Статус">{getOneTimeOrderStatusLabel(item.status)}</td>
+                <td data-label="Адрес">{item.linkedObject?.name ?? item.executionAddress}</td>
+                <td data-label="Менеджеры">{item.managers.map(manager => manager.fullName || manager.login).join(', ') || '—'}</td>
+                <td data-label=""><Link href={`/one-time-orders/${item.id}`}>Открыть</Link></td>
               </tr>
             ))}
           </tbody>

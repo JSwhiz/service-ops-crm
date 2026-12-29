@@ -1,5 +1,6 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 
@@ -74,18 +75,18 @@ export function EmployeeCreateDialog(): React.JSX.Element {
     }
   };
 
-  return <FormDialog open title="Новый сотрудник" size="wide" busy={busy} dirty={draft.dirty}
+  return <FormDialog workspace={workspacePeople} open title="Новый сотрудник" size="wide" busy={busy} dirty={draft.dirty}
     closeContext={closeContext} clearDraft={draft.clear}
-    sections={{ sections: SECTIONS, activeSectionId: activeSection, onSectionChange: setActiveSection }}
+    sections={workspacePeople ? undefined : { sections: SECTIONS, activeSectionId: activeSection, onSectionChange: setActiveSection }}
     footer={({ requestClose }) => <div className="ui-inline">
       <Button onClick={() => void requestClose()} disabled={busy}>Отмена</Button>
       {canCreate ? <Button variant="primary" type="submit" form={FORM_ID} pending={busy} pendingLabel="Создание…">Создать сотрудника</Button> : null}
     </div>}>
-    {canCreate ? <form id={FORM_ID} onSubmit={(event) => void submit(event)} onInvalidCapture={(event) => {
+    {canCreate ? <form data-people={workspacePeople ? 'create' : undefined} id={FORM_ID} onSubmit={(event) => void submit(event)} onInvalidCapture={(event) => {
       const section = (event.target as HTMLElement).closest('fieldset[hidden]')?.getAttribute('data-section');
       if (section) setActiveSection(section);
     }}>
-      <EmployeeFormFields value={draft.value} onChange={draft.setValue} disabled={busy} activeSection={activeSection} />
+      <EmployeeFormFields value={draft.value} onChange={draft.setValue} disabled={busy} activeSection={workspacePeople ? undefined : activeSection} />
       {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
     </form> : <Alert tone="warning">У вас нет прав на создание карточек сотрудников.</Alert>}
   </FormDialog>;

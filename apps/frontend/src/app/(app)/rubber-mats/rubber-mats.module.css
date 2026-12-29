@@ -7,3 +7,42 @@
 .tableFrame td small { display: block; margin-top: 3px; overflow: hidden; color: var(--ui-text-tertiary); text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .formGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .formGrid { grid-template-columns: minmax(0, 1fr); } .tableFrame table { min-width: 800px; } }
+
+.columns, .sizes, .assignments { display: grid; min-width: 0; align-content: start; gap: 14px; grid-template-columns: minmax(0,1fr); }
+.columns h2 { margin: 0; font-size: 18px; }
+.sizes p { margin: 0; font-size: 13px; color: var(--ui-text-secondary); }
+.priceActions summary { cursor: pointer; color: var(--ui-accent); padding-block: 12px; }
+.priceActions .formGrid { grid-template-columns: minmax(0,1fr); min-width: 0; }
+.columns .tableFrame table { table-layout: fixed; width: 100%; min-width: 0; }
+.columns .tableFrame th { white-space: normal; overflow-wrap: anywhere; }
+.columns .tableFrame :is(button,input) { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+@media (min-width:1130px) {
+  .columns { grid-template-columns: minmax(0, .95fr) minmax(0,1.05fr); gap: 32px; }
+  .sizes { grid-column: 1; grid-row: 1; }
+  .assignments { grid-column: 2; grid-row: 1; }
+  .assignments a[href='#rubber-mat-catalog'] { display: none; }
+  .columns .tableFrame th:last-child { width: 36%; }
+}
+
+@media (max-width:1129px) {
+  .sizes { grid-row: 1; }
+  .assignments a[href='#rubber-mat-catalog'] { display: none; }
+}
+
+:global([data-module=rubber-mats]) .sizes { gap: 10px; }
+:global([data-module=rubber-mats]) .sizes h2,
+:global([data-module=rubber-mats]) .assignments h2 {
+  margin: 0;
+  background: var(--ui-canvas);
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  width: 100%;
+}
+:global([data-module=rubber-mats]) .sizes p { line-height: 1.4; }
+@media (max-width: 760px) {
+  :global([data-module=rubber-mats]) .sizes table tbody tr { padding: 8px 0; gap: 2px 6px; }
+  :global([data-module=rubber-mats]) .sizes table tbody tr td:first-child:not([colspan]) { grid-column: 1; font-weight: 600; }
+  :global([data-module=rubber-mats]) .sizes table tbody tr td:nth-child(2) { text-align: right; }
+}

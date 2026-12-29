@@ -1,16 +1,19 @@
 'use client';
 
+import { workspacePeople } from '@/shared/config/workspace';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createObjectSubstitution, listObjectCompensationRates, searchEmployeeDirectory, type ObjectCompensationRate } from '@/entities/object/api/object-operations-client';
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import { captureObjectWriteFence } from '@/features/object-shared-ui/object-write-fence';
+import { SubstitutionIcon } from '@/shared/ui/icons/icons';
 import { Alert, Button, Field } from '@/shared/ui/foundation';
 import { SelectField } from '@/shared/ui/searchable-select/select-field';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
 
-export function ObjectSubstitutionPanel({ objectId, employees, operationDate, employee, onSaved, onNotice }: {
+export function ObjectSubstitutionPanel({ objectId, employees, operationDate, employee, onSaved, onNotice, compact }: {
+  compact?: boolean;
   objectId: string;
   employees: ObjectEmployeeOption[];
   operationDate: string;
@@ -87,12 +90,12 @@ export function ObjectSubstitutionPanel({ objectId, employees, operationDate, em
 
   const disabled = pending || blocked;
   return <div data-expanded={open}>
-    <Button size="sm" type="button" variant={employee ? 'ghost' : undefined} aria-label={employee && !open ? 'Назначить подмену' : undefined} aria-expanded={open} disabled={disabled} onClick={() => {
+    <Button size="sm" type="button" variant={employee ? 'ghost' : undefined} aria-label={employee && !open ? 'Назначить подмену' : undefined} title={compact && !open ? 'Назначить подмену' : undefined} aria-expanded={open} disabled={disabled} onClick={() => {
       setOpen(value => !value);
       showNotice(null);
-    }}>{open ? 'Скрыть подмену' : employee ? 'Подмена' : 'Назначить подмену'}</Button>
+    }}>{open ? 'Скрыть подмену' : employee ? (compact ? <SubstitutionIcon size={18} /> : 'Подмена') : 'Назначить подмену'}</Button>
     {savedNotice ? <p role="status" className="ui-text-muted">{savedNotice}</p> : null}
-    {open ? <form className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
+    {open ? <form data-people={workspacePeople ? 'replacement' : undefined} className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
       {employee ? <p className="ui-text-muted">{employee.fullName} · {operationDate.split('-').reverse().join('.')}</p> : (
         <SelectField label="Кого заменить" value={employeeId} disabled={disabled} required clearable={false}
           options={employees.filter(item => item.isAssignedToObject).map(item => ({ value: item.id, label: item.fullName }))}
@@ -110,6 +113,11 @@ export function ObjectSubstitutionPanel({ objectId, employees, operationDate, em
       <Field label="Причина" required>
         <input value={reason} onChange={event => setReason(event.target.value)} minLength={2} maxLength={1000} required disabled={disabled} />
       </Field>
+      {workspacePeople && <div role="status" className="people-period">
+        {startDate ? startDate.split('-').reverse().join('.') : 'Укажите начало'}
+        {endDate !== startDate ? endDate ? ` — ${endDate.split('-').reverse().join('.')}` : ' · Без даты окончания' : ' · Один день'}
+        {rateOptionId && rates.find(rate => rate.id === rateOptionId) ? ` · ${rates.find(rate => rate.id === rateOptionId)?.name}` : null}
+      </div>}
       <details onToggle={event => setAdvanced(event.currentTarget.open)}>
         <summary>Период и условия оплаты</summary>
         <div className={styles.panelForm}>

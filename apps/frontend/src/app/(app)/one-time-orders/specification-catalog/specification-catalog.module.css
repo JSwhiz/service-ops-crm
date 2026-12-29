@@ -14,3 +14,22 @@
 .templatePicker label { display: flex; align-items: flex-start; gap: var(--ui-space-2); min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
 .templatePicker input { flex: 0 0 auto; margin-top: var(--ui-space-1); }
 @media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+
+.page[data-orders] .columns { grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr); gap: 32px; }
+.page[data-orders] .columns > section { min-width: 0; border: 0; padding: 0; border-radius: 0; box-shadow: none; }
+.page[data-orders] h2 { scroll-margin-block-start: calc(var(--ui-topbar-height) + 16px); }
+.page[data-orders] h2 + p { font-size: 13px; margin: 4px 0 0; }
+.page[data-orders] .list { gap: 0; }
+.page[data-orders] .list > li { padding: 6px 0; }
+.page[data-orders] .templatePicker { border-inline: 0; border-radius: 0; padding: 10px 0; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding-block-end: 10px; border-bottom: 1px solid var(--ui-border); }
+.find input { width: min(100%, 380px); min-width: 0; background: var(--ui-canvas); padding-inline: 14px; border-radius: var(--ui-radius-pill); min-height: 40px; }
+.find a { display: inline-flex; min-height: 40px; align-items: center; font-weight: 550; color: var(--ui-accent); }
+.find a:hover { text-decoration: underline; }
+@media (max-width: 900px) {
+  .page[data-orders] .columns { grid-template-columns: minmax(0,1fr); }
+  .page[data-orders] :is(button,input:not([type=checkbox]),.find a) { min-height: 44px; }
+  .page[data-orders] input { font-size: 16px; }
+  .find { gap: 2px 12px; }
+  .page[data-orders] .templatePicker label { min-height: 36px; align-items: center; }
+}
