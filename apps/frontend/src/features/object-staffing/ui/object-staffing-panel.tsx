@@ -85,8 +85,8 @@ function RosterPayment({ employee, onEdit }: { employee: ObjectEmployeeOption; o
   return <details className={styles.rosterPay} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary aria-label={`Оплата · ${employee.fullName}`}>Оплата</summary>
     {open ? <>
-      {rate ? <p>{rate.label}</p> : null}
-      {showBase && base !== null ? <p>Базовая ставка · {base.toLocaleString('ru-RU')} ₽/день</p> : null}
+      {rate ? <p>{rate.label.replace(/(\d) +₽/g, '$1\u00a0₽')}</p> : null}
+      {showBase && base !== null ? <p>Базовая ставка · {base.toLocaleString('ru-RU')}&nbsp;₽/день</p> : null}
       {onEdit ? <Button size="sm" variant="ghost" onClick={onEdit}>Настроить расчёт</Button> : null}
     </> : null}
   </details>;

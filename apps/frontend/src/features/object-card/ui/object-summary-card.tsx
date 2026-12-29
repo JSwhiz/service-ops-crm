@@ -3,6 +3,7 @@
 import { workspaceObjectDetail } from '@/shared/config/workspace';
 
 import Link from 'next/link';
+import { objectDesignation } from '@/entities/object/lib/object-designation';
 import React from 'react';
 
 import type { ServiceObject } from '@/entities/object/model/object.types';
@@ -52,10 +53,10 @@ export function ObjectSummaryCard({ item }: ObjectSummaryCardProps): React.JSX.E
         <div className="object-summary__identity">
           <div className="object-summary__title-row">
             <h1 className="hero-title">{item.name}</h1>
-            {workspaceObjectDetail && item.internalName ? <span className="object-code" title="Краткое обозначение">{item.internalName}</span> : null}
+            {workspaceObjectDetail && objectDesignation(item) ? <span className="object-code" title="Краткое обозначение">{item.internalName}</span> : null}
             <StatusBadge status={item.status}>{getStatusLabel(item.status)}</StatusBadge>
           </div>
-          {!workspaceObjectDetail && item.internalName ? (
+          {!workspaceObjectDetail && objectDesignation(item) ? (
             <div className="object-summary__internal-name">
               <span>Краткое обозначение</span>
               <strong>{item.internalName}</strong>

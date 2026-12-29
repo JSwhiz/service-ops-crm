@@ -158,7 +158,11 @@
 [data-object-view] [data-report-log] article { scroll-margin-block-start: var(--object-section-offset); }
 [data-object-view] [data-report-log] article:has(#reports-selected) { border-left: 3px solid var(--ui-accent); padding-left: 12px; }
 @media (max-width: 760px) {
-  .app-shell[data-workspace]:has([data-object-view], [data-object-editor=history]) .app-header__context:has(.workspace-back) .app-header__title { display: none; }
+  .app-shell[data-workspace]:has([data-object-view], [data-object-editor=history]) .workspace-back {
+    order: 1;
+    color: var(--ui-accent);
+  }
+  .app-shell[data-workspace]:has([data-object-view], [data-object-editor=history]) .app-header__title { order: 2; }
   [data-object-view] [data-team-plan] .ui-button { min-height: 44px; }
   [data-object-view] .object-summary__top { align-items: center; }
   [data-object-view] .object-summary__identity { flex: 1 1 182px; }

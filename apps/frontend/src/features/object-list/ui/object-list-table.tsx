@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { objectDesignation } from '@/entities/object/lib/object-designation';
 import React, { useEffect, useState } from 'react';
 
 import type {
@@ -206,6 +207,7 @@ export function ObjectListTable({
 
             <tbody>
               {items.map((item) => {
+                const designation = workspaceRegistry ? objectDesignation(item) : item.internalName;
                 const href = `/objects/${item.id}`;
                 const today = signals?.get(item.id);
                 const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : null;
@@ -214,9 +216,9 @@ export function ObjectListTable({
                   <tr key={item.id} className={styles.row} data-selected={previewId === item.id}>
                     <td className={styles.objectCell}>
                       <Link href={href} title={workspaceRegistry ? item.name : undefined} className={styles.objectLink}>{item.name}</Link>
-                      <div className={styles.primaryMeta} title={[item.internalName, item.address].filter(Boolean).join(' · ')}>
-                        {item.internalName ? <span className={styles.internalName}>{item.internalName}</span> : null}
-                        {item.internalName && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
+                      <div className={styles.primaryMeta} title={[designation, item.address].filter(Boolean).join(' · ')}>
+                        {designation ? <span className={styles.internalName}>{designation}</span> : null}
+                        {designation && item.address ? <span className={styles.metaSeparator} aria-hidden="true">·</span> : null}
                         <span className={styles.addressText}>{item.address || 'Адрес не указан'}</span>
                       </div>
                       <ObjectStatus status={item.status} className={styles.compactStatus} />
@@ -255,6 +257,7 @@ export function ObjectListTable({
 
         {(!workspaceRegistry || phone) && <div className={styles.mobileList} role="list" aria-label="Список объектов">
           {items.map((item) => {
+            const designation = workspaceRegistry ? objectDesignation(item) : item.internalName;
             const today = signals?.get(item.id);
             const responsibleName = item.responsible ? getUserDisplayName(item.responsible) : 'Не назначен';
 
@@ -263,7 +266,7 @@ export function ObjectListTable({
                 <div className={styles.mobileTopline}>
                   <div className={styles.mobileIdentity}>
                     <strong>{workspaceRegistry ? <Link className={styles.objectLink} href={`/objects/${item.id}`}>{item.name}</Link> : item.name}</strong>
-                    <span>{[item.internalName, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
+                    <span>{[designation, item.address].filter(Boolean).join(' · ') || 'Адрес не указан'}</span>
                   </div>
                   {workspaceRegistry ? previewButton(item) : <span className={styles.status} data-status={item.status}>
                     <span className={styles.statusDot} aria-hidden="true" />

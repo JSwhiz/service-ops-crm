@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { objectDesignation } from '@/entities/object/lib/object-designation';
 import React, { useEffect, useState } from 'react';
 
 import { getObjectById } from '@/entities/object/api/object-client';
@@ -114,7 +115,7 @@ function ObjectPreview({ id, onClose }: { id: string; onClose: () => void }): Re
   const attendanceHref = getObjectDayHref(id, attendance?.attendanceMode === 'manual' ? 'attendance' : 'shifts');
   const hasReadError = status && Object.values(status).some(result => result.status === 'rejected' && !accessDenied(result));
   const title = object?.name ?? 'Быстрый просмотр';
-  const description = object && [object.internalName, object.address].filter(Boolean).join(' · ');
+  const description = object && [objectDesignation(object), object.address].filter(Boolean).join(' · ');
   const footer = object ? <ButtonLink href={objectHref} replace prefetch={false} variant="primary" fullWidth className={styles.openButton}>Открыть объект</ButtonLink> : undefined;
 
   return (

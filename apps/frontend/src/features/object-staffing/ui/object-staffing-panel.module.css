@@ -573,3 +573,20 @@
   :global([data-roster]) .rosterRole { padding-left: 38px; }
   :global([data-roster]) .rosterSchedule { text-align: right; }
 }
+
+@media (max-width: 760px) {
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 9px;
+    row-gap: 2px;
+  }
+
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) :is(.rosterName, .rosterRole) {
+    grid-column: 1;
+  }
+
+  :global([data-roster]) .rosterRow:has(.rosterSchedule[data-missing]) .rosterPay {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
