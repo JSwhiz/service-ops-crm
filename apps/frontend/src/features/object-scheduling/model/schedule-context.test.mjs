@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shiftInterval, gapSummary, addDays, emptyShiftReason, positionPay, revisionsAt, scheduleDay } from './schedule-context.ts';
+import { checkInOpensAt, shiftInterval, gapSummary, addDays, emptyShiftReason, positionPay, revisionsAt, scheduleDay } from './schedule-context.ts';
 import { applyPreset, newPositionDraft, positionPayload, revisionDraft } from './schedule-draft.ts';
 import { shiftOverlaps } from './shift-overlaps.ts';
 
@@ -123,4 +123,11 @@ test('shift times and coverage gaps use Moscow time across calendar boundaries',
   assert.equal(gapSummary({ intervals: [gap], uncovered: 1 }), '08:00 — 09:00 · не хватает 1 чел.');
   assert.equal(shiftInterval({ startsAt: '2026-12-31T19:00:00Z', endsAt: '2027-01-01T04:00:00Z' }), '22:00 — 07:00 следующего дня');
   assert.equal(gapSummary({ intervals: [gap, { ...gap, uncovered: 2 }], uncovered: 2 }), 'не хватает до 2 чел.');
+});
+
+test('early check-in boundary follows the server policy across Moscow midnight', () => {
+  const startsAt = '2027-01-05T00:10:00+03:00';
+  assert.equal(checkInOpensAt(startsAt, { advanceMinutes: 15 }), Date.parse('2027-01-04T20:55:00Z'));
+  assert.equal(checkInOpensAt(startsAt, { advanceMinutes: 0 }), Date.parse(startsAt));
+  assert.equal(checkInOpensAt(startsAt, undefined), 0);
 });

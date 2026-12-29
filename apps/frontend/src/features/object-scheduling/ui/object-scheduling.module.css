@@ -217,20 +217,87 @@
 }
 .gapLine { color: var(--ui-danger); overflow-wrap: anywhere; font-size: 14px; }
 
+.earlyDecision,
 .lateDecision {
   display: grid;
   gap: var(--ui-space-1);
   overflow-wrap: anywhere;
 }
+.earlyDecision span,
 .lateDecision span { color: var(--ui-text-secondary); }
 .lateDecision p { margin: var(--ui-space-2) 0 0; }
 
 @media (max-width: 760px) {
-  dialog[open]:has(.lateDecision) {
+  dialog[open]:has(.earlyDecision) textarea {
+    min-height: 72px;
+    height: 72px;
+    font-size: 16px;
+  }
+  dialog[open]:has(.lateDecision, .earlyDecision) {
     inset: auto 0 0;
     height: fit-content;
     max-height: calc(100dvh - var(--ui-space-4));
     margin: auto auto 0;
     border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   }
+}
+
+.shiftProgress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  overflow: hidden;
+  background: var(--ui-border);
+  color: var(--ui-accent);
+}
+.shiftProgress::-webkit-progress-bar { background: var(--ui-border); }
+.shiftProgress::-webkit-progress-value { background: var(--ui-accent); }
+.shiftProgress::-moz-progress-bar { background: var(--ui-accent); }
+
+.shiftRow[data-compact] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-1);
+}
+
+.shiftRow[data-compact] .shiftPerson {
+  flex: 1 1 124px;
+  gap: 2px;
+}
+
+.shiftRow[data-compact] .shiftActions {
+  align-items: center;
+  width: auto;
+  gap: var(--ui-space-1);
+}
+
+.shiftRow[data-compact] .shiftActions [data-expanded='false'] button {
+  min-width: 44px;
+  padding-inline: var(--ui-space-2);
+}
+
+.shiftActions .checkIn[class] {
+  padding-inline: var(--ui-space-2);
+  color: var(--ui-accent);
+  white-space: normal;
+  line-height: 1.25;
+}
+
+@media (max-width: 640px) {
+  .shiftActions .checkIn[class] { max-width: 94px; }
+}
+
+/* Anchor focus belongs on the visible heading, even when the roster spans many screens. */
+.todayAnchor[data-people]:focus-visible {
+  outline: none;
+}
+.todayAnchor[data-people]:focus-visible .shiftHeading {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+  border-radius: var(--ui-radius-sm);
+  width: fit-content;
 }

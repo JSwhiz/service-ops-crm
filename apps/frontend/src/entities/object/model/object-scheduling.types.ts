@@ -34,6 +34,7 @@ export interface ExpectedShift {
   employeeId: string; operationDate: string; startsAt: string; endsAt: string; contourId: string | null;
 }
 export interface SchedulePreview {
+  attendanceWindow?: { serverNow: string; advanceMinutes: number };
   from: string; to: string; shifts: ExpectedShift[];
   coverage: { positionId: string; date: string; required: number; assigned: number; uncovered: number;
     intervals: { startsAt: string; endsAt: string; required: number; assigned: number; uncovered: number }[] }[];

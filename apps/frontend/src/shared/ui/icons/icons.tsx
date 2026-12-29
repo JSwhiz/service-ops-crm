@@ -106,3 +106,7 @@ export function PreviewIcon(props: IconProps): React.JSX.Element {
 export function FilterIcon(props: IconProps): React.JSX.Element {
   return <Icon {...props}><path d="M2 5h16M5 10h10M8 15h4" /></Icon>;
 }
+
+export function SubstitutionIcon(props: IconProps): React.JSX.Element {
+  return <Icon {...props}><path d="M3 6h13l-3-3m3 3-3 3M17 14H4l3-3m-3 3 3 3" /></Icon>;
+}

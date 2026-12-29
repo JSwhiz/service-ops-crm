@@ -1,6 +1,11 @@
 import type { ObjectCompensation } from '@/entities/object/model/object-compensation.types';
 import type { PayContour, SchedulePreview, StaffingPosition } from '@/entities/object/model/object-scheduling.types';
 
+// The preview and the write endpoint use the same server clock and policy.
+export function checkInOpensAt(startsAt: string, policy: SchedulePreview['attendanceWindow']): number {
+  return policy ? Date.parse(startsAt) - policy.advanceMinutes * 60_000 : 0;
+}
+
 export function dayLabel(key: string) {
   return key.split('-').reverse().join('.');
 }

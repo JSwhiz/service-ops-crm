@@ -6,12 +6,14 @@ import { createObjectSubstitution, listObjectCompensationRates, searchEmployeeDi
 import type { ObjectEmployeeOption } from '@/entities/object/model/object.types';
 import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boundary';
 import { captureObjectWriteFence } from '@/features/object-shared-ui/object-write-fence';
+import { SubstitutionIcon } from '@/shared/ui/icons/icons';
 import { Alert, Button, Field } from '@/shared/ui/foundation';
 import { SelectField } from '@/shared/ui/searchable-select/select-field';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import styles from '@/features/object-shared-ui/object-surfaces.module.css';
 
-export function ObjectSubstitutionPanel({ objectId, employees, operationDate, employee, onSaved, onNotice }: {
+export function ObjectSubstitutionPanel({ objectId, employees, operationDate, employee, onSaved, onNotice, compact }: {
+  compact?: boolean;
   objectId: string;
   employees: ObjectEmployeeOption[];
   operationDate: string;
@@ -88,10 +90,10 @@ export function ObjectSubstitutionPanel({ objectId, employees, operationDate, em
 
   const disabled = pending || blocked;
   return <div data-expanded={open}>
-    <Button size="sm" type="button" variant={employee ? 'ghost' : undefined} aria-label={employee && !open ? 'Назначить подмену' : undefined} aria-expanded={open} disabled={disabled} onClick={() => {
+    <Button size="sm" type="button" variant={employee ? 'ghost' : undefined} aria-label={employee && !open ? 'Назначить подмену' : undefined} title={compact && !open ? 'Назначить подмену' : undefined} aria-expanded={open} disabled={disabled} onClick={() => {
       setOpen(value => !value);
       showNotice(null);
-    }}>{open ? 'Скрыть подмену' : employee ? 'Подмена' : 'Назначить подмену'}</Button>
+    }}>{open ? 'Скрыть подмену' : employee ? (compact ? <SubstitutionIcon size={18} /> : 'Подмена') : 'Назначить подмену'}</Button>
     {savedNotice ? <p role="status" className="ui-text-muted">{savedNotice}</p> : null}
     {open ? <form data-people={workspacePeople ? 'replacement' : undefined} className={styles.panelForm} onSubmit={save} onChangeCapture={() => setError(null)}>
       {employee ? <p className="ui-text-muted">{employee.fullName} · {operationDate.split('-').reverse().join('.')}</p> : (

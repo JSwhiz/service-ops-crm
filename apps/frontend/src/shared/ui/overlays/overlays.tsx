@@ -223,6 +223,8 @@ export interface ReasonDialogProps {
   onReasonChange: (reason: string) => void;
   onConfirm: (reason: string) => void;
   reasonLabel?: string;
+  reasonMaxLength?: number;
+  confirmVariant?: 'primary' | 'danger';
   reasonRequired?: boolean;
   confirmLabel?: string;
   pending?: boolean;
@@ -241,6 +243,8 @@ export function ReasonDialog({
   onReasonChange,
   onConfirm,
   reasonLabel = 'Причина',
+  reasonMaxLength,
+  confirmVariant = 'danger',
   reasonRequired = true,
   confirmLabel = 'Подтвердить',
   pending = false,
@@ -270,7 +274,7 @@ export function ReasonDialog({
             Отмена
           </Button>
           <Button
-            variant="danger"
+            variant={confirmVariant}
             pending={pending}
             pendingLabel="Сохранение…"
             disabled={!canConfirm || confirmDisabled}
@@ -295,6 +299,7 @@ export function ReasonDialog({
             disabled={!open || pending || accessBlocked}
             className={styles.textarea}
             rows={4}
+            maxLength={reasonMaxLength}
             value={reason}
             onChange={(event) => onReasonChange(event.target.value)}
           />
