@@ -123,7 +123,7 @@ export default function InventoryPage(): React.JSX.Element {
     { value: 'name', label: 'Название' },
     { value: 'category', label: 'Категория' },
     { value: 'unit', label: 'Единица измерения' },
-    { value: 'currentUnitPrice', label: 'Максимальная цена' },
+    { value: 'currentUnitPrice', label: 'Цена последнего прихода' },
     { value: 'updatedAt', label: 'Дата изменения' },
   ];
 

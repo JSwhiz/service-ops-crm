@@ -478,7 +478,7 @@ export function InventoryMovementForm({
         ) : (
           <div>
             <div className="ui-text-muted">
-              Максимальная цена применённых приходов
+              Цена последнего прихода
             </div>
             <div>
               {selectedItem?.currentUnitPrice === null ||

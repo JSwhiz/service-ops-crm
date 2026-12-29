@@ -1587,9 +1587,24 @@ export class InventoryService {
           throw new BadRequestException('Insufficient stock for movement');
         }
 
+        // now() is the start of the transaction, before the item lock. Order
+        // receipts after that lock, at the same millisecond precision as Prisma.
+        const receiptTime = normalizedMovement.movementType === 'receipt'
+          ? await tx.$queryRaw<Array<{ stamp: Date }>>`
+              SELECT GREATEST(
+                (clock_timestamp() AT TIME ZONE 'UTC')::timestamp(3),
+                MAX("createdAt") + interval '1 millisecond'
+              ) AS stamp
+              FROM "inventory_movements"
+              WHERE "inventoryItemId" = ${item.id}
+                AND "movementType" = 'receipt' AND "status" = 'applied'
+            `
+          : null;
+
         const createdMovement = await tx.inventoryMovement.create({
           data: {
             inventoryItemId: item.id,
+            ...(receiptTime ? { createdAt: receiptTime[0].stamp } : {}),
             movementType: normalizedMovement.movementType,
             status: requiresWriteoffApproval ? 'pending_approval' : 'applied',
             quantity: normalizedMovement.quantity,
@@ -1607,16 +1622,10 @@ export class InventoryService {
         });
 
         if (normalizedMovement.movementType === 'receipt') {
-          const nextUnitPrice =
-            item.currentUnitPrice === null ||
-            normalizedMovement.unitPriceSnapshot.gt(item.currentUnitPrice)
-              ? normalizedMovement.unitPriceSnapshot
-              : item.currentUnitPrice;
-
           await tx.inventoryItem.update({
             where: { id: item.id },
             data: {
-              currentUnitPrice: nextUnitPrice,
+              currentUnitPrice: createdMovement.unitPriceSnapshot,
             },
           });
         }

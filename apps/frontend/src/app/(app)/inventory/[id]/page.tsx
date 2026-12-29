@@ -561,7 +561,7 @@ export default function InventoryItemDetailPage({
                 </div>
               </div>
               <div className="ui-detail-field">
-                <div className="ui-detail-label">Максимальная цена поставки</div>
+                <div className="ui-detail-label">Цена последнего прихода</div>
                 <div className="ui-detail-value">
                   {item.currentUnitPrice === null
                     ? 'Нет применённых приходов'

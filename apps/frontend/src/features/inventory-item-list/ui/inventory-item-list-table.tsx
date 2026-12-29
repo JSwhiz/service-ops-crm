@@ -27,12 +27,12 @@ export function InventoryItemListTable({
             <th scope="col">Номенклатура</th>
             <th scope="col">Категория</th>
             {workspaceResources ? <>
-              <th scope="col">Макс. цена поставки</th>
+              <th scope="col">Цена последнего прихода</th>
               <th scope="col">Остаток</th>
             </> : <>
             <th scope="col">Ед.</th>
             <th scope="col">Остаток</th>
-            <th scope="col">Макс. цена поставки</th>
+            <th scope="col">Цена последнего прихода</th>
             <th scope="col">Оценка</th>
             <th scope="col">Статус</th>
             <th scope="col">Движений</th>
