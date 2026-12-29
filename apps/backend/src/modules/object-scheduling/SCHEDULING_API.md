@@ -78,7 +78,18 @@ Rate edits apply from today; confirmed snapshots never change. Contours cannot b
 
 - `GET /attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` → `{attendance:ShiftAttendanceView[]}` (max 93 days).
 - `POST /attendance/confirm` body `{requestKey:string,positionId,revisionId,groupKey,timeRangeKey,
- employeeId,operationDate}` → `ShiftAttendanceView`.
+ employeeId,operationDate,acknowledgedAssignmentStart?:string}` → `ShiftAttendanceView`.
+
+OQ-163 (2026-12-29). A group can start on the Moscow date of an existing assignment.
+For an assignment strictly inside a shift, the saved-object preview returns
+`lateAssignmentStart` (UTC ISO timestamp) to an actor with attendance edit rights.
+Only after explicit confirmation for that shift, send this exact timestamp as
+`acknowledgedAssignmentStart`. Never infer it from the displayed local time.
+Missing or stale acknowledgement yields 409. Refresh the preview before retrying.
+An interval ending by the assignment start cannot be confirmed. Coverage begins at the
+actual assignment time. A night shift keeps its starting operational date.
+No change to the rate snapshot, historical approval, substitution or idempotency policy.
+
 - `POST /attendance/:attendanceId/cancel` body `{expectedVersion:number,reason:string}` → `ShiftAttendanceView`.
 `ShiftAttendanceView = {id,objectId,employeeId,operationDate,positionId,revisionId,groupKey,
  timeRangeKey,contourId,status:'confirmed'|'cancelled',version,startsAt,endsAt,

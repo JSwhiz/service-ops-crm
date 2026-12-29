@@ -11,7 +11,7 @@ import { buildObjectDefaultRatePolicy, calculateMonthlySalaryDailyRate, normaliz
 import { usedObjectDelegations } from '../user-substitutions/object-delegation.context';
 import { ArchivePositionDto, CancelShiftDto, ConfirmShiftDto, CreateContourDto, CreatePositionDto, DateRangeDto, EmployeeOptionsDto, PositionFieldsDto, PreviewDto, SavePositionDto, UpdateContourDto } from './scheduling.dto';
 import type { PositionView, SchedulingUser } from './scheduling.types';
-import { boundedDates, calendarPreview, dateOnly, legacyFactDay, legacyFactRange, todayMoscow, validatePlan } from './scheduling-calendar';
+import { assignmentTiming, boundedDates, calendarPreview, dateOnly, legacyFactDay, legacyFactRange, todayMoscow, validatePlan } from './scheduling-calendar';
 import { ObjectCompensationService } from './object-compensation.service';
 import { CreateCompensationAdjustmentDto } from './compensation.dto';
 import { decideAccess } from '../users-access/utils/access-policy.util';
@@ -118,9 +118,11 @@ export class ObjectSchedulingService {
       await this.audit(tx, user, objectId, 'scheduling_employee_assigned', {employeeId, start, end});
     }
   }
+  // Group membership and the employee picker use whole dates. Individual
+  // shift eligibility is checked again against the actual interval at write time.
   private async employeeScoped(tx: Prisma.TransactionClient, objectId: string, employeeId: string, from: string, to: string | null = from) {
     const assignment = await tx.objectEmployeeAssignment.findUnique({where: {objectId_employeeId: {objectId, employeeId}}});
-    if (assignment?.isActive && (!assignment.startDate || assignment.startDate <= dayStart(from)) && (!assignment.endDate || (to !== null && assignment.endDate >= dayStart(to)))) return true;
+    if (assignment?.isActive && (!assignment.startDate || assignment.startDate < dayEnd(from)) && (!assignment.endDate || (to !== null && assignment.endDate >= dayStart(to)))) return true;
     return !!await tx.employeeSubstitution.findFirst({where: {objectId, substituteEmployeeId: employeeId, status: {in: ['planned', 'active']}, startDate: {lte: dayStart(from)}, ...(to === null ? {endDate: null} : {OR: [{endDate: null}, {endDate: {gte: dayStart(to)}}]})}});
   }
   private async audit(tx: Prisma.TransactionClient, user: SchedulingUser, objectId: string, action: string, data: unknown) {
@@ -217,7 +219,7 @@ export class ObjectSchedulingService {
     return warnings;
   }
   async preview(user: SchedulingUser, objectId: string, input: PreviewDto) {
-    await this.access(this.prisma, user, objectId); boundedDates(input.from, input.to);
+    const object = await this.access(this.prisma, user, objectId); boundedDates(input.from, input.to);
     const all = (await this.prisma.objectStaffPosition.findMany({where: {objectId}, include: positionInclude})).map(x => this.view(x));
     if (input.positionIds?.some(id => !all.some(x => x.id === id))) throw new BadRequestException('Неизвестная позиция объекта');
     const positions = input.positionIds ? all.filter(x => input.positionIds!.includes(x.id)) : all;
@@ -225,15 +227,24 @@ export class ObjectSchedulingService {
       await this.validateReferences(this.prisma, user, objectId, input.draft, undefined, false);
       positions.push({id: 'draft', objectId, clientKey: input.draft.clientKey, version: 0, revisions: [{...input.draft, id: 'draft', version: 0, headcount: input.draft.headcount ?? null, requiredPerShift: input.draft.requiredPerShift ?? 1, archived: false, createdByUserId: user.id, createdAt: new Date().toISOString()}]});
     }
-    const result = calendarPreview(positions, input.from, input.to);
+    let result = calendarPreview(positions, input.from, input.to);
     // One bounded query for all employees and availability, rather than one query per shift.
     const ids = [...new Set(result.shifts.map(s => s.employeeId))];
     const employees = await this.prisma.employee.findMany({where: {id: {in: ids}}, include: {availabilityWindows: {where: {availabilityStatus: 'unavailable', startDate: {lt: dayEnd(input.to)}, OR: [{endDate: null}, {endDate: {gte: dayStart(input.from)}}]}}, objectAssignments: {where: {objectId, isActive: true}}, substitutionsAsReplacement: {where: {objectId, status: {in: ['planned', 'active']}}}, substitutionsAsPrimary: {where: {OR: [{objectId}, {objectId: null}], status: {in: ['planned', 'active']}}}}});
     const map = new Map(employees.map(e => [e.id, e]));
+    const joined = new Map<string, Date>();
+    for (const employee of employees) {
+      const start = employee.objectAssignments[0]?.startDate;
+      if (start && start >= dayStart(input.from)) joined.set(employee.id, start);
+    }
+    // Only recalculate affected periods. Do not query per date or per shift.
+    if (joined.size) result = calendarPreview(positions, input.from, input.to, joined);
+    const canConfirm = decideAccess(user, 'objects.attendance.edit', true, objectPolicyContext(object));
     for (const shift of result.shifts) {
+      if (!canConfirm) delete shift.lateAssignmentStart;
       const employee = map.get(shift.employeeId); const start = new Date(shift.startsAt); const end = new Date(shift.endsAt);
       const overlap = (a: Date, b: Date | null) => a < end && (!b || b >= start);
-      const scoped = employee?.objectAssignments.some(a => (!a.startDate || a.startDate <= dayStart(shift.operationDate)) && (!a.endDate || a.endDate >= dayStart(shift.operationDate))) || employee?.substitutionsAsReplacement.some(s => overlap(s.startDate, s.endDate));
+      const scoped = employee?.objectAssignments.some(a => (!a.startDate || a.startDate < end) && (!a.endDate || a.endDate >= start)) || employee?.substitutionsAsReplacement.some(s => overlap(s.startDate, s.endDate));
       for (const code of [!scoped || !employee || employee.deletedAt || employee.employmentStatus !== 'active' ? 'OUT_OF_SCOPE' : null, employee?.availabilityWindows.some(w => overlap(w.startDate, w.endDate)) ? 'UNAVAILABLE' : null, employee?.substitutionsAsPrimary.some(s => overlap(s.startDate, s.endDate)) ? 'SUBSTITUTED' : null]) if (code && !result.warnings.some(w => w.code === code && w.employeeId === shift.employeeId && w.date === shift.operationDate)) result.warnings.push({code, message: {OUT_OF_SCOPE: 'Сотрудник недоступен в составе объекта', UNAVAILABLE: 'Сотрудник недоступен в это время', SUBSTITUTED: 'Для сотрудника действует подмена'}[code]!, employeeId: shift.employeeId, date: shift.operationDate, positionId: shift.positionId});
     }
     return result;
@@ -336,6 +347,20 @@ export class ObjectSchedulingService {
         conflict('CONTOUR_SNAPSHOT_CONFLICT', 'Сохранённые условия отменённого выхода отличаются от уже подтверждённых условий этого контура за дату. Повторное подтверждение не может изменить сохранённую оплату');
       }
       const assignment = await tx.objectEmployeeAssignment.findUnique({where: {objectId_employeeId: {objectId, employeeId: input.replacementEmployeeId ? input.employeeId : employee.id}}});
+      if (!input.replacementEmployeeId && assignment?.isActive) {
+        const joined = assignment.startDate;
+        const timing = assignmentTiming(joined, shift.operationDate, shift.startsAt, shift.endsAt);
+        if (timing === 'outside' || (joined && joined.getTime() > Date.now()) ||
+            (assignment.endDate && assignment.endDate < new Date(shift.startsAt))) {
+          conflict('OUT_OF_SCOPE', 'Смена вне периода назначения сотрудника на объект');
+        }
+        if (timing === 'late' && input.acknowledgedAssignmentStart !== joined?.toISOString()) {
+          conflict('LATE_ASSIGNMENT_CONFIRMATION_REQUIRED', 'Назначение началось после начала смены. Обновите смены и подтвердите выход отдельно.');
+        }
+        if (timing !== 'late' && input.acknowledgedAssignmentStart != null) {
+          conflict('ASSIGNMENT_CHANGED', 'Назначение изменилось. Обновите смены.');
+        }
+      }
       const substitution = await tx.employeeSubstitution.findFirst({where: {objectId, substituteEmployeeId: employee.id, status: {in: ['planned', 'active']}, startDate: {lte: dayStart(input.operationDate)}, OR: [{endDate: null}, {endDate: {gte: dayStart(input.operationDate)}}]}});
       const season = object.planningSettings?.automaticSeasons && object.planningSettings.summerStartsOn && object.planningSettings.winterStartsOn ? annualSeason(object.planningSettings.summerStartsOn, object.planningSettings.winterStartsOn, dayStart(input.operationDate)) : object.seasonMode;
       const profile = object.planningSettings?.automaticSeasons ? seasonalCompensation(object, season) : object;

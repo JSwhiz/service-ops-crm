@@ -15,6 +15,8 @@ export interface PositionView {
   revisions: ScheduleRevisionView[];
 }
 export interface ExpectedShift {
+  /** A same-day assignment beginning strictly inside this interval. */
+  lateAssignmentStart?: string;
   positionId: string; revisionId: string; groupKey: string; timeRangeKey: string;
   employeeId: string; operationDate: string; startsAt: string; endsAt: string;
   contourId: string | null;
