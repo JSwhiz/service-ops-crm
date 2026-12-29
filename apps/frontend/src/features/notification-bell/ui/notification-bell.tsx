@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { workspaceOperations } from '@/shared/config/workspace';
 
 import { useRouter } from 'next/navigation';
@@ -490,7 +492,7 @@ export function NotificationBell({ open, onOpenChange }: {
               {browserNotificationsEnabled ? 'Отключить уведомления браузера' : 'Включить уведомления браузера'}
             </button>
           ) : browserPermission === 'denied' ? (
-            <div className="notification-browser-permission" role="status">Разрешите уведомления для сайта в настройках браузера.</div>
+            <div className="notification-browser-permission" role="status">Уведомления сайта отключены в браузере. {workspaceOperations && <Link href="/settings/notifications" onClick={() => onOpenChange(false)}>Настройки устройства</Link>}</div>
           ) : null}
           <div className="notification-popover__list" ref={scrollRef}>
             {error ? <Alert tone="warning" role="alert">{error}</Alert> : null}

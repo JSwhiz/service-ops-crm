@@ -198,9 +198,8 @@
     font-size: 15px;
   }
   [data-module] table[data-list] tbody tr td[colspan] { grid-column: 1/-1; }
-  [data-module] table[data-list=partners] tbody tr { grid-template-columns: 1fr 1fr 34px; }
-  [data-module] table:is([data-list=stock],[data-list=partners]) tbody tr td:first-child { grid-column: 1/3; }
-  [data-module] table:is([data-list=stock],[data-list=partners]) tbody tr td:last-child:not([colspan]) { grid-column: 3; grid-row: 1/4; }
+  [data-module] table[data-list=stock] tbody tr td:first-child { grid-column: 1/3; }
+  [data-module] table[data-list=stock] tbody tr td:last-child:not([colspan]) { grid-column: 3; grid-row: 1/4; }
   [data-module] table[data-list=stock] tbody tr {
     grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 44px;
     grid-template-areas:
@@ -297,8 +296,6 @@
 .access-recipient { margin-inline-end: auto; overflow-wrap: anywhere; }
 @media (max-width:760px) {
   .access-recipient { display: none; }
-  [data-module] table[data-list=partners] tbody tr td[data-column="Контакт"] { grid-row: 2/4; grid-column: 2; }
-  [data-module] table[data-list=partners] tbody tr td[data-column="Изменён"] { grid-column: 1/3; }
 }
 
 .ledger-owners { display: none; }
@@ -329,9 +326,6 @@
   .ledger-owners small { display: block; color: var(--ui-text-secondary); font-weight: 400; }
   .ledger-owners button:hover { background: var(--ui-canvas); }
   .ledger-owners button[aria-pressed=true] { background: var(--ui-accent-subtle); box-shadow: inset 3px 0 var(--ui-accent); }
-}
-@media (max-width:760px) {
-  [data-module] table[data-list=partners] tbody tr td { height: auto; min-height: 0; line-height: 1.4; }
 }
 
 
@@ -1008,3 +1002,42 @@ dialog.ledger-sheet [role=alert] .ui-inline { margin-top: 8px; }
 [data-module] [data-equipment] .gear-upload { grid-column: 1 / -1; overflow-wrap: anywhere; }
 [data-module] [data-equipment] .gear-entry summary time::after { content: '  ›'; }
 [data-module] [data-equipment] .gear-entry[open] summary time::after { content: '  ⌄'; }
+
+.ws-access-identity { display: flex; align-items: center; gap: 10px; }
+.ws-access-identity > div { min-width: 0; }
+.ws-access-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(150px,30%); align-items: center; gap: 10px; margin-block: 14px; }
+.ws-access-filters input[type=search] { margin: 0; width: 100%; }
+.ws-rights .ui-section-header { flex-wrap: wrap; gap: 12px; }
+.ws-rights .ui-section-header > div { min-width: 0; }
+.ws-rights small { display: block; color: var(--ui-text-secondary); font-weight: 400; font-size: 13px; }
+.ws-rights .ops-scopes { flex-wrap: wrap; color: var(--ui-accent); }
+.ws-partner > aside { background: var(--ui-surface-muted); }
+.ws-partner .ui-fact-strip__value { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 999px) {
+  .ws-rights { overflow: visible; max-height: none; }
+  .ws-rights input { min-height: 44px; font-size: 16px; }
+  .ws-rights dl > div { padding-block: 10px; }
+  .ws-rights .ops-scopes button { min-height: 44px; padding-inline: 8px; }
+  .ws-rights .ops-scopes { gap: 0; justify-content: space-between; }
+}
+.ui-surface.ws-user-picker { box-shadow: none; border: 0; overflow: visible; }
+@media (max-width: 1000px) {
+  [data-module] table[data-list=partners] tbody tr {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.25fr) 40px;
+    grid-template-areas: "name name open" "count contact open" "status date open";
+    padding: 14px 0;
+    gap: 6px;
+    align-items: center;
+  }
+  [data-module] .counterparty-workspace table[data-list=partners] tbody tr td {
+    padding: 0; min-width: 0; min-height: 0; height: auto; overflow-wrap: anywhere; line-height: 1.4;
+  }
+  [data-module] table[data-list=partners] tbody tr td:first-child { grid-area: name; }
+  [data-module] table[data-list=partners] tbody tr td[data-column="Объектов"] { grid-area: count; }
+  [data-module] table[data-list=partners] tbody tr td[data-column="Контакт"] { grid-area: contact; text-align: right; display: block; }
+  [data-module] table[data-list=partners] tbody tr td[data-column="Контакт"]::before { content: none; }
+  [data-module] table[data-list=partners] tbody tr td:nth-child(4) { grid-area: status; }
+  [data-module] table[data-list=partners] tbody tr td[data-column="Изменён"] { grid-area: date; justify-content: flex-end; text-align: right; }
+  [data-module] table[data-list=partners] tbody tr td:last-child:not([colspan]) { grid-area: open; }
+  [data-module] table[data-list=partners] tbody tr td:last-child a { width: 40px; min-height: 44px; }
+}

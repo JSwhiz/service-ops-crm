@@ -219,9 +219,9 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
       onOpenChange={(open) => { if (!open) void allowExit().then((allowed) => { if (allowed) onClose(); }); }}
       footer={<div className={styles.footer}>
         {workspaceSystem && detail && <strong className="access-recipient">{detail.user.fullName || detail.user.login}</strong>}
-        <span className="ui-text-muted">{Object.keys(changes).length ? `Правил в черновике: ${Object.keys(changes).length}` : 'Несохранённых правил нет'}</span>
+        {(!workspaceSystem || dirty) && <span className="ui-text-muted">{Object.keys(changes).length ? `Правил в черновике: ${Object.keys(changes).length}` : 'Несохранённых правил нет'}</span>}
         <Button variant="ghost" disabled={busy} onClick={() => { void allowExit().then((allowed) => { if (allowed) onClose(); }); }}>Закрыть</Button>
-        {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
+        {review ? <Button variant="primary" pending={busy} disabled={loading || legacyDraft} pendingLabel="Сохранение…" onClick={() => void save()}>Сохранить права</Button> : <Button variant="primary" pending={busy} pendingLabel="Проверка изменений…" disabled={loading || legacyDraft || !detail || !catalog.actions.length || !Object.keys(changes).length} onClick={() => void requestPreview()}>Проверить изменения</Button>}
       </div>}
     >
       <div data-access-editor={workspaceSystem || undefined} className={`${styles.stack} ${styles.dialogBody}`} ref={bodyRef}>
@@ -247,7 +247,7 @@ export function UserAccessDialog({ userId, catalog, onClose, onSaved, onSavedWit
                 try { await refreshUser({ force: true }); }
                 catch { setNotice('Запрет снят на сервере. Повторите обновление прав сессии; снимать запрет повторно не требуется.'); }
               }} /> : null}
-            <Alert tone="info">Каталог зарегистрирован в серверной политике. Это не подтверждает подключение всех действий и каналов. Персональное правило не отменяет согласования, ограничения статуса и денежные правила.</Alert>
+            <details><summary>Как действуют правила доступа</summary><Alert tone="info">Каталог зарегистрирован в серверной политике. Это не подтверждает подключение всех действий и каналов. Персональное правило не отменяет согласования, ограничения статуса и денежные правила.</Alert></details>
             <div className={styles.filters}>
               <SearchField label="Поиск права в полном каталоге" placeholder="Название права или действия…" value={query} onChange={setQuery} />
               <Select aria-label="Фильтр действующих прав" value={filter} onChange={(event) => setFilter(event.target.value)}>

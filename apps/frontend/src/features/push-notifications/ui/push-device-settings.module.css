@@ -14,8 +14,7 @@
 .page[data-ops] > :not(:first-child,.categories) { grid-column: 2; }
 .categories { display: grid; grid-column: 1; grid-row: 2 / span 2; gap: 4px; padding-right: 16px; border-right: 1px solid var(--ui-border); }
 .categories a { color: var(--ui-text); font-weight: 550; padding: 12px 14px; border-radius: 9px; }
-.categories a:hover, .categories a:first-child, .page:has(section:last-child h2:target) .categories a:nth-child(2) { color: var(--ui-accent); background: var(--ui-accent-subtle); }
-.page:has(section:last-child h2:target) .categories a:first-child { color: var(--ui-text); background: none; }
+.categories a:hover, .categories a[aria-current] { color: var(--ui-accent); background: var(--ui-accent-subtle); }
 .page[data-ops] h2 { scroll-margin-block-start: 78px; }
 .page[data-ops] > section { border: none; border-radius: 0; border-top: 1px solid var(--ui-border); padding-inline: 0; }
 .page[data-ops] h3:global(.ui-section-title) { font-size: 15px; }

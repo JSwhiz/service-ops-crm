@@ -273,6 +273,8 @@ export function AppHeader({
                     closeAccountMenu();
                     setAvatarAccountId(user.id);
                   }}>Изменить фото профиля</button>
+                  {workspaceSystem && <Link className="app-header__menu-link ui-inline" href="/settings/notifications?section=profile"
+                    role="menuitem" tabIndex={-1} onClick={closeAccountMenu}>Мой профиль</Link>}
                   <Link className="app-header__menu-link ui-inline" href="/settings/notifications" role="menuitem" tabIndex={-1} onClick={closeAccountMenu}>
                     Уведомления на устройстве
                   </Link>
