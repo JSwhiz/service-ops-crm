@@ -37,6 +37,7 @@ import {
 } from '@/shared/ui/searchable-select/searchable-select';
 
 import { WorkspaceTabs } from '@/shared/ui/workspace-tabs/workspace-tabs';
+import { formatPhone, getPhoneHref } from '@/shared/lib/phone';
 import styles from './counterparty-detail.module.css';
 import { CounterpartyHistory, getCounterpartyHistoryActionLabel } from './counterparty-history';
 import { hasHistoryFilters, HistoryFilterBar, type HistoryFilterValues } from '@/shared/ui/history-filters/history-filter-bar';
@@ -452,6 +453,14 @@ export default function CounterpartyPage({
     );
   }
 
+  if (item && !cardAccessCurrent) {
+    return <div className={`ui-page ${styles.page}`}>
+      <BackLink href="/counterparties">Контрагенты</BackLink>
+      {error ? <Alert tone="warning" role="alert" action={<Button onClick={() => setAccessRetry(value => value + 1)}>Повторить проверку доступа</Button>}>{error}</Alert>
+        : <LoadingState label="Проверяем доступ к контрагенту…" />}
+    </div>;
+  }
+
   if (loading) {
     return (
       <div className={`ui-page counterparty-workspace ui-stack ui-stack--lg ${styles.page}`}>
@@ -465,17 +474,18 @@ export default function CounterpartyPage({
     return (
       <div className={`ui-page counterparty-workspace ui-stack ui-stack--lg ${styles.page}`}>
         <BackLink href="/counterparties">Контрагенты</BackLink>
-        <Alert tone="danger">
+        <Alert tone="danger" role="alert" action={<Button onClick={() => setAccessRetry(value => value + 1)}>Повторить</Button>}>
           {error ?? 'Контрагент не найден.'}
         </Alert>
       </div>
     );
   }
 
+  const phone = item.contactPhone ? getPhoneHref(item.contactPhone) : null;
   const facts = <>
         <FactStrip items={[
           { label: 'Основной контакт', value: item.contactName || 'Не указан' },
-          { label: 'Телефон', value: item.contactPhone || 'Не указан' },
+          { label: 'Телефон', value: phone ? <a href={phone}>{formatPhone(item.contactPhone)}</a> : item.contactPhone || 'Не указан' },
           { label: 'Связанные объекты', value: item.objectCount },
         ]} />
         {item.notes ? <div className={styles.summaryNote}><div className="ui-detail-label">Комментарий</div><div>{item.notes}</div></div> : null}
@@ -483,11 +493,10 @@ export default function CounterpartyPage({
 
   return (
     <Stack gap="lg" data-entity-return={workspaceSystem && cardAccessCurrent && !relationAccessNotice || undefined} className={`ui-page ${styles.page}`}>
-      {loadedAccessRevision !== accessRevision ? <div role="status">{error || 'Проверяем доступ к контрагенту…'}{error ? <Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button> : null}</div> : null}
       <AccessSnapshotBoundary blocked={!cardAccessCurrent}>
       <BackLink href="/counterparties" aria-label="Контрагенты" title="Контрагенты">Контрагенты</BackLink>
       {relationAccessNotice ? <Alert tone="warning" role="status">{relationAccessNotice}</Alert> : null}
-      <Surface as="section" padding="md" className={styles.counterpartyHero}>
+      <Surface as="section" padding="md" className={styles.counterpartyHero} data-workspace={workspaceSystem || undefined}>
         <div className={styles.summaryTop}>
           <div className={styles.summaryIdentity}>
             <div className={styles.summaryTitleRow}>

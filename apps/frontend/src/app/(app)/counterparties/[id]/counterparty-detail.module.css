@@ -235,3 +235,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.page .counterpartyHero[data-workspace] { border: 0; padding: 0; box-shadow: none; }
+:global(.ws-partner) .summaryNote { margin-top: 16px; border-top: 1px solid var(--ui-border); padding-top: 12px; }

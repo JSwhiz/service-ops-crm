@@ -18,7 +18,8 @@ import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 
 import styles from './counterparties.module.css';
-import { Alert, EmptyState, LoadingState, StatusBadge } from '@/shared/ui/foundation';
+import { formatPhone, getPhoneHref } from '@/shared/lib/phone';
+import { Alert, Button, EmptyState, LoadingState, StatusBadge } from '@/shared/ui/foundation';
 import { PlusIcon } from '@/shared/ui/icons/icons';
 import { CreateNavigationLink } from '@/shared/create-navigation';
 import { RegistryToolbar } from '@/shared/ui/registry-filters/registry-toolbar';
@@ -56,10 +57,11 @@ export default function CounterpartiesPage(): React.JSX.Element {
   const sequenceRef = useRef(0);
 
   const q = searchParams.get('q') ?? '';
-  const status =
-    (searchParams.get('status') as 'active' | 'archived' | 'all' | null) ??
-    'all';
-  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const rawStatus = searchParams.get('status');
+  const status = rawStatus === 'active' || rawStatus === 'archived' ? rawStatus : 'all';
+  const rawPage = Number(searchParams.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const [attempt, setAttempt] = useState(0);
   const { pageSize, pageSizeOptions, setPageSize } = usePageSizeParam(25);
 
   const [search, setSearch] = useState(q);
@@ -70,7 +72,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
 
   const canAccess = user?.capabilities?.canAccessCounterparties ?? false;
   const canCreate = user?.capabilities?.canCreateCounterparty ?? false;
-  const requestKey = JSON.stringify([accessRevision, page, pageSize, q, status]);
+  const requestKey = JSON.stringify([attempt, accessRevision, page, pageSize, q, status]);
   const reading = loading || loadedKey !== requestKey;
 
   const replaceQuery = (updates: Record<string, string | null>): void => {
@@ -147,7 +149,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
           <RegistryToolbar inlineOnMobile layout={workspaceSystem ? 'workspace' : 'default'}
         searchValue={search}
         searchLabel="Поиск контрагентов"
-        searchPlaceholder="Название, юр. название или контакт"
+        searchPlaceholder="Название или контакт"
         onSearchChange={setSearch}
         activeFilters={status !== 'all' ? [{
           id: 'status',
@@ -174,10 +176,12 @@ export default function CounterpartiesPage(): React.JSX.Element {
       {reading ? (
         <LoadingState label="Загружаем контрагентов…" />
       ) : error ? (
-        <Alert tone="danger" role="alert">{error}</Alert>
+        <Alert tone="danger" role="alert" action={<Button onClick={() => setAttempt(value => value + 1)}>Повторить</Button>}>{error}</Alert>
       ) : result.items.length === 0 ? (
         <EmptyState
-          title={q || status !== 'all' ? 'Ничего не найдено' : 'Контрагентов пока нет'}
+          action={page > 1 ? <Button onClick={() => replaceQuery({ page: null })}>На первую страницу</Button> :
+            q || status !== 'all' ? <Button onClick={() => { setSearch(''); replaceQuery({ q: null, status: null, page: null }); }}>Сбросить условия</Button> : undefined}
+          title={page > 1 ? 'Страница пуста' : q || status !== 'all' ? 'Ничего не найдено' : 'Контрагентов пока нет'}
           description={q || status !== 'all' ? 'Измените поиск или уберите фильтр.' : undefined}
         />
       ) : (
@@ -212,9 +216,11 @@ export default function CounterpartiesPage(): React.JSX.Element {
                   <td data-column="Контакт">
                     {item.contactName || item.contactPhone ? (
                       <>
-                        <div>{item.contactName ?? 'Контакт не указан'}</div>
+                        {item.contactName && <div>{item.contactName}</div>}
                         {item.contactPhone ? (
-                          <div className={styles.muted}>{item.contactPhone}</div>
+                          <div className={styles.muted}>{getPhoneHref(item.contactPhone)
+                            ? <a href={getPhoneHref(item.contactPhone) ?? undefined}>{formatPhone(item.contactPhone)}</a>
+                            : item.contactPhone}</div>
                         ) : null}
                       </>
                     ) : (
@@ -245,7 +251,7 @@ export default function CounterpartiesPage(): React.JSX.Element {
           page={page}
           totalPages={result.totalPages}
           onPageChange={(nextPage) => replaceQuery({ page: String(nextPage) })}
-          summary={result.total > 0 ? `Показано ${(page - 1) * result.limit + 1}–${Math.min(page * result.limit, result.total)} из ${result.total}` : 'Ничего не найдено'}
+          summary={result.items.length > 0 ? `Показано ${(page - 1) * result.limit + 1}–${Math.min(page * result.limit, result.total)} из ${result.total}` : 'Ничего не найдено'}
           label="Страницы контрагентов"
           pageSize={pageSize}
           pageSizeOptions={pageSizeOptions}

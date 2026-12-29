@@ -47,7 +47,7 @@ function getErrorMessage(error: unknown): string {
 export function CounterpartyCreateDialog(): React.JSX.Element {
   const router = useRouter();
   const navigation = useCreateNavigation();
-  const { user } = useAuth();
+  const { user, capabilitiesRefreshError } = useAuth();
   const draft = useCreateDraft<CounterpartyDraft>('counterparty-create', EMPTY_DRAFT);
   const fallbackSearch = navigation.getTargetSearchParams().toString();
   const closeContext = navigation.closeContext(
@@ -59,7 +59,7 @@ export function CounterpartyCreateDialog(): React.JSX.Element {
   const [createdHref, setCreatedHref] = useState<string | null>(null);
   const [savedWithoutAccess, setSavedWithoutAccess] = useState(false);
   const submitLockRef = useRef(false);
-  const canCreate = user?.capabilities?.canCreateCounterparty ?? false;
+  const canCreate = !capabilitiesRefreshError && user?.capabilities?.canCreateCounterparty === true;
 
   const updateField = (key: keyof CounterpartyDraft, value: string): void => {
     const next = { ...draft.value, [key]: value };
