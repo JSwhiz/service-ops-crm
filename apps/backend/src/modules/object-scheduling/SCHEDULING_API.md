@@ -78,7 +78,17 @@ Rate edits apply from today; confirmed snapshots never change. Contours cannot b
 
 - `GET /attendance?from=YYYY-MM-DD&to=YYYY-MM-DD` → `{attendance:ShiftAttendanceView[]}` (max 93 days).
 - `POST /attendance/confirm` body `{requestKey:string,positionId,revisionId,groupKey,timeRangeKey,
- employeeId,operationDate,acknowledgedAssignmentStart?:string}` → `ShiftAttendanceView`.
+ employeeId,operationDate,acknowledgedAssignmentStart?:string,earlyReason?:string,replacementEmployeeId?:string,substitutionId?:string}` → `ShiftAttendanceView`.
+
+OQ-164 (2026-12-29). A saved-object preview for an actor with attendance edit rights
+includes `attendanceWindow: {serverNow: string, advanceMinutes: number}` (ISO timestamp and 15 minutes).
+For ordinary and substitute check-in the server compares its own time with the start
+of the resolved shift. Exactly 15 minutes before start is inside the ordinary window.
+Earlier on the same Moscow date, send `earlyReason` (up to 1000 characters including
+at least one letter or digit). It is trimmed and kept in the confirmation audit event.
+Missing or blank reason yields HTTP 409 `EARLY_SHIFT_REASON_REQUIRED`.
+No reason overrides a future operational date, permissions, availability or the payroll lock.
+Retry the same request with the same key after a network interruption.
 
 OQ-163 (2026-12-29). A group can start on the Moscow date of an existing assignment.
 For an assignment strictly inside a shift, the saved-object preview returns

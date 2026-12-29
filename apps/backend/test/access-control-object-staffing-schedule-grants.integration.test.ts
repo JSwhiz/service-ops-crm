@@ -113,7 +113,8 @@ test('six object staffing/schedule leaves enforce real HTTP scopes, independent 
   };
   type Fixture = Awaited<ReturnType<typeof fixture>>;
   const confirmation = (f: Fixture) => ({ requestKey: randomUUID(), positionId: f.position.id, revisionId: f.position.revisions.at(-1)!.id,
-    groupKey: 'A', timeRangeKey: 'day', employeeId: f.person.id, operationDate: today });
+    groupKey: 'A', timeRangeKey: 'day', employeeId: f.person.id, operationDate: today,
+    earlyReason: 'Проверка прав независимо от времени запуска' });
   const capture = async () => {
     const [objects, users, roles, permissions, employees, assignments, history, positions, contours, terms, shifts, facts, months, rows, days, credits, adjustments, approvals, audits, objectAudits] = await Promise.all([
       prisma.object.findMany({ where: { id: { in: objectIds } }, orderBy: { id: 'asc' }, include: { assignments: { orderBy: { id: 'asc' } } } }),

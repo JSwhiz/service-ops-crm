@@ -11,7 +11,7 @@ import { buildObjectDefaultRatePolicy, calculateMonthlySalaryDailyRate, normaliz
 import { usedObjectDelegations } from '../user-substitutions/object-delegation.context';
 import { ArchivePositionDto, CancelShiftDto, ConfirmShiftDto, CreateContourDto, CreatePositionDto, DateRangeDto, EmployeeOptionsDto, PositionFieldsDto, PreviewDto, SavePositionDto, UpdateContourDto } from './scheduling.dto';
 import type { PositionView, SchedulingUser } from './scheduling.types';
-import { assignmentTiming, boundedDates, calendarPreview, dateOnly, legacyFactDay, legacyFactRange, todayMoscow, validatePlan } from './scheduling-calendar';
+import { EARLY_CHECK_IN_MINUTES, requiresEarlyReason, assignmentTiming, boundedDates, calendarPreview, dateOnly, legacyFactDay, legacyFactRange, todayMoscow, validatePlan } from './scheduling-calendar';
 import { ObjectCompensationService } from './object-compensation.service';
 import { CreateCompensationAdjustmentDto } from './compensation.dto';
 import { decideAccess } from '../users-access/utils/access-policy.util';
@@ -240,6 +240,7 @@ export class ObjectSchedulingService {
     // Only recalculate affected periods. Do not query per date or per shift.
     if (joined.size) result = calendarPreview(positions, input.from, input.to, joined);
     const canConfirm = decideAccess(user, 'objects.attendance.edit', true, objectPolicyContext(object));
+    if (canConfirm) result.attendanceWindow = {serverNow: new Date().toISOString(), advanceMinutes: EARLY_CHECK_IN_MINUTES};
     for (const shift of result.shifts) {
       if (!canConfirm) delete shift.lateAssignmentStart;
       const employee = map.get(shift.employeeId); const start = new Date(shift.startsAt); const end = new Date(shift.endsAt);
@@ -283,6 +284,7 @@ export class ObjectSchedulingService {
     return {attendance: items.map(({revision, ...item}) => this.attendanceView(item, revision.positionId))};
   }
   async confirm(user: SchedulingUser, objectId: string, input: ConfirmShiftDto) {
+    if (input.earlyReason != null) input = {...input, earlyReason: input.earlyReason.trim()};
     const saved = await this.prisma.$transaction(tx => this.confirmInTransaction(tx, user, objectId, input));
     return this.projectSaved(user, objectId, saved, 'objects.attendance.read');
   }
@@ -360,6 +362,9 @@ export class ObjectSchedulingService {
         if (timing !== 'late' && input.acknowledgedAssignmentStart != null) {
           conflict('ASSIGNMENT_CHANGED', 'Назначение изменилось. Обновите смены.');
         }
+      }
+      if (requiresEarlyReason(shift.startsAt, Date.now()) && !/[\p{L}\p{N}]/u.test(input.earlyReason ?? '')) {
+        conflict('EARLY_SHIFT_REASON_REQUIRED', `До начала смены больше ${EARLY_CHECK_IN_MINUTES} минут. Укажите причину раннего выхода.`);
       }
       const substitution = await tx.employeeSubstitution.findFirst({where: {objectId, substituteEmployeeId: employee.id, status: {in: ['planned', 'active']}, startDate: {lte: dayStart(input.operationDate)}, OR: [{endDate: null}, {endDate: {gte: dayStart(input.operationDate)}}]}});
       const season = object.planningSettings?.automaticSeasons && object.planningSettings.summerStartsOn && object.planningSettings.winterStartsOn ? annualSeason(object.planningSettings.summerStartsOn, object.planningSettings.winterStartsOn, dayStart(input.operationDate)) : object.seasonMode;

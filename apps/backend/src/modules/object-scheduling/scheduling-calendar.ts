@@ -3,6 +3,12 @@ import { BadRequestException } from '@nestjs/common';
 import type { PositionFieldsDto, TemplateDto } from './scheduling.dto';
 import type { PositionView, PreviewResponse } from './scheduling.types';
 
+export const EARLY_CHECK_IN_MINUTES = 15;
+
+export function requiresEarlyReason(startsAt: string, now: number): boolean {
+  return Date.parse(startsAt) - now > EARLY_CHECK_IN_MINUTES * 60_000;
+}
+
 const DAY = 86400000;
 export function dateOnly(value: string): Date {
   const date = new Date(`${value}T00:00:00.000Z`);

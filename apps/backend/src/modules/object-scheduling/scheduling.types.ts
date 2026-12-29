@@ -25,6 +25,7 @@ export interface SchedulingWarning {
   code: string; message: string; date?: string; employeeId?: string; positionId?: string;
 }
 export interface PreviewResponse {
+  attendanceWindow?: {serverNow: string; advanceMinutes: number};
   from: string; to: string; shifts: ExpectedShift[];
   coverage: {positionId: string; date: string; required: number; assigned: number; uncovered: number;
     intervals: {startsAt: string; endsAt: string; required: number; assigned: number; uncovered: number}[]}[];
