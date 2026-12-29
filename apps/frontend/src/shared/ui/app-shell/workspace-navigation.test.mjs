@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveGlobalActions, resolveGlobalNavigation } from '../global-command/global-command-registry.ts';
 import { isResolvableRecent } from '../global-command/global-command-recent.ts';
-import { currentDockItem, dockItems, matchesCommandKey, workspaceContext, workspaceSections } from './workspace-navigation.ts';
+import { currentDockItem, dockItems, filterNavigation, matchesCommandKey, workspaceContext, workspaceSections } from './workspace-navigation.ts';
 
 test('pinned items cannot resurrect a denied section or add a new route', () => {
   const user = { capabilities: {
@@ -73,4 +73,21 @@ test('context dock highlights the most specific permitted destination only', () 
   assert.equal(currentDockItem(items, '/one-time-orders-extra'), undefined);
   const reduced = dockItems(links.slice(0, 2), true);
   assert.deepEqual(reduced.map(i => i.caption), ['Сегодня', 'Заказы']);
+});
+
+test('mobile search uses the allowed commands and preserves the exact current page', () => {
+  const links = [
+    { id: 'nav-plan', label: 'План на день', keywords: 'визиты', href: '/visit-plans' },
+    { id: 'nav-review', label: 'Проверка подотчёта', href: '/accountability/queue' },
+    { id: 'nav-accountability', label: 'Подотчёт', href: '/accountability' },
+  ];
+  assert.deepEqual(filterNavigation(links, ' ВИЗИТ '), [links[0]]);
+  assert.deepEqual(filterNavigation(links.slice(2), 'проверка'), []);
+  assert.equal(currentDockItem(filterNavigation(links, 'подотчет'), '/accountability/queue'), 'nav-review');
+  assert.deepEqual(workspaceSections(links, [])[1].items, [links[2], links[1]]);
+});
+
+test('a restricted dock never labels an unrelated destination as substitutions', () => {
+  const links = [{ id: 'nav-other', label: 'Пример', href: '/example' }];
+  assert.equal(dockItems(links)[0].caption, 'Пример');
 });

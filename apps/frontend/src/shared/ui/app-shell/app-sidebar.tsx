@@ -6,7 +6,7 @@ import React from 'react';
 import { workspaceShell } from '@/shared/config/workspace';
 import { usePathname } from 'next/navigation';
 import type { CommandItem } from '../global-command/global-command-registry';
-import { currentDockItem, dockItems, workspaceSections } from './workspace-navigation';
+import { currentDockItem, dockItems, filterNavigation, workspaceSections } from './workspace-navigation';
 import { NavLink } from '@/shared/ui/nav-link/nav-link';
 
 import styles from './app-shell.client.module.css';
@@ -153,12 +153,13 @@ export function AppNavigation({ links, pins, unread, onNavigate, onPin, openSear
 
   const [favorites, showFavorites] = React.useState(false);
   const [query, setQuery] = React.useState('');
-  const term = query.trim().toLocaleLowerCase('ru');
-  const results = term ? links.filter(item => item.label.toLocaleLowerCase('ru').includes(term)) : links;
+  const term = query.trim();
+  const results = filterNavigation(links, term);
+  const current = workspaceShell ? currentDockItem(links, pathname) : undefined;
   const sections = workspaceShell ? workspaceSections(favorites ? results.filter(item => pins.includes(item.id)) : results, onPin && !favorites ? [] : pins) : [];
 
   const render = (item: CommandItem) => (
-    <NavLink key={item.id} href={item.href} label={item.label} accessibleName={accessibleLabel(item, unread)}
+    <NavLink key={item.id} active={workspaceShell ? current === item.id : undefined} href={item.href} label={item.label} accessibleName={accessibleLabel(item, unread)}
       icon={<NavigationIcon item={item} unread={unread} />} onNavigate={onNavigate}
       replace={workspaceShell && Boolean(onNavigate)} showTooltip={!onNavigate} />
   );

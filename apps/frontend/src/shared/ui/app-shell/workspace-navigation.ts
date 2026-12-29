@@ -3,11 +3,20 @@ import type { CommandItem } from '../global-command/global-command-registry';
 // Permission checks live in resolveGlobalNavigation. This table only orders visible links.
 const groups = [
   ['Работа', ['nav-dashboard', 'nav-chats', 'nav-tasks', 'nav-approvals']],
-  ['Операции', ['nav-objects', 'nav-orders', 'nav-plan', 'nav-counterparties']],
-  ['Команда', ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions', 'nav-candidates']],
-  ['Ресурсы', ['nav-accountability', 'nav-inventory', 'nav-equipment', 'nav-mats']],
+  ['Операции', ['nav-objects', 'nav-orders', 'nav-order-calendar', 'nav-plan', 'nav-counterparties']],
+  ['Команда', ['nav-employees', 'nav-timesheet', 'nav-user-absences', 'nav-user-substitutions', 'nav-candidates', 'nav-new-candidate']],
+  ['Ресурсы', ['nav-accountability', 'nav-review', 'nav-inventory', 'nav-movements', 'nav-equipment', 'nav-mats']],
   ['Система', ['nav-settings']],
 ] as const;
+
+function normalizeTerm(value: string) {
+  return value.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
+}
+
+export function filterNavigation(links: CommandItem[], query: string) {
+  const term = normalizeTerm(query);
+  return term ? links.filter(item => normalizeTerm(item.label + ' ' + (item.keywords ?? '')).includes(term)) : links;
+}
 
 export function workspaceSections(links: CommandItem[], pins: string[]) {
   const available = new Map(links.map(item => [item.id, item]));
@@ -34,6 +43,7 @@ export function workspaceContext(links: CommandItem[], path: string) {
 
 export function dockItems(links: CommandItem[], lead = false, hr = false) {
   const captions: Record<string, string> = {
+    'nav-user-absences': 'Календарь', 'nav-user-substitutions': 'Замещения', 'nav-counterparties': 'Контрагенты',
     'nav-inventory': 'Склад', 'nav-movements': 'Журнал', 'nav-equipment': 'Техника', 'nav-mats': 'Ковры',
     'nav-accountability': 'Подотчёт', 'nav-review': 'Проверка', 'nav-candidates': 'Кандидаты',
     'nav-order-calendar': 'Календарь', 'nav-new-candidate': 'Создать', 'nav-settings': 'Доступ',
@@ -46,9 +56,8 @@ export function dockItems(links: CommandItem[], lead = false, hr = false) {
   const fallback = ['nav-dashboard', 'nav-objects', 'nav-tasks', 'nav-chats', 'nav-orders', 'nav-plan',
     'nav-employees', 'nav-approvals', 'nav-timesheet', ...links.map(item => item.id)];
   return [...new Set([...priority, ...fallback])].flatMap(id => {
-    const caption = captions[id] ?? (id === 'nav-user-absences' ? 'Календарь' : 'Замещения');
     const item = links.find(entry => entry.id === id);
-    return item ? [{ ...item, caption }] : [];
+    return item ? [{ ...item, caption: captions[id] ?? item.label }] : [];
   }).slice(0, 4);
 }
 

@@ -92,7 +92,7 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
 
   const links = React.useMemo(() => {
     const visible = resolveGlobalNavigation(user, true).filter(item => item.id !== 'nav-order-calendar')
-      .map(item => item.id === 'nav-user-absences' ? { ...item, label: 'Календарь' } : item);
+      .map(item => item.id === 'nav-user-absences' && !workspaceShell ? { ...item, label: 'Календарь' } : item);
     if (workspaceShell) return visible;
     const order = ['dashboard', 'approvals', 'objects', 'counterparties', 'orders', 'accountability', 'inventory',
       'mats', 'equipment', 'tasks', 'timesheet', 'user-absences', 'plan', 'user-substitutions', 'candidates', 'employees', 'settings'];
@@ -108,14 +108,14 @@ export function AppShellClient({ children }: AppShellClientProps): React.JSX.Ele
     };
     const calendar = resolveGlobalNavigation(user, true).find(item => item.id === 'nav-order-calendar');
     if (calendar) allowed.push(calendar);
-    if (caps?.canAccessInventory && caps.canViewInventoryMovements) add('nav-movements', 'Журнал', '/inventory/movements');
-    if (caps?.canDiscoverAccountabilityReview) add('nav-review', 'Проверка', '/accountability/queue');
-    if (caps?.canAccessCandidates && caps.canCreateCandidate) add('nav-new-candidate', 'Создать', '/candidates/new');
+    if (caps?.canAccessInventory && caps.canViewInventoryMovements) add('nav-movements', 'Журнал движений', '/inventory/movements');
+    if (caps?.canDiscoverAccountabilityReview) add('nav-review', 'Проверка подотчёта', '/accountability/queue');
+    if (caps?.canAccessCandidates && caps.canCreateCandidate) add('nav-new-candidate', 'Создать кандидата', '/candidates/new');
     return allowed;
   }, [links, user]);
   const showDock = workspaceShell && !accessBlocked && !['chats', 'files'].includes(moduleName)
     && !/^\/objects\//.test(pathname) && !pathname.endsWith('/new') && !pathname.endsWith('/edit')
-    && !!workspaceContext(dockLinks, pathname).root;
+    && (pathname === '/settings/notifications' || !!workspaceContext(dockLinks, pathname).root);
 
 
   useEffect(() => {

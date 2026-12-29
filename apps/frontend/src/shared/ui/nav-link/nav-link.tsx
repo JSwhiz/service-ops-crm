@@ -10,6 +10,7 @@ import { AccessSnapshotBlockedContext } from '@/shared/auth/access-snapshot-boun
 
 interface NavLinkProps {
   href: string;
+  active?: boolean;
   label: string;
   accessibleName?: string;
   icon?: React.ReactNode;
@@ -28,6 +29,7 @@ const TOOLTIP_DELAY_MS = 320;
 
 export function NavLink({
   href,
+  active,
   label,
   accessibleName,
   icon,
@@ -44,7 +46,7 @@ export function NavLink({
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tooltipId = useId();
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
-  const isActive = pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
+  const isActive = active ?? (pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`)));
 
   const clearTooltipTimer = (): void => {
     if (tooltipTimerRef.current) {
