@@ -1,5 +1,6 @@
 'use client';
 
+import { candidateView, priorityAssignment, responseDeadline } from './candidate-view';
 import { workspaceHR } from '@/shared/config/workspace';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -44,7 +45,7 @@ import { RegistryOpenLink } from '@/shared/ui/data-table/registry-open-link';
 import { usePageSizeParam } from '@/shared/lib/use-page-size-param';
 import { TablePagination } from '@/shared/ui/table-pagination/table-pagination';
 import styles from './candidate-fields.module.css';
-import { Alert, Badge, Surface } from '@/shared/ui/foundation';
+import { Alert, Badge, Button, Surface } from '@/shared/ui/foundation';
 import { CreateNavigationLink } from '@/shared/create-navigation';
 import { PlusIcon } from '@/shared/ui/icons/icons';
 import registryStyles from '@/features/candidate-registry/ui/candidate-registry.module.css';
@@ -91,7 +92,8 @@ export function CandidateRegistry({
   const archiveState: CandidateArchiveState = fixedType
     ? 'active'
     : archiveFilter || 'all';
-  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const requestedPage = Number(searchParams.get('page'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { pageSize, pageSizeOptions, setPageSize } = usePageSizeParam(25);
   const [search, setSearch] = useState(q);
   const [manager, setManager] = useState<SearchableSelectOption | null>(null);
@@ -108,11 +110,15 @@ export function CandidateRegistry({
   const [, setClock] = useState(0);
   const canAccess = user?.capabilities?.canAccessCandidates ?? false;
   const canCreate = user?.capabilities?.canCreateCandidate ?? false;
-  // "all" removes only the assignment filter; the API still applies candidate
-  // read scope, including selected grants. Preserve an explicit "mine" choice.
-  const scope = searchParams.get('scope') === 'mine' ? 'mine' : 'all';
+  const managerView = Boolean(workspaceHR && !user?.capabilities?.canManageCandidates &&
+    user?.roleCodes?.some(role => role === 'manager' || role === 'operation_manager'));
+  const { scope, managerUserId: assignmentFilter } = candidateView(
+    searchParams.get('scope'), managerView, archiveState === 'archived',
+    managerUserId, slaState, workspaceHR ? user?.id : undefined,
+  );
+  const [retry, setRetry] = useState(0);
 
-  const replaceQuery = (updates: Record<string, string | null>): void => {
+  const replaceQuery = React.useCallback((updates: Record<string, string | null>): void => {
     const next = new URLSearchParams(searchParams.toString());
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value);
@@ -121,7 +127,7 @@ export function CandidateRegistry({
     router.replace(next.size ? `${pathname}?${next}` : pathname, {
       scroll: false,
     });
-  };
+  }, [pathname, router, searchParams]);
 
   useEffect(() => setSearch(q), [q]);
   useEffect(
@@ -134,7 +140,7 @@ export function CandidateRegistry({
       if (value !== q) replaceQuery({ q: value || null, page: null });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [q, search]);
+  }, [q, search, replaceQuery]);
   useEffect(() => {
     if (!canAccess || !managerUserId) {
       setManager(null);
@@ -176,7 +182,7 @@ export function CandidateRegistry({
       q: q || undefined,
       candidateType: type || undefined,
       status: status || undefined,
-      managerUserId: managerUserId || undefined,
+      managerUserId: assignmentFilter,
       slaState: slaState || undefined,
       archiveState,
       page,
@@ -196,7 +202,7 @@ export function CandidateRegistry({
     return () => {
       if (sequence === sequenceRef.current) sequenceRef.current += 1;
     };
-  }, [accessRevision, archiveState, canAccess, managerUserId, page, pageSize, q, scope, slaState, status, type]);
+  }, [accessRevision, archiveState, assignmentFilter, canAccess, retry, page, pageSize, q, scope, slaState, status, type]);
 
   const activeRegistryFilters = [
     !workspaceHR ? {
@@ -236,7 +242,7 @@ export function CandidateRegistry({
             ? [{ value: managerUserId, label: manager.label }]
             : [],
           onChange: (value: string) =>
-            replaceQuery({ managerUserId: value || null, page: null }),
+            replaceQuery({ managerUserId: value || null, ...(value && workspaceHR ? { scope: 'all', archiveState: archiveFilter === 'archived' ? null : archiveFilter } : {}), page: null }),
           onRemove: () => {
             replaceQuery({ managerUserId: null, page: null });
             setManagerFilterActive(false);
@@ -254,7 +260,7 @@ export function CandidateRegistry({
               searchPromptText="Введите не менее 2 символов, чтобы найти менеджера"
               searchInputVariant="registry"
               onChange={(value) =>
-                replaceQuery({ managerUserId: value || null, page: null })
+                replaceQuery({ managerUserId: value || null, ...(value && workspaceHR ? { scope: 'all', archiveState: archiveFilter === 'archived' ? null : archiveFilter } : {}), page: null })
               }
               asyncSearch={async (value) =>
                 (await listCandidateManagers({ q: value })).map((item) => ({
@@ -271,7 +277,7 @@ export function CandidateRegistry({
     slaState
       ? {
           id: 'sla',
-          label: 'SLA',
+          label: 'Первый ответ',
           value: slaState,
           options: CANDIDATE_SLA_OPTIONS,
           onChange: (value: string) =>
@@ -286,7 +292,7 @@ export function CandidateRegistry({
           value: archiveFilter,
           options: ARCHIVE_FILTER_OPTIONS,
           onChange: (value: string) =>
-            replaceQuery({ archiveState: value || null, page: null }),
+            replaceQuery({ archiveState: value || null, ...(value === 'archived' ? { scope: 'all', slaState: null, managerUserId: null } : {}), page: null }),
           onRemove: () => replaceQuery({ archiveState: null, page: null }),
         }
       : null,
@@ -320,7 +326,7 @@ export function CandidateRegistry({
     !slaState
       ? {
           id: 'sla',
-          label: 'SLA',
+          label: 'Первый ответ',
           options: CANDIDATE_SLA_OPTIONS,
           onAdd: (value: string) =>
             replaceQuery({ slaState: value, page: null }),
@@ -332,7 +338,7 @@ export function CandidateRegistry({
           label: 'Архив',
           options: ARCHIVE_FILTER_OPTIONS,
           onAdd: (value: string) =>
-            replaceQuery({ archiveState: value, page: null }),
+            replaceQuery({ archiveState: value, ...(value === 'archived' ? { scope: 'all', slaState: null, managerUserId: null } : {}), page: null }),
         }
       : null,
   ].filter(Boolean) as AvailableRegistryFilter[];
@@ -362,9 +368,18 @@ export function CandidateRegistry({
           title="Добавить кандидата" aria-label="Добавить кандидата"><PlusIcon /></CreateNavigationLink>}
       </div>}
       {workspaceHR && <div className="ops-scopes" role="group" aria-label="Область кандидатов">
-        <button type="button" aria-pressed={scope === 'all'} onClick={() => replaceQuery({ scope: 'all', page: null })}>Все доступные</button>
-        <button type="button" aria-pressed={scope === 'mine'} onClick={() => replaceQuery({ scope: 'mine', page: null })}>Мои</button>
-        <button type="button" aria-pressed={slaState === 'overdue'} onClick={() => replaceQuery({ slaState: slaState === 'overdue' ? null : 'overdue', page: null })}>Срок ответа истёк</button>
+        {(managerView ? ['mine', 'all'] : ['all', 'mine']).map(option => (
+          <button key={option} type="button"
+            aria-pressed={scope === option && archiveState !== 'archived'}
+            onClick={() => replaceQuery({ scope: option, archiveState: null, managerUserId: null, page: null })}>
+            {option === 'mine' ? 'Мои' : 'Все'}
+          </button>
+        ))}
+        <button type="button" aria-pressed={slaState === 'overdue'}
+          onClick={() => replaceQuery({ slaState: slaState === 'overdue' ? null : 'overdue', archiveState: archiveFilter === 'archived' ? null : archiveFilter, page: null })}>Без ответа в срок</button>
+        {!fixedType && <button type="button" aria-pressed={archiveState === 'archived'}
+          onClick={() => replaceQuery({ archiveState: archiveState === 'archived' ? null : 'archived',
+            scope: 'all', slaState: null, managerUserId: null, page: null })}>Архив</button>}
       </div>}
       <RegistryToolbar inlineOnMobile layout={workspaceHR ? 'workspace' : 'default'}
         searchValue={search}
@@ -388,11 +403,13 @@ export function CandidateRegistry({
         </div>
       ) : error ? (
         <Alert tone="warning">
-          {error}
+          {error} <Button variant="ghost" onClick={() => setRetry(value => value + 1)}>Повторить</Button>
         </Alert>
       ) : result.items.length === 0 ? (
         <div className="ui-empty-state">
-          Кандидаты не найдены.
+          {scope === 'mine' ? 'Нет кандидатов по вашим назначениям.' : 'Кандидаты не найдены.'}
+          {page > 1 && <Button onClick={() => replaceQuery({ page: null })}>На первую страницу</Button>}
+          {scope === 'mine' && <Button variant="ghost" onClick={() => replaceQuery({ scope: 'all', page: null })}>Все доступные</Button>}
         </div>
       ) : (
         <>
@@ -421,6 +438,8 @@ export function CandidateRegistry({
             </thead>
             <tbody>
               {result.items.map((item) => {
+                const assignments = candidateActiveAssignments(item);
+                const first = priorityAssignment(assignments, assignmentFilter ?? (scope === 'mine' ? user?.id : undefined));
                 const stage = <>
                     <div>{candidateTypeLabel(item.candidateType)}</div>
                     <div className="ui-text-muted">
@@ -470,6 +489,7 @@ export function CandidateRegistry({
                           >
                             <span className="ui-text-muted">
                               <PersonName person={assignment.manager} compact />
+                              {workspaceHR && assignment.object && ' · ' + assignment.object.name}
                             </span>
                             <span
                               className={
@@ -509,11 +529,24 @@ export function CandidateRegistry({
                     )}
                   </td>
                   {workspaceHR ? <>
-                    <td>{item.object && site}{candidateActiveAssignments(item).length ? managers : !item.object && <span className="ui-text-muted">Не назначен</span>}</td>
-                    <td>{stage}{item.latestFeedback && <details className={registryStyles.feedback}>
+                    <td>
+                      {first ? <>
+                        <div>{first.object?.name ?? item.object?.name ?? 'Без объекта'}</div>
+                        <span className="ui-text-muted">{first.manager.fullName || first.manager.login}
+                          {assignments.length > 1 && ' · ещё ' + (assignments.length - 1)}</span>
+                      </> : item.object ? site : <span className="ui-text-muted">{candidateTypeLabel(item.candidateType)}</span>}
+                    </td>
+                    <td>{candidateStatusLabel(item.status)}
+                      {(first || item.object) && <div className="ui-text-muted">{candidateTypeLabel(item.candidateType)}</div>}
+                      {item.latestFeedback && <details className={registryStyles.feedback}>
                       <summary>Обратная связь</summary>{feedback}
                     </details>}</td>
-                    <td>{sla}<div className="ui-text-muted" title={new Date(item.updatedAt).toLocaleString('ru-RU')}>Изменён {updated}</div></td>
+                    <td>{first ? <>
+                      <span className={styles[candidateAssignmentSla(first)]}>{responseDeadline(first)}</span>
+                      {assignments.length > 1 && <details className={registryStyles.feedback}>
+                        <summary>Все сроки · {assignments.length}</summary>{sla}
+                      </details>}
+                    </> : candidateSlaLabel('unassigned')}<div className="ui-text-muted" title={new Date(item.updatedAt).toLocaleString('ru-RU')}>Изменён {updated}</div></td>
                   </> : <>
                     <td>{stage}</td>
                     <td>{site}</td>
@@ -534,12 +567,29 @@ export function CandidateRegistry({
             </tbody>
           </DataTable>
           <div data-prospects={workspaceHR || undefined} className={registryStyles.candidateMobileList}>
-            {result.items.map((item) => (
+            {result.items.map((item) => {
+              const assignments = candidateActiveAssignments(item);
+              const first = priorityAssignment(assignments, assignmentFilter ?? (scope === 'mine' ? user?.id : undefined));
+              const phones = candidatePhones(item);
+              return (
               <Link
                 key={item.id}
                 href={`/candidates/${item.id}`}
                 className={`ui-surface ui-surface--padded ${registryStyles.candidateMobileCard}`}
               >
+                {workspaceHR ? <div className={registryStyles.summary}>
+                  <div>
+                    <strong>{item.fullName}</strong>
+                    <span>{phones[0] ?? 'Без телефона'}{phones.length > 1 && ' · ещё ' + (phones.length - 1)}</span>
+                    <span>{first?.object?.name ?? item.object?.name ?? candidateTypeLabel(item.candidateType)}</span>
+                    {first && <span>{first.manager.fullName || first.manager.login}
+                      {assignments.length > 1 && ' · ещё ' + (assignments.length - 1)}</span>}
+                  </div>
+                  <div>
+                    <span>{item.deletedAt ? 'В архиве · ' : ''}{candidateStatusLabel(item.status)}</span>
+                    {first ? <span className={styles[candidateAssignmentSla(first)]}>{responseDeadline(first)}</span> : <span>Не назначен</span>}
+                  </div>
+                </div> : <>
                 <div className="ui-section-header">
                   <strong>{item.fullName}</strong>
                   <span>{candidateStatusLabel(item.status)}</span>
@@ -585,8 +635,9 @@ export function CandidateRegistry({
                       : item.latestFeedback.text}
                   </div>
                 ) : null}
+                </>}
               </Link>
-            ))}
+            );})}
           </div>
         </>
       )}

@@ -112,3 +112,27 @@
 
 :global([data-directory=true]) .candidateTable td { overflow-wrap: anywhere; }
 :global([data-directory=true]) .candidateTable .feedback > summary { cursor: pointer; color: var(--ui-accent); padding-block: 6px; }
+
+:global([data-directory=true]) .candidateMobileList .candidateMobileCard:has(.summary) {
+  margin: 0;
+  padding: 12px 2px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(92px, 35%);
+  gap: 12px;
+}
+.summary > div {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.summary > div:first-child span { color: var(--ui-text-secondary); }
+.summary > div:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+:global([data-directory=true]) .candidateMobileCard .summary strong { font-size: 15px; }
+:global([data-directory=true]) .candidateTable th:last-child { min-width: 44px; width: 44px; }
+:global([data-directory=true]) .candidateTable th:nth-child(3) { min-width: 110px; width: 16%; }
+:global([data-directory=true]) .candidateTable td:first-child :global(.ui-text-muted) > span:first-child { white-space: normal; }

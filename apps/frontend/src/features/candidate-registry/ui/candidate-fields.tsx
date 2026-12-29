@@ -180,11 +180,7 @@ export function CandidateManagerFields({
           </div>
         );
       })}
-      {requireManager && rows.length === 0 ? (
-        <p className={styles.warning} role="alert">
-          Назначьте хотя бы одного ответственного менеджера.
-        </p>
-      ) : !candidateManagersValid(rows) ? (
+      {rows.every(row => row.managerUserId) && !candidateManagersValid(rows) ? (
         <p className={styles.warning} role="alert">
           Выберите разных менеджеров в каждой строке.
         </p>
@@ -198,12 +194,11 @@ export function CandidateManagerFields({
           onChange([...rows, { key: crypto.randomUUID(), managerUserId: '' }])
         }
       >
-        Добавить менеджера
+        {requireManager && !rows.length ? 'Выбрать менеджера' : 'Добавить менеджера'}
       </Button>
-      <p className={styles.hint}>
-        Для каждого менеджера можно указать свой объект рассмотрения. Это не
-        назначает оформленного сотрудника на объект.
-      </p>
+      {rows.length > 0 && <p className={styles.hint}>
+        При оформлении сотрудник не назначается на объект автоматически.
+      </p>}
     </div>
   );
 }

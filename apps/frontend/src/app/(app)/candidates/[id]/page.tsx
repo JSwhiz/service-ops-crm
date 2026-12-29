@@ -1,5 +1,6 @@
 'use client';
 
+import { responseDeadline } from '@/features/candidate-registry/ui/candidate-view';
 import { workspaceHR } from '@/shared/config/workspace';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
@@ -110,6 +111,7 @@ const SLA_TONE: Record<CandidateSlaState, NonNullable<BadgeProps['tone']>> = {
 };
 
 const dateTimeFormat = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'Europe/Moscow',
   day: 'numeric',
   month: 'short',
   hour: '2-digit',
@@ -169,6 +171,9 @@ export default function CandidatePage({
     CandidateManagerDraft[]
   >([]);
   const [, setClock] = useState(0);
+  const replyInput = React.useRef<HTMLTextAreaElement>(null);
+  const [sentFor, setSentFor] = useState<string | null>(null);
+  const [responding, setResponding] = useState(false);
   const [responseText, setResponseText] = useState('');
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
@@ -280,7 +285,7 @@ export default function CandidatePage({
           editingRef.current = false;
           mutationSequence.current += 1;
           setSaving(false);
-          setEditing(false); setEditingManagers(false); setResponseText(''); setManagers([]); setReopenManagers([]);
+          setEditing(false); setEditingManagers(false); setResponseText(''); setResponding(false); setSentFor(null); setManagers([]); setReopenManagers([]);
           setEmployeeType('regular'); setConversionError(null);
         }
         return getCandidate(id);
@@ -309,7 +314,7 @@ export default function CandidatePage({
 
   const apply = (next: CandidateCard): void => {
     setCandidate(next);
-    syncForm(next);
+    if (!editingRef.current) syncForm(next);
   };
 
   const mutate = async (
@@ -358,9 +363,11 @@ export default function CandidatePage({
       <div className={card.page}>
         <BackLink href="/candidates">Кандидаты</BackLink>
         <EmptyState
-          title="Кандидат не найден"
+          title="Карточка недоступна"
           description={error ?? 'Карточка удалена или недоступна.'}
         />
+        {error === 'Не удалось загрузить кандидата.' &&
+          <Button onClick={() => setAccessRetry(value => value + 1)}>Повторить</Button>}
       </div>
     );
   }
@@ -444,34 +451,65 @@ export default function CandidatePage({
       : []),
   ];
 
-  const replyDue = (candidate.slaState === 'awaiting_response' || candidate.slaState === 'overdue') &&
-    !candidate.deletedAt && candidate.capabilities.canRespond;
+  const myAssignment = activeAssignments.find(item => item.manager.id === user?.id);
+  const canReply = !candidate.deletedAt && candidate.capabilities.canRespond;
+  const replyDue = canReply && myAssignment && !myAssignment.firstRespondedAt;
+  const showReply = !workspaceHR || responding || replyDue || Boolean(responseText);
+  const focusReply = () => {
+    setSentFor(null);
+    setResponding(true);
+    requestAnimationFrame(() => replyInput.current?.focus());
+  };
+
+
+  const activity = workspaceHR ? [
+    { key: 'created', actor: candidate.createdBy.fullName, at: candidate.createdAt, text: 'Добавлен кандидат' },
+    ...candidate.responses.map(item => ({
+      key: 'response-' + item.id, actor: item.author.fullName, at: item.createdAt, text: item.text,
+    })),
+    ...candidate.assignments.flatMap(item => {
+      const manager = item.manager.fullName || item.manager.login;
+      const location = item.object?.name ?? 'Без объекта рассмотрения';
+      const history = [{
+        key: 'start-' + item.id, at: item.assignedAt, actor: item.assignedBy.fullName,
+        text: 'Назначение · ' + manager + ' · ' + location,
+      }];
+      if (item.endedAt) history.push({
+        key: 'end-' + item.id, at: item.endedAt, actor: item.endedBy?.fullName || 'Назначение закрыто',
+        text: 'Закрыто назначение · ' + manager + ' · ' + location +
+          (item.firstRespondedAt ? ' · Первый ответ ' + formatDateTime(item.firstRespondedAt) : ' · Без ответа'),
+      });
+      return history;
+    }),
+  ].sort((a, b) => b.at.localeCompare(a.at)) : [];
+
+  const employeeAction = candidate.employeeId ? (
+              candidate.capabilities.canViewEmployee ? (
+                <ButtonLink href={`/employees/${candidate.employeeId}`}>
+                  Открыть сотрудника
+                </ButtonLink>
+              ) : (
+                <Badge tone="success">Сотрудник оформлен</Badge>
+              )
+            ) : candidate.capabilities.canConvert ? (
+              <Button
+                variant={workspaceHR ? 'ghost' : 'primary'}
+                disabled={saving}
+                onClick={() => {
+                  const isCurrent = captureCandidateAction('canConvert');
+                  if (!isCurrent()) return;
+                  setCandidateIntent({ kind: 'convert', isCurrent });
+                  setConversionError(null);
+                  setConverting(true);
+                }}
+              >
+                Оформить сотрудником
+              </Button>
+            ) : null;
 
   const facts = (
       <FactStrip
         items={[
-          {
-            key: 'phones',
-            label: phones.length > 1 ? 'Телефоны' : 'Телефон',
-            value: (
-              <>
-                {phones.length ? (
-              <span className={card.phoneList}>
-                {phones.map((phone) => {
-                  const href = getPhoneHref(phone);
-                  return href ? (
-                    <a key={phone} href={href}>{formatPhone(phone)}</a>
-                  ) : (
-                    <span key={phone}>{phone}</span>
-                  );
-                })}
-              </span>
-            ) : (
-              <span className={card.muted}>Не указан</span>
-            )}
-              </>
-            ),
-          },
           {
             key: 'status',
             label: 'Статус',
@@ -494,17 +532,7 @@ export default function CandidatePage({
               </>
             ),
           },
-          {
-            key: 'sla',
-            label: 'Срок обратной связи',
-            value: (
-              <>
-                <Badge tone={SLA_TONE[candidate.slaState]}>
-              {candidateSlaLabel(candidate.slaState)}
-            </Badge>
-              </>
-            ),
-          },
+          { key: 'type', label: 'Тип', value: candidateTypeLabel(candidate.candidateType) },
           {
             key: 'object',
             label: 'Объект',
@@ -523,12 +551,47 @@ export default function CandidatePage({
               </>
             ),
           },
+          {
+            key: 'phones',
+            label: phones.length > 1 ? 'Телефоны' : 'Телефон',
+            value: (
+              <>
+                {phones.length ? (
+              <span className={card.phoneList}>
+                {phones.map((phone) => {
+                  const href = getPhoneHref(phone);
+                  return href ? (
+                    <a key={phone} href={href}>{formatPhone(phone)}</a>
+                  ) : (
+                    <span key={phone}>{phone}</span>
+                  );
+                })}
+              </span>
+            ) : (
+              <span className={card.muted}>Не указан</span>
+            )}
+              </>
+            ),
+          },
+          ...(!workspaceHR ? [
+          {
+            key: 'sla',
+            label: 'Срок обратной связи',
+            value: (
+              <>
+                <Badge tone={SLA_TONE[candidate.slaState]}>
+              {candidateSlaLabel(candidate.slaState)}
+            </Badge>
+              </>
+            ),
+          },
+          ] : []),
         ]}
       />
   );
 
   return (
-    <div className={card.page} data-entity-return={workspaceHR && snapshotReady || undefined}>
+    <div className={card.page} data-profile={workspaceHR || undefined} data-entity-return={workspaceHR && snapshotReady || undefined}>
       <BackLink href="/candidates" aria-label="Кандидаты" title="Кандидаты">Кандидаты</BackLink>
       {!snapshotReady ? <div role="status">{capabilitiesRefreshError || error || 'Проверяем доступ к кандидату…'}{error ? <Button onClick={() => setAccessRetry((value) => value + 1)}>Повторить проверку доступа</Button> : null}</div> : null}
       <AccessSnapshotBoundary blocked={!snapshotReady}>
@@ -537,17 +600,17 @@ export default function CandidatePage({
         className={card.header}
         title={
           <span className={card.identity}>
-            <UserAvatar fullName={candidate.fullName} size="large" variant="soft" decorative />
+            {!workspaceHR && <UserAvatar fullName={candidate.fullName} size="large" variant="soft" decorative />}
             <span>{candidate.fullName}</span>
           </span>
         }
-        status={
+        status={workspaceHR && !candidate.deletedAt ? undefined :
           <span className={card.badges}>
-            {statusBadge}
+            {!workspaceHR && statusBadge}
             {candidate.deletedAt ? <Badge>В архиве</Badge> : null}
           </span>
         }
-        metadata={
+        metadata={workspaceHR ? undefined :
           <span className={card.metaLine}>
             <span>{candidateTypeLabel(candidate.candidateType)}</span>
             <span>{candidate.object?.name ?? 'Объект не указан'}</span>
@@ -555,29 +618,7 @@ export default function CandidatePage({
         }
         actions={
           <>
-            {candidate.employeeId ? (
-              candidate.capabilities.canViewEmployee ? (
-                <ButtonLink href={`/employees/${candidate.employeeId}`}>
-                  Открыть сотрудника
-                </ButtonLink>
-              ) : (
-                <Badge tone="success">Сотрудник оформлен</Badge>
-              )
-            ) : candidate.capabilities.canConvert ? (
-              <Button
-                variant="primary"
-                disabled={saving}
-                onClick={() => {
-                  const isCurrent = captureCandidateAction('canConvert');
-                  if (!isCurrent()) return;
-                  setCandidateIntent({ kind: 'convert', isCurrent });
-                  setConversionError(null);
-                  setConverting(true);
-                }}
-              >
-                Оформить сотрудником
-              </Button>
-            ) : null}
+            {!workspaceHR && employeeAction}
             {candidate.capabilities.canManage && !editing ? (
               <IconButton
                 aria-label="Редактировать данные кандидата"
@@ -592,7 +633,12 @@ export default function CandidatePage({
                 <PencilIcon size={18} />
               </IconButton>
             ) : null}
-            <OverflowMenu items={overflowItems} />
+            {overflowItems.length > 0 && <OverflowMenu items={overflowItems} />}
+            {workspaceHR && canReply && !replyDue && (
+              <Button variant="primary" disabled={saving} onClick={focusReply} aria-expanded={showReply}>
+                Ответить
+              </Button>
+            )}
           </>
         }
       />
@@ -614,24 +660,15 @@ export default function CandidatePage({
       ) : null}
 
       {!workspaceHR && facts}
-      {workspaceHR && <nav aria-label="Разделы кандидата" className="ws-jumps">
-        {replyDue &&
-          <a className="candidate-reply" href="#candidate-feedback">Ответить</a>}
-        <a href="#candidate-comment">Сведения</a>
-        {!(replyDue) &&
-          <a href="#candidate-feedback">Обратная связь</a>}
-        <a href="#candidate-team">Менеджеры</a>
-        <a href="#candidate-history">История</a>
-      </nav>}
       <div data-candidate={workspaceHR ? editing ? "edit" : "view" : undefined} className={card.columns}>
         <div className={card.column}>
-          {workspaceHR && facts}
+          {workspaceHR && !editing && facts}
           <Surface id={workspaceHR ? 'candidate-comment' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
-            <div className={card.sectionHeader}>
+            {(editing || !workspaceHR) && <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>
                 {editing ? 'Редактирование кандидата' : 'Комментарий'}
               </h2>
-            </div>
+            </div>}
             {editing ? (
               <>
               {!candidate.capabilities.canManage ? (
@@ -778,7 +815,11 @@ export default function CandidatePage({
             )}
           </Surface>
 
-          <Surface data-awaiting={workspaceHR && replyDue || undefined} id={workspaceHR ? 'candidate-feedback' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
+          {workspaceHR && employeeAction}
+          {workspaceHR && sentFor === candidate.id && canReply &&
+            <span className={styles.responded} role="status">Ответ сохранён в истории</span>}
+          {(!workspaceHR || (canReply && showReply)) && <Surface data-awaiting={workspaceHR && Boolean(replyDue) || undefined} id={workspaceHR ? 'candidate-feedback' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
+            {!workspaceHR && <>
             <div className={card.sectionHeader}>
               <h2 className={card.sectionTitle}>Обратная связь</h2>
               {candidate.responses.length ? (
@@ -801,6 +842,7 @@ export default function CandidatePage({
               <p className={card.muted}>Обратной связи пока нет.</p>
             )}
 
+            </>}
             {candidate.capabilities.canRespond && !candidate.deletedAt ? (
               <form
                 className={card.responseForm}
@@ -810,21 +852,26 @@ export default function CandidatePage({
                   if (!text) return;
                   void mutate(() => addCandidateResponse(candidate.id, text), captureCandidateAction('canRespond')).then(
                     (success) => {
-                      if (success) setResponseText('');
+                      if (success) { setResponseText(''); setResponding(false); setSentFor(candidate.id); }
                     },
                   );
                 }}
               >
-                <Field label="Новый ответ">
+                <Field label={workspaceHR && myAssignment ? 'Ваш ответ · ' + responseDeadline(myAssignment) : 'Новый ответ'}>
                   <textarea
+                    ref={replyInput}
+                    disabled={saving}
                     rows={2}
                     maxLength={2000}
                     value={responseText}
                     onChange={(event) => setResponseText(event.target.value)}
-                    placeholder="Например: подходит, готов выйти; не дозвонился; перезвонить позже"
+                    placeholder="Итог разговора или следующий шаг"
                   />
                 </Field>
                 <div className={card.formActions}>
+                  {workspaceHR && !replyDue && !responseText && (
+                    <Button disabled={saving} variant="ghost" onClick={() => setResponding(false)}>Отмена</Button>
+                  )}
                   <Button
                     type="submit"
                     variant="primary"
@@ -836,13 +883,13 @@ export default function CandidatePage({
                 </div>
               </form>
             ) : null}
-          </Surface>
+          </Surface>}
         </div>
 
         <div className={card.column}>
           <Surface id={workspaceHR ? 'candidate-team' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
-              <h2 className={card.sectionTitle}>Ответственные менеджеры</h2>
+              <h2 className={card.sectionTitle}>{workspaceHR ? 'Менеджеры' : 'Ответственные менеджеры'}</h2>
               {canEditManagers && !editingManagers ? (
                 <Button
                   variant="ghost"
@@ -905,17 +952,23 @@ export default function CandidatePage({
                   const sla = candidateAssignmentSla(assignment);
                   return (
                     <li key={assignment.id} className={card.listItem}>
+                      {workspaceHR && <UserAvatar fullName={assignment.manager.fullName || assignment.manager.login} variant="soft" decorative />}
                       <div className={card.listMain}>
                         <strong>{assignment.manager.fullName || assignment.manager.login}</strong>
                         <span className={card.subtle}>
                           {assignment.object?.name ?? 'Без объекта рассмотрения'}
-                          {' · назначен '}
-                          {formatDateTime(assignment.assignedAt)}
+                          {!workspaceHR && ' · назначен ' + formatDateTime(assignment.assignedAt)}
                         </span>
                       </div>
-                      <Badge tone={SLA_TONE[sla]}>
+                      {workspaceHR ? (
+                        <time className={styles[sla]} dateTime={assignment.firstRespondedAt ?? assignment.responseDueAt}>
+                          {assignment.firstRespondedAt
+                            ? 'Ответ · ' + formatDateTime(assignment.firstRespondedAt)
+                            : responseDeadline(assignment)}
+                        </time>
+                      ) : <Badge tone={SLA_TONE[sla]}>
                         {candidateSlaLabel(sla, assignment.responseDueAt)}
-                      </Badge>
+                      </Badge>}
                     </li>
                   );
                 })}
@@ -931,9 +984,19 @@ export default function CandidatePage({
 
           <Surface id={workspaceHR ? 'candidate-history' : undefined} tabIndex={workspaceHR ? -1 : undefined} className={card.section}>
             <div className={card.sectionHeader}>
-              <h2 className={card.sectionTitle}>История назначений</h2>
+              <h2 className={card.sectionTitle}>{workspaceHR ? 'История работы' : 'История назначений'}</h2>
             </div>
-            {candidate.assignments.length ? (
+            {workspaceHR ? <ol className={card.timeline} aria-label="История работы">
+              {activity.map(entry => (
+                <li key={entry.key} className={card.timelineItem}>
+                  <div className={card.timelineHead}>
+                    <strong>{entry.actor}</strong>
+                    <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
+                  </div>
+                  <p className={card.comment}>{entry.text}</p>
+                </li>
+              ))}
+            </ol> : candidate.assignments.length ? (
               <ol className={card.timeline}>
                 {candidate.assignments.map((assignment) => (
                   <li key={assignment.id} className={card.timelineItem}>

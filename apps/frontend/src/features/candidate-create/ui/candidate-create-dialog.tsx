@@ -137,6 +137,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
           <div className={styles.sectionGrid}>
             <Field className={`${styles.field} ${styles.full}`} label="ФИО" required>
               <input
+                autoComplete="off"
                 required
                 minLength={2}
                 maxLength={200}
@@ -147,7 +148,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
 
             {workspaceHR && phoneFields}
             <SearchableSelect
-              label="Тип *"
+              label="Тип *" searchable={false}
               value={candidateType}
               options={CANDIDATE_TYPE_OPTIONS}
               clearable={false}
@@ -187,10 +188,12 @@ export function CandidateCreateDialog(): React.JSX.Element {
               draft.setDirty(true);
             }}
           />
-          <div className={styles.hint}>
-            {workspaceHR ? 'Для каждого менеджера можно выбрать другой объект.' :
-              'Этот объект подставляется каждому менеджеру. При необходимости укажите другой объект в его строке.'}
-          </div>
+          {workspaceHR && selectedObject?.address && (
+            <div className={styles.hint}>{selectedObject.address}</div>
+          )}
+          {!workspaceHR && <div className={styles.hint}>
+            Этот объект подставляется каждому менеджеру. При необходимости укажите другой объект в его строке.
+          </div>}
           <section>
             <h2 className="ui-section-title">
               Ответственные менеджеры{candidateType === 'regular' ? ' *' : ''}
@@ -209,7 +212,7 @@ export function CandidateCreateDialog(): React.JSX.Element {
           <legend>Дополнительно</legend>
           <Field className={styles.field} label="Комментарий">
             <textarea
-              rows={4}
+              rows={workspaceHR ? 2 : 4}
               maxLength={2000}
               value={comment}
               onChange={(event) => setComment(event.target.value)}

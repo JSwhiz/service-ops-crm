@@ -293,7 +293,6 @@
 [data-money-links] { display: flex; flex-wrap: wrap; }
 [data-candidate] [data-awaiting] { display: flex; flex-direction: column; }
 [data-candidate] [data-awaiting] > form { order: -1; margin-bottom: 12px; }
-[data-module] .ws-jumps a.candidate-reply { color: var(--ui-accent); font-weight: 650; }
 [data-list=users] tr[data-editing] { background: var(--ui-accent-subtle); }
 .access-recipient { margin-inline-end: auto; overflow-wrap: anywhere; }
 @media (max-width:760px) {
