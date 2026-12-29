@@ -84,6 +84,7 @@ function PlanByDay({ result, names }: { result: SchedulePreview; names: Map<stri
     {shifts.slice(0, limit).map((shift, index) => <div key={index} className="object-plan-line">
       <strong>{names.get(shift.employeeId) ?? 'Сотрудник из сохранённого назначения'}</strong>
       <span>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</span>
+      {shift.lateAssignmentStart && <small>В команде с {shiftTime(shift.lateAssignmentStart)} МСК · выход нужно подтвердить отдельно</small>}
       {overlaps.has(shift) ? <span className="people-overlap">Пересечение смен</span> : null}
     </div>)}
     {shifts.length > limit && <Button type="button" onClick={() => setLimit(n => n + 20)}>Показать ещё · {shifts.length - limit}</Button>}

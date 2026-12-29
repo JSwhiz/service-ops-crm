@@ -8,11 +8,11 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { AccessSnapshotBlockedContext, AccessSnapshotBoundary } from '@/shared/auth/access-snapshot-boundary';
 import { cancelScheduledShift, confirmScheduledShift, getShiftAttendance, getStaffingPositions, previewSchedule } from '@/entities/object/api/object-scheduling-client';
-import { emptyShiftReason, dayLabel, addDays, scheduleDay } from '../model/schedule-context';
+import { emptyShiftReason, dayLabel, addDays, scheduleDay, shiftInterval, clock, gapSummary } from '../model/schedule-context';
 import type { StaffingPosition, ExpectedShift, SchedulePreview, ShiftAttendance } from '@/entities/object/model/object-scheduling.types';
 import { Alert, Button, EmptyState, Field, LoadingState, Surface } from '@/shared/ui/foundation';
 import { getErrorMessage } from '@/shared/lib/error-message';
-import { Dialog, ReasonDialog, useConfirm } from '@/shared/ui/overlays';
+import { ConfirmDialog, Dialog, ReasonDialog, useConfirm } from '@/shared/ui/overlays';
 import { Select } from '@/shared/ui/searchable-select/select';
 import { confirmedShiftEmployeeIds, type ShiftDayState } from '../model/shift-day-state';
 import { moscowToday, shiftTime } from './schedule-preview';
@@ -73,6 +73,8 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   const [shiftQuery, setShiftQuery] = useState('');
   const [visibleShifts, setVisibleShifts] = useState(shiftPageSize);
   const [showHistory, setShowHistory] = useState(false);
+  const [lateTarget, setLateTarget] = useState<{ key: string; start: string } | null>(null);
+  useEffect(() => { setLateTarget(null); }, [objectId, accessRevision, refresh, ancestorBlocked, attendanceReadBlocked]);
   const [confirmDiscard, discardDialog] = useConfirm();
   const requests = useRef(new Map<string, string>());
   const mounted = useRef(false);
@@ -127,7 +129,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     const confirmedEmployeeIds = confirmedShiftEmployeeIds(facts, moscowToday());
     onDayStateChange({ checked: factsChecked, pending: loading || !!pending, owned: confirmedEmployeeIds.length > 0, confirmedEmployeeIds });
   }, [facts, factsChecked, loading, pending, onDayStateChange]);
-  const confirmShift = async (shift: ExpectedShift, replacement?: { replacementEmployeeId: string; substitutionId: string }): Promise<void> => {
+  const confirmShift = async (shift: ExpectedShift, replacement?: { replacementEmployeeId: string; substitutionId: string }, acknowledgedStart?: string): Promise<void> => {
     if (pending || loading || error || attendanceReadBlocked || attendanceReconciliationNeeded || ancestorBlocked || !canConfirm || loadedAccessRevision !== accessRevision) return;
     const key = `${eventKey(shift)}${replacement ? `:${replacement.substitutionId}` : ''}`;
     const requestKey = requests.current.get(key) ?? crypto.randomUUID();
@@ -136,7 +138,7 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
     const generation = getAccessGeneration();
     setPending(key); setError(null); setAttendanceNotice(null);
     try {
-      const saved = await confirmScheduledShift(objectId, shift, requestKey, replacement);
+      const saved = await confirmScheduledShift(objectId, shift, requestKey, replacement, acknowledgedStart);
       if (getAccessSessionGeneration() !== session) return;
       if (isSavedWithoutAccess(saved)) { onSavedWithoutAccess?.(); return; }
       if (!mounted.current || !isAccessGenerationCurrent(generation)) { onSavedWithoutAccess?.(); return; }
@@ -222,11 +224,35 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
   ));
   const actionsBlocked = !!pending || loading || !!error || attendanceReadBlocked || ancestorBlocked || loadedAccessRevision !== accessRevision;
 
+  const lateRow = lateTarget && !actionsBlocked && canConfirm && !attendanceReconciliationNeeded
+    ? waiting.find(row => row.key === lateTarget.key && row.shift.lateAssignmentStart === lateTarget.start)
+    : null;
+  const showGaps = workspaceObjectDetail && !loading && !error && !ancestorBlocked && loadedAccessRevision === accessRevision;
+  const gaps = showGaps ? preview?.coverage.filter(row => row.uncovered > 0) ?? [] : [];
+  const warnings = preview?.warnings.filter(warning =>
+    warning.code !== 'UNCOVERED' || !gaps.some(row => row.positionId === warning.positionId)
+  ) ?? [];
   const emptyPlan = workspacePeople && !loading && !error && preview?.shifts.length === 0;
   const reason = workspaceObjectDetail && emptyPlan && preview && !ancestorBlocked && loadedAccessRevision === accessRevision
     ? emptyShiftReason(preview,plans) : null;
   return <Surface padding="md">
     {discardDialog}
+    <ConfirmDialog
+      open={!!lateRow}
+      onOpenChange={open => { if (!open) setLateTarget(null); }}
+      title="Смена уже началась"
+      consequence={lateRow && lateTarget ? <div className={styles.lateDecision}>
+        <strong>{lateRow.employee?.fullName ?? 'Сотрудник'}</strong>
+        <span>{shiftInterval(lateRow.shift)} МСК · В команде с {clock(lateTarget.start)}</span>
+        <p>Подтвердите, что сотрудник вышел на смену. Выход попадёт в табель по действующим условиям оплаты.</p>
+      </div> : null}
+      confirmLabel="Подтвердить выход"
+      onConfirm={() => {
+        if (!lateRow || !lateTarget) return;
+        setLateTarget(null);
+        void confirmShift(lateRow.shift, undefined, lateTarget.start);
+      }}
+    />
     <ReasonDialog open={!!cancelTarget} onOpenChange={(open) => { if (!open && !pending) setCancelTarget(null); }}
       title="Отменить подтверждённый выход?" description="Факт сохранится в истории с автором и причиной отмены. Дневной итог обновит сервер; ручная корректировка табеля сохранится."
       reason={cancelReason} onReasonChange={setCancelReason} reasonRequired confirmLabel="Отменить выход" pending={!!pending} error={cancelError}
@@ -241,10 +267,11 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
         </div>
         <Button size="sm" disabled={!!pending || loading} onClick={() => setRefresh(value => value + 1)}>Обновить</Button>
       </div>
-      {workspaceObjectDetail && !loading && !error && !ancestorBlocked && loadedAccessRevision === accessRevision && preview?.coverage.filter(row=>row.uncovered>0).map(row=>
+      {gaps.map(row => (
         <div key={row.positionId} className={styles.gapLine}>
-          {plans.find(p=>p.id===row.positionId)?.revisions.filter(r=>r.effectiveFrom<=preview.from).at(-1)?.name??'Позиция'} · не хватает до {row.uncovered} чел.
-        </div>)}
+          {plans.find(p => p.id === row.positionId)?.revisions.filter(r => r.effectiveFrom <= (preview?.from ?? '')).at(-1)?.name ?? 'Позиция'} · {gapSummary(row)}
+        </div>
+      ))}
       {reason && preview && <div className={styles.planHint}>
         <a href="#object-schedule">К графику</a>
         {!!plans.length && <NextShift key={objectId+accessRevision+refresh} objectId={objectId} today={preview.from} />}
@@ -258,8 +285,8 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       {result ? <Alert tone={result.status === 'applied' ? 'success' : 'info'} role="status">{result.status === 'pending' ? 'Запрос ожидает согласования другим пользователем руководящего круга. Прежние деньги сохранены.' : result.status === 'applied' ? 'Изменение начисления применено.' : result.status === 'rejected' ? 'Запрос отклонён.' : 'Запрос отменён.'} {result.approvalRequestId ? <a href={`/approvals?${new URLSearchParams({ sourceEntityType: 'object_compensation_adjustment', sourceEntityId: result.adjustmentId })}`}>Открыть согласование</a> : null}</Alert> : null}
       {loading ? <LoadingState label="Загрузка смен" /> : null}
       {error ? <Alert tone="danger">{error} Введённые и сохранённые данные остаются на месте. Обновите сведения перед следующим действием.</Alert> : null}
-      {preview?.warnings.length ? <Alert tone="warning" title="Обратите внимание на график">
-        <ul className={styles.warnings}>{preview.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul>
+      {warnings.length ? <Alert tone="warning" title="Обратите внимание на график">
+        <ul className={styles.warnings}>{warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul>
       </Alert> : null}
       {workspacePeople && !loading && !error && (conflictRows.length > 0 || replacements.length > 0) ? (
         <div role="group" aria-label="Отбор смен" className="people-segments">
@@ -276,17 +303,21 @@ export function TodayShiftsPanel({ objectId, employees, onChanged = ignoreChange
       {workspacePeople && term && !matching.length && waiting.length > 0 ? <Button variant="ghost" onClick={() => { setScope('all'); setShiftQuery(''); }}>Ничего не найдено · Сбросить</Button> : null}
       {matching.length ? <div className={styles.shiftList}>
         {groupedWaiting.slice(0, visibleShifts).map(({ shift, key, employee, eligibleSubstitutions, groupStart }) => <React.Fragment key={key}>
-          {groupStart ? <h4 className={styles.shiftTime}>{shiftTime(shift.startsAt)} — {shiftTime(shift.endsAt)}</h4> : null}
+          {groupStart ? <h4 className={styles.shiftTime}>{shiftInterval(shift)} <span>МСК</span></h4> : null}
           <div className={styles.shiftRow}>
             <div className={styles.shiftPerson}>
               <strong>{employee?.fullName ?? 'Сотрудник из сохранённого назначения'}</strong>
               {workspaceObjectDetail && <small className="ui-text-muted">{labels.get(shift.revisionId+':'+shift.groupKey)}</small>}
+              {shift.lateAssignmentStart && <span className={styles.joinedLate}>В команде с {clock(shift.lateAssignmentStart)} · после начала смены</span>}
               {conflicts.has(shift) ? <span className="people-overlap">Пересечение · {shiftTime(conflicts.get(shift)!.startsAt)} — {shiftTime(conflicts.get(shift)!.endsAt)}</span> : null}
               {eligibleSubstitutions.length > 0 ? <span className="ui-text-muted">Назначенная подмена: {eligibleSubstitutions.map(item => item.counterpartEmployeeName).join(', ')}</span> : null}
             </div>
             {canConfirm ? <div className={styles.shiftActions}>
               {!attendanceReconciliationNeeded ? <>
-                <Button size="sm" variant="primary" disabled={actionsBlocked} pending={pending === key} onClick={() => { void confirmShift(shift); }}>Подтвердить выход</Button>
+                <Button size="sm" variant="primary" disabled={actionsBlocked} pending={pending === key} onClick={() => {
+                  if (shift.lateAssignmentStart) setLateTarget({key, start: shift.lateAssignmentStart});
+                  else void confirmShift(shift);
+                }}>Подтвердить выход</Button>
                 {eligibleSubstitutions.length ? <Button size="sm" disabled={actionsBlocked} onClick={() => { setReplacementShift(shift); setSubstitutionId(''); }}>Подтвердить подмену</Button> : null}
               </> : null}
               {!eligibleSubstitutions.length && employee?.isAssignedToObject && onSubstitutionSaved ? <AccessSnapshotBoundary blocked={loading || !!error || attendanceReadBlocked || loadedAccessRevision !== accessRevision}>

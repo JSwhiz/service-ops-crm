@@ -108,3 +108,21 @@ export function scheduleDay(range: SchedulePreview, day: string): SchedulePrevie
     warnings: range.warnings.filter(warning => !warning.date || warning.date === day),
   };
 }
+
+const moscowClock = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' });
+export const clock = (value: string) => moscowClock.format(new Date(value));
+
+export function shiftInterval(shift: { startsAt: string; endsAt: string }) {
+  const start = new Date(shift.startsAt);
+  const end = new Date(shift.endsAt);
+  const day = (date: Date) => new Date(date.getTime() + 3 * 3600000).toISOString().slice(0, 10);
+  const next = day(start) === day(end) ? '' : ' следующего дня';
+  return `${clock(shift.startsAt)} — ${clock(shift.endsAt)}${next}`;
+}
+
+export function gapSummary(row: SchedulePreview['coverage'][number]) {
+  const gaps = row.intervals.filter(i => i.uncovered > 0);
+  if (gaps.length !== 1 || !gaps[0]) return `не хватает до ${row.uncovered} чел.`;
+  const gap = gaps[0];
+  return `${shiftInterval(gap)} · не хватает ${gap.uncovered} чел.`;
+}

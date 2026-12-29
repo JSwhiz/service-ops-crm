@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addDays, emptyShiftReason, positionPay, revisionsAt, scheduleDay } from './schedule-context.ts';
+import { shiftInterval, gapSummary, addDays, emptyShiftReason, positionPay, revisionsAt, scheduleDay } from './schedule-context.ts';
 import { applyPreset, newPositionDraft, positionPayload, revisionDraft } from './schedule-draft.ts';
 import { shiftOverlaps } from './shift-overlaps.ts';
 
@@ -116,4 +116,11 @@ test('night conflicts use adjacent dates but only today can enter the attendance
   const conflicts = shiftOverlaps(preview.shifts);
   assert.equal(conflicts.get(today.shifts[0]), shifts[0]);
   assert.equal(conflicts.get(today.shifts[1]), shifts[3]);
+});
+
+test('shift times and coverage gaps use Moscow time across calendar boundaries', () => {
+  const gap = { startsAt: '2026-12-29T05:00:00Z', endsAt: '2026-12-29T06:00:00Z', uncovered: 1 };
+  assert.equal(gapSummary({ intervals: [gap], uncovered: 1 }), '08:00 — 09:00 · не хватает 1 чел.');
+  assert.equal(shiftInterval({ startsAt: '2026-12-31T19:00:00Z', endsAt: '2027-01-01T04:00:00Z' }), '22:00 — 07:00 следующего дня');
+  assert.equal(gapSummary({ intervals: [gap, { ...gap, uncovered: 2 }], uncovered: 2 }), 'не хватает до 2 чел.');
 });

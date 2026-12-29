@@ -28,6 +28,8 @@ export interface StaffingPosition {
 export interface SchedulingCapabilities { managePositions: boolean; manageAssignments: boolean; selectPayConditions: boolean; manageRates: boolean; confirmAttendance: boolean }
 export interface PositionsResponse { positions: StaffingPosition[]; capabilities: SchedulingCapabilities }
 export interface ExpectedShift {
+  /** A same-day assignment beginning strictly inside this interval. */
+  lateAssignmentStart?: string;
   positionId: string; revisionId: string; groupKey: string; timeRangeKey: string;
   employeeId: string; operationDate: string; startsAt: string; endsAt: string; contourId: string | null;
 }
