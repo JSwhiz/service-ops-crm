@@ -30,22 +30,28 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
   const [limit, setLimit] = useState(25);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
+  const invalidRange = !!from && !!to && from > to;
   const key = JSON.stringify([revision, objectId, q, from, to, page, limit, retry]);
   const current = result?.key === key ? result : null;
   useEffect(() => { setPage(1); }, [objectId, revision]);
 
   useEffect(() => {
+    if (invalidRange) return;
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void listWorkforceSubstitutions({ objectId, q, from, to, page, limit }, controller.signal)
         .then((data) => { if (active) setResult({ key, data }); })
         .catch((error: unknown) => {
-          if (active) setResult({ key, denied: error instanceof ApiError && error.statusCode === 403, error: error instanceof Error ? error.message : 'Не удалось загрузить кадровые подмены.' });
+          if (!active) return;
+          const denied = error instanceof ApiError && error.statusCode === 403;
+          setResult({ key, denied, error: denied
+            ? (objectId ? 'Проверьте доступ к выбранному объекту.' : 'Для просмотра подмен требуется отдельное право.')
+            : 'Не удалось загрузить кадровые подмены.' });
         });
     }, 200);
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
-  }, [key, objectId, q, from, to, page, limit]);
+  }, [invalidRange, key, objectId, q, from, to, page, limit]);
 
   if (workspacePeople && current?.denied) {
     return <div className={styles.page} data-people="cover">
@@ -80,7 +86,7 @@ export function WorkforceSubstitutionList(): React.JSX.Element {
         {[from && 'С ' + from.split('-').reverse().join('.'), to && 'по ' + to.split('-').reverse().join('.')].filter(Boolean).join(' ')} ×
       </Button>
     </div>}
-    {!current ? <LoadingState label="Загрузка кадровых подмен…" /> : current.error ? <Alert tone="warning" role="alert">
+    {invalidRange ? <Alert tone="warning" role="alert">Окончание периода раньше начала.</Alert> : !current ? <LoadingState label="Загрузка кадровых подмен…" /> : current.error ? <Alert tone="warning" role="alert">
       <p>{current.error}</p><Button onClick={() => setRetry((value) => value + 1)}>Проверить доступ и повторить</Button>
     </Alert> : current.data ? <>
       {!current.data.items.length ? <EmptyState title="Подмены не найдены" description="В доступной области нет записей, подходящих под выбранные условия." /> :

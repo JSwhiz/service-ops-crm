@@ -18,3 +18,16 @@
 .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--ui-space-3); }
 .dates > * { width: min(100%, 260px); }
 @media (max-width: 600px) { .card { padding: var(--ui-space-4); } .cardFooter { align-items: flex-start; } }
+
+.records[data-workspace] { gap: 0; }
+.records[data-workspace] .card {
+  padding: 16px 0;
+  border: 0;
+  border-block-start: 1px solid var(--ui-border);
+  border-radius: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.records[data-workspace] .cardHeader { flex-direction: row; align-items: flex-start; flex-wrap: wrap; }
+.records[data-workspace] .cardHeader h2 { flex: 1 1 210px; min-width: 0; }
+.records[data-workspace] .cardFooter button { min-height: 44px; }

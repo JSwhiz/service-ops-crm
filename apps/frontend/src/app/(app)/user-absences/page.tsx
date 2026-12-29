@@ -27,6 +27,7 @@ import { MonthPeriodPicker } from '@/shared/ui/month-period-picker/month-period-
 import { ConfirmDialog } from '@/shared/ui/overlays';
 import { useCreateNavigation } from '@/shared/create-navigation';
 
+import { weekStep } from './week-step';
 import styles from './user-absences.module.css';
 import { DatePicker } from '@/shared/ui/date-picker/date-picker';
 import { Select } from '@/shared/ui/searchable-select/select';
@@ -95,11 +96,17 @@ function UserAbsencesContent(): React.JSX.Element {
   const pathname = usePathname();
   const createNavigation = useCreateNavigation();
   const searchParams = useSearchParams();
-  const today = useMemo(() => moscowDate(), []);
-  const queryMonth = searchParams.get('month');
+  const [today, setToday] = useState(() => moscowDate());
+  useEffect(() => {
+    const update = () => setToday(moscowDate());
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  const queryMonth = searchParams.get('month') ?? searchParams.get('from')?.slice(0, 7);
   const monthKey = queryMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(queryMonth)
     ? queryMonth
-    : (searchParams.get('from')?.slice(0, 7) ?? today.slice(0, 7));
+    : today.slice(0, 7);
   const bounds = useMemo(() => monthBounds(monthKey), [monthKey]);
   const monthDays = useMemo(() => isoMonthDays(bounds.year, bounds.month), [bounds.month, bounds.year]);
   const [compact, setCompact] = useState(false);
@@ -236,6 +243,13 @@ function UserAbsencesContent(): React.JSX.Element {
     router.replace(`/user-absences?${query.toString()}`, { scroll: false });
   };
 
+  const stepWeek = (direction: -1 | 1) => {
+    const next = weekStep(bounds.year, bounds.month, start, direction);
+    if (next.month !== monthKey) changeMonth(Number(next.month.slice(0, 4)), Number(next.month.slice(5)));
+    setPeriod({ month: next.month, start: next.start });
+    setPicked(next.date);
+  };
+
   const openCreate = (day = today, targetUserId = selectedUserId): void => {
     if (!accessCurrent) return;
     const target = targetUserId
@@ -310,7 +324,7 @@ function UserAbsencesContent(): React.JSX.Element {
       </div>
 
       {accessCurrent ? <div className={styles.summary}>
-        <div className={styles.summaryItem}><strong>{todayCount}</strong><span>отсутствуют сегодня</span></div>
+        {monthDays.includes(today) && <div className={styles.summaryItem}><strong>{todayCount}</strong><span>отсутствуют сегодня</span></div>}
         <div className={styles.summaryItem}><strong>{upcomingCount}</strong><span>запланировано в месяце</span></div>
       </div> : null}
 
@@ -388,11 +402,9 @@ function UserAbsencesContent(): React.JSX.Element {
           <>
           {workspaceSystem && <div className={styles.weekBar}>
             {weekly && weekDays[0] && <>
-              <Button aria-label="Предыдущая неделя" disabled={start <= 0}
-                onClick={() => setPeriod({ month: monthKey, start: start - 7 })}>‹</Button>
+              <Button aria-label="Предыдущая неделя" onClick={() => stepWeek(-1)}>‹</Button>
               <strong aria-live="polite">{formatDay(weekDays[0])} – {formatDay(weekDays[weekDays.length - 1] ?? weekDays[0])}</strong>
-              <Button aria-label="Следующая неделя" disabled={start + 7 >= monthDays.length}
-                onClick={() => setPeriod({ month: monthKey, start: start + 7 })}>›</Button>
+              <Button aria-label="Следующая неделя" onClick={() => stepWeek(1)}>›</Button>
             </>}
             <Button variant="ghost" onClick={() => {
               changeMonth(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
@@ -405,7 +417,8 @@ function UserAbsencesContent(): React.JSX.Element {
           </div>}
           {single && <div className={styles.dayPicker} role="group" aria-label="День недели">
             {weekDays.map(date => (
-              <button type="button" key={date} aria-label={formatDay(date)} aria-pressed={selected === date}
+              <button type="button" key={date} style={date === weekDays[0] && start < 0 ? { marginInlineStart: `${-start * 100 / 7}%` } : undefined}
+                aria-label={formatDay(date)} aria-pressed={selected === date}
                 aria-current={date === today ? 'date' : undefined} onClick={() => setPicked(date)}>
                 {new Intl.DateTimeFormat('ru-RU', { weekday: 'short', timeZone: 'UTC' }).format(new Date(date))}
                 <strong>{Number(date.slice(-2))}</strong>

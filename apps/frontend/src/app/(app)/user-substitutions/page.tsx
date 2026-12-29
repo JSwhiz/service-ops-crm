@@ -237,7 +237,7 @@ export default function UserSubstitutionsPage(): React.JSX.Element {
       workspaceSystem ? <div className="access-empty" role="status"><SearchIcon size={24} />{list?.total ? 'Нет подходящих замещений на странице' : 'Нет замещений доступа'}</div>
         : <p className={styles.muted}>У вас пока нет замещений.</p>
     ) : null}
-    <div className={styles.records} aria-busy={loading}>
+    <div className={styles.records} data-workspace={workspaceSystem || undefined} aria-busy={loading}>
       {accessCurrent && records?.map((item) => <article className={styles.card} key={item.id}>
         <div className={styles.cardHeader}><h2>{item.principal.fullName} <span className={styles.muted}>→</span> {item.replacement.fullName}</h2><Badge tone={item.status === 'active' ? 'success' : 'neutral'}>{STATUS_LABELS[item.status]}</Badge></div>
         <p className={styles.muted}>{formatPeriod(item.startsAt)} — {formatPeriod(item.endsAt)} · Москва</p>
