@@ -21,8 +21,8 @@
 ## Цена и остаток
 
 - `currentUnitPrice` нельзя менять через create/update catalog DTO.
-- Цена равна максимальному `unitPriceSnapshot` среди применённых `receipt`.
-- Более дешёвый последующий приход не снижает цену; issue, return, writeoff и
+- Цена равна `unitPriceSnapshot` последнего `receipt` со статусом `applied` по `createdAt DESC, id DESC` (OQ-162).
+- Более дешёвый последующий приход снижает цену. Issue, return, writeoff и
   adjustment цену не меняют.
 - Backfill повторно вычисляет цену из applied receipts и является идемпотентным.
 - Остаток считается только по движениям со status `applied`.
@@ -45,8 +45,7 @@
 ## Concurrency и audit
 
 - Catalog update использует row lock и conditional update по `id/version`.
-- Receipt сериализуется lock по inventory item, поэтому параллельные поставки не
-  теряют максимальную цену.
+- Приходы одной позиции сериализуются блокировкой строки. Время прихода задаётся после захвата блокировки с точностью до миллисекунды и строго возрастает для одной позиции. Для старых записей с одинаковым временем используется порядок по id. Сверка пересчитывает только цену в каталоге, сохраняя снимки движений.
 - Approval resolve блокирует request и movement; изменение status выполняется
   conditional update. Ровно один параллельный resolver успешен, остальные
   получают `409`.

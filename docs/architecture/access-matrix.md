@@ -185,9 +185,11 @@ The order's specification text is a snapshot. Catalog/template changes never rew
 
 ## 9. Equipment runtime bridge for Sprint 7
 
+Уточнение 29.12.2026 по OQ-161. Сохраняется действующее право менеджера читать общий реестр оборудования и открывать разрешённые сервером карточки, включая оборудование чужих объектов. Просмотр не предоставляет права на перемещение, возврат или открытие самого объекта. Ограничения на команды и персональные запреты остаются в силе.
+
 | Action                             | leadership circle | deputy_director | manager | one_time_manager | hr |
 | ---------------------------------- | ----------------- | --------------- | ------- | ---------------- | -- |
-| View equipment module              | yes               | yes             | no      | no               | no |
+| View equipment module              | yes               | yes             | yes, read only | no               | no |
 | Manage equipment catalog           | yes               | yes             | no      | no               | no |
 | Assign equipment to object         | yes               | yes             | no      | no               | no |
 | Assign equipment to one-time order | yes               | yes             | no      | no               | no |
@@ -199,7 +201,7 @@ The order's specification text is a snapshot. Catalog/template changes never rew
 
 Переходное правило:
 
-- object/order scoped equipment blocks показывают reference без доступа к глобальной equipment card;
+- object/order scoped equipment blocks сами по себе не предоставляют доступа к глобальной карточке. Переход зависит от отдельного права чтения и canOpenCard;
 - object или one-time-order linkage не расширяет global equipment module access.
 
 ### 9.1. Employees / HR
