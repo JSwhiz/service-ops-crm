@@ -11,7 +11,6 @@ import { useSearchParams } from 'next/navigation';
 
 import {
   addChatParticipants,
-  buildChatRealtimeUrl,
   clearChatHistory,
   closeChatRoom,
   createDirectChat,
@@ -46,6 +45,7 @@ import type {
 } from '@/entities/chat/model/chat.types';
 import { listChatParticipantCandidates } from '@/entities/user/api/user-client';
 import type { SystemUserOption } from '@/entities/user/model/user.types';
+import { subscribeChatRealtime } from '@/entities/chat/api/chat-realtime';
 import { useAuth } from '@/shared/auth/use-auth';
 import { useAccessRevision } from '@/shared/auth/use-access-revision';
 import { getAccessGeneration, getAccessSessionGeneration, isAccessGenerationCurrent } from '@/shared/auth/access-generation';
@@ -1502,9 +1502,8 @@ export default function ChatsPage(): React.JSX.Element {
   }, [activeRoomId, latestMessageId, activeRoom?.capabilities.canReadReceipts, roomsRevision, accessRevision]);
 
   useEffect(() => {
-    const socket = new WebSocket(buildChatRealtimeUrl());
-
-    socket.onmessage = (event) => {
+    if (!user?.id) return;
+    return subscribeChatRealtime(user.id, (event) => {
       try {
         const payload = JSON.parse(String(event.data)) as RealtimePayload;
 
@@ -1598,12 +1597,8 @@ export default function ChatsPage(): React.JSX.Element {
       } catch {
         // Ignore malformed realtime events.
       }
-    };
-
-    return () => {
-      socket.close();
-    };
-  }, []);
+    });
+  }, [user?.id]);
 
   const handleSend = async (
     event: React.FormEvent<HTMLFormElement>,
