@@ -504,7 +504,29 @@
 }
 
 .order-address { display: none; }
+/* Keep the two-line clamp on the link. A nested nowrap would truncate it on line one. */
+[data-orders=registry] table td[data-label="Заказ"]:first-child a,
+[data-orders=registry] table td[data-label="Заказ"]:first-child strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-orders=registry] table td[data-label="Заказ"]:first-child a {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+[data-orders=registry] table td[data-label="Заказ"]:first-child strong { display: inline; }
 @media (min-width: 761px) {
+  [data-orders=registry] table:has(td[data-label="Заказ"]) th:nth-child(4) { width: 16%; }
+  [data-orders=registry] table td[data-label="Даты"] > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-orders=registry] td[data-label="Статус"] .ui-badge {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   [data-orders=registry] .order-address {
     display: block;
     font-size: 13px;
